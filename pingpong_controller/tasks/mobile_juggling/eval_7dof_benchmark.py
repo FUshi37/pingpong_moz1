@@ -33,7 +33,7 @@ from .config import MobileJugglingConfig, load_verified_config
 from .coplanner import BaseState, CorridorScenario, make_upper_controller
 from .low_level_ik import HitCommand, IKLowLevelController
 from .model import apply_mounting_bias_quat, build_mobile_7dof_model
-from .rl_policy import DeployableRL7DoFController
+from .rl_policy import ClassicalRLSBias7DoFController, DeployableRL7DoFController
 
 
 # ---------------------------------------------------------------------------
@@ -183,8 +183,12 @@ def run_7dof_episode(
 
     if low_level_kind == "IK-Low":
         ik_low: Optional[IKLowLevelController] = IKLowLevelController(model, ids, cfg.arm)
-        rl_low: Optional[DeployableRL7DoFController] = None
+        rl_low: Any = None
         ik_low.reset(q_prep)
+    elif low_level_kind == "IK-RLS":
+        ik_low = None
+        rl_low = ClassicalRLSBias7DoFController(model, ids, cfg, name="IK-RLS")
+        rl_low.reset(q_prep)
     else:
         assert rl_ckpt_path is not None
         ik_low = None
@@ -578,9 +582,10 @@ def run_rl_stress_suite(
         build_benchmark_scenarios()[0],  # Corridor-Reversal
         build_benchmark_scenarios()[1],  # Multi-Pivot
     ]
-    bias_levels_deg = [0.0, 0.75, 1.5, 2.25, 3.0]
+    bias_levels_deg = [0.0, 1.0, 2.0, 3.0, 3.5]
     low_levels = [
         ("IK-Low", None),
+        ("IK-RLS", None),
         ("RL-NoDR", rl_nodr_ckpt),
         ("RL-NoHist", rl_nohist_ckpt),
         ("RL-Hist", rl_hist_ckpt),
@@ -592,15 +597,16 @@ def run_rl_stress_suite(
             for s in range(seeds):
                 rng_s = np.random.default_rng(91000 + int(round(bias_deg * 100)) * 100 + s)
                 ang = float(rng_s.uniform(0.0, 2.0 * math.pi))
+                # Identical dynamics-mismatch distribution across ALL five biases (0.0 deg through 3.5 deg)!
                 mm = EpisodeMismatch(
                     mount_roll_deg=bias_deg * math.cos(ang),
                     mount_pitch_deg=bias_deg * math.sin(ang),
-                    dampratio_delta=float(rng_s.uniform(-0.015, 0.035)) if bias_deg > 0 else 0.0,
-                    friction_delta=float(rng_s.uniform(-0.05, 0.08)) if bias_deg > 0 else 0.0,
-                    pd_scale=float(rng_s.uniform(0.90, 1.10)) if bias_deg > 0 else 1.0,
-                    arm_lag_steps=int(rng_s.integers(0, 3)) if bias_deg > 0 else 1,
-                    sway_scale=float(rng_s.uniform(0.75, 1.35)) if bias_deg > 0 else 1.0,
-                    obs_bias_xyz=tuple(float(x) for x in rng_s.uniform(-0.002, 0.002, size=3)) if bias_deg > 0 else (0.0, 0.0, 0.0),
+                    dampratio_delta=float(rng_s.uniform(-0.015, 0.035)),
+                    friction_delta=float(rng_s.uniform(-0.05, 0.08)),
+                    pd_scale=float(rng_s.uniform(0.90, 1.10)),
+                    arm_lag_steps=int(rng_s.integers(0, 3)),
+                    sway_scale=float(rng_s.uniform(0.75, 1.35)),
+                    obs_bias_xyz=tuple(float(x) for x in rng_s.uniform(-0.002, 0.002, size=3)),
                 )
                 for ll_name, ckpt in low_levels:
                     jobs.append({
@@ -632,12 +638,15 @@ def run_rl_stress_suite(
                 and abs(math.hypot(r["mismatch"]["mount_roll_deg"], r["mismatch"]["mount_pitch_deg"]) - bdeg) < 0.05
             ]
             agg = aggregate_records(recs)
-            # Also compute bounce-by-bounce median landing error (Bounces 1..10)
+            # Also compute bounce-by-bounce mean landing error & exact survivor counts (Bounces 1..10)
             bounce_curve = []
+            bounce_counts = []
             for bi in range(10):
                 vals = [r["bounce_land_errs_cm"][bi] for r in recs if len(r["bounce_land_errs_cm"]) > bi]
                 bounce_curve.append(round(float(np.mean(vals)), 2) if vals else None)
+                bounce_counts.append(len(vals))
             agg["bounce_err_cm_by_idx"] = bounce_curve
+            agg["bounce_counts_by_idx"] = bounce_counts
             summary["overall_by_bias"][bkey][ll_name] = agg
             print(
                 f"  {ll_name:10s} | Joint={agg['joint_success_rate']*100:5.1f}% "
@@ -695,9 +704,90 @@ def run_fig1_traces(out_dir: Path, rl_hist_ckpt: Optional[Path]) -> None:
         print(f"Trace {k:18s}: joint={v['joint_success']} surv={v['survived']} corr={v['corridor_ok']} max_cerr={v['max_corridor_err_m']*100:.1f}cm hits={v['hits']} drop={v['drop_time_s']}")
 
 
+def run_upper_extra(out_dir: Path, *, rl_hist_ckpt: Optional[Path], seeds: int, workers: int) -> None:
+    """Add corridor-projected reactive baseline `B3-Corr` and full integrated `C+RL-Hist` on exact Exp 1 seeds."""
+    scenarios = build_benchmark_scenarios()
+    entries: List[Tuple[str, str, str, Optional[Path]]] = [("B3-Corr", "B3-Corr", "IK-Low", None)]
+    if rl_hist_ckpt is not None and rl_hist_ckpt.is_file():
+        entries.append(("C+RL-Hist", "C", "RL-Hist", rl_hist_ckpt))
+
+    jobs = []
+    for sc in scenarios:
+        for label, upper_name, ll_kind, ckpt in entries:
+            for s in range(seeds):
+                rng_s = np.random.default_rng(7700 + s)
+                mm = EpisodeMismatch(
+                    mount_roll_deg=0.0,
+                    mount_pitch_deg=0.0,
+                    dampratio_delta=float(rng_s.uniform(-0.008, 0.012)),
+                    friction_delta=float(rng_s.uniform(-0.03, 0.04)),
+                    pd_scale=float(rng_s.uniform(0.96, 1.04)),
+                    arm_lag_steps=1,
+                    sway_scale=float(rng_s.uniform(0.85, 1.15)),
+                    obs_bias_xyz=tuple(float(x) for x in rng_s.uniform(-0.0015, 0.0015, size=3)),
+                )
+                jobs.append({
+                    "scenario": sc,
+                    "upper_name": upper_name,
+                    "low_level_kind": ll_kind,
+                    "rl_ckpt_path": ckpt,
+                    "seed": s,
+                    "mismatch": mm,
+                    "record_trace": False,
+                })
+
+    t0 = time.perf_counter()
+    print(f"=== Running Exp 1 Extra ({[e[0] for e in entries]}): {len(jobs)} episodes on {workers} workers ===", flush=True)
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        new_results = list(ex.map(_worker_run, jobs))
+    for r in new_results:
+        if r["upper"] == "C" and r["low_level"] == "RL-Hist":
+            r["upper"] = "C+RL-Hist"
+    dt = time.perf_counter() - t0
+    print(f"Completed {len(new_results)} extra Exp 1 episodes in {dt:.1f}s!", flush=True)
+
+    # Merge into existing upper_benchmark_episodes.json & upper_benchmark_summary.json
+    ep_path = out_dir / "upper_benchmark_episodes.json"
+    sum_path = out_dir / "upper_benchmark_summary.json"
+    existing_eps = json.loads(ep_path.read_text(encoding="utf-8")) if ep_path.is_file() else []
+    new_labels = {e[0] for e in entries}
+    merged_eps = [r for r in existing_eps if r["upper"] not in new_labels] + new_results
+
+    controllers = ["B1", "B2", "B2.5", "B3", "B3-Corr", "C", "C+RL-Hist", "C-noVel", "C-nom", "C-1step", "C-fixT"]
+    controllers = [c for c in controllers if any(r["upper"] == c for r in merged_eps)]
+    summary: Dict[str, Any] = {"seeds": seeds, "elapsed_s": round(dt, 1), "by_controller": {}, "by_scenario": {}}
+    for ctrl in controllers:
+        recs_c = [r for r in merged_eps if r["upper"] == ctrl]
+        summary["by_controller"][ctrl] = aggregate_records(recs_c)
+        agg = summary["by_controller"][ctrl]
+        print(
+            f"OVERALL {ctrl:10s} | Joint={agg['joint_success_rate']*100:5.1f}% "
+            f"Surv={agg['survival_rate']*100:5.1f}% Corr={agg['corridor_ok_rate']*100:5.1f}% "
+            f"Peak={agg['max_corridor_err_cm']:4.1f}cm Pos={agg['pos_rmse_cm']:4.1f}cm Yaw={agg['yaw_rmse_deg']:4.1f}deg",
+            flush=True,
+        )
+    for sc in scenarios:
+        summary["by_scenario"][sc.name] = {}
+        print(f"\n--- {sc.name} ---", flush=True)
+        for ctrl in controllers:
+            recs = [r for r in merged_eps if r["scenario"] == sc.name and r["upper"] == ctrl]
+            agg = aggregate_records(recs)
+            summary["by_scenario"][sc.name][ctrl] = agg
+            if ctrl in new_labels or ctrl == "C":
+                print(
+                    f"  {ctrl:10s} | Joint={agg['joint_success_rate']*100:5.1f}% "
+                    f"Surv={agg['survival_rate']*100:5.1f}% Corr={agg['corridor_ok_rate']*100:5.1f}% "
+                    f"Peak={agg['max_corridor_err_cm']:4.1f}cm",
+                    flush=True,
+                )
+
+    ep_path.write_text(json.dumps(merged_eps, indent=2), encoding="utf-8")
+    sum_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", choices=["upper", "rl_stress", "fig1_traces"], required=True)
+    ap.add_argument("--suite", choices=["upper", "upper_extra", "rl_stress", "fig1_traces"], required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--seeds", type=int, default=20)
     ap.add_argument("--workers", type=int, default=16)
@@ -708,6 +798,8 @@ def main() -> None:
 
     if args.suite == "upper":
         run_upper_suite(args.out_dir, seeds=args.seeds, workers=args.workers)
+    elif args.suite == "upper_extra":
+        run_upper_extra(args.out_dir, rl_hist_ckpt=args.rl_hist, seeds=args.seeds, workers=args.workers)
     elif args.suite == "rl_stress":
         run_rl_stress_suite(
             args.out_dir,

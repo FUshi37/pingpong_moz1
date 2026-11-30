@@ -1,0 +1,5225 @@
+{
+  "seeds": 25,
+  "bias_levels_deg": [
+    0.0,
+    1.0,
+    2.0,
+    3.0,
+    3.5
+  ],
+  "n_episodes": 1875,
+  "by_scenario_bias": {
+    "Stationary-7DoF": {
+      "0.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.08,
+          "period_s_mean": 0.4977472619047619,
+          "pos_rmse_cm": 0.13496996382242013,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.38160108262545245,
+          "land_err_cm_mean": 2.0322448034504106,
+          "solve_ms_median": 4.645829962100834,
+          "solve_ms_p95": 6.696449726587161,
+          "bounce_err_cm_by_idx": [
+            1.93,
+            1.36,
+            1.77,
+            2.28,
+            1.93,
+            1.8,
+            1.93,
+            2.3,
+            2.33,
+            2.64
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 17.24,
+          "period_s_mean": 0.4596798137254902,
+          "pos_rmse_cm": 0.17243288038276788,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.4255005598301156,
+          "land_err_cm_mean": 1.8354120704855175,
+          "solve_ms_median": 3.831181558780372,
+          "solve_ms_p95": 7.026838683523224,
+          "bounce_err_cm_by_idx": [
+            1.92,
+            1.67,
+            2.18,
+            1.93,
+            1.76,
+            2.4,
+            1.62,
+            1.76,
+            1.8,
+            1.64
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.72,
+          "period_s_mean": 0.4783240476190476,
+          "pos_rmse_cm": 0.17510598255615134,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.3905272589104444,
+          "land_err_cm_mean": 2.033117602105617,
+          "solve_ms_median": 5.646715988405049,
+          "solve_ms_p95": 22.302085267147024,
+          "bounce_err_cm_by_idx": [
+            1.95,
+            1.91,
+            2.25,
+            2.27,
+            2.3,
+            2.49,
+            1.96,
+            1.84,
+            2.05,
+            1.74
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.32,
+          "period_s_mean": 0.487843380952381,
+          "pos_rmse_cm": 0.31495015188625836,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.6723718321798569,
+          "land_err_cm_mean": 3.3035856622309727,
+          "solve_ms_median": 3.8522324757650495,
+          "solve_ms_p95": 7.2261176863685215,
+          "bounce_err_cm_by_idx": [
+            3.83,
+            4.95,
+            3.06,
+            3.09,
+            3.72,
+            3.26,
+            2.49,
+            2.68,
+            3.72,
+            3.1
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.8,
+          "period_s_mean": 0.4740087352941177,
+          "pos_rmse_cm": 0.17552413362359517,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.4412286234869647,
+          "land_err_cm_mean": 2.2634436136750877,
+          "solve_ms_median": 3.887268539983779,
+          "solve_ms_p95": 7.7698383608367285,
+          "bounce_err_cm_by_idx": [
+            2.44,
+            2.45,
+            1.95,
+            2.36,
+            2.37,
+            2.14,
+            2.17,
+            2.78,
+            2.57,
+            2.06
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "1.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 15.6,
+          "period_s_mean": 0.5161123095238096,
+          "pos_rmse_cm": 0.32466215091318135,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.613868671505805,
+          "land_err_cm_mean": 3.6398047295269023,
+          "solve_ms_median": 3.833037510048598,
+          "solve_ms_p95": 6.713920036563648,
+          "bounce_err_cm_by_idx": [
+            3.97,
+            3.82,
+            4.08,
+            3.45,
+            3.76,
+            3.25,
+            3.71,
+            3.29,
+            3.48,
+            3.44
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 17.16,
+          "period_s_mean": 0.46128455882352937,
+          "pos_rmse_cm": 0.21118310930337247,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.5118021232620592,
+          "land_err_cm_mean": 2.027834969362552,
+          "solve_ms_median": 3.830404079053551,
+          "solve_ms_p95": 7.744525491725652,
+          "bounce_err_cm_by_idx": [
+            3.96,
+            3.12,
+            2.57,
+            2.03,
+            1.98,
+            1.91,
+            1.75,
+            1.84,
+            1.77,
+            2.2
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.48,
+          "period_s_mean": 0.48603062184873946,
+          "pos_rmse_cm": 0.3541576158397017,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.6185705403833907,
+          "land_err_cm_mean": 4.072350641901402,
+          "solve_ms_median": 5.696274514775723,
+          "solve_ms_p95": 22.746640155091878,
+          "bounce_err_cm_by_idx": [
+            3.68,
+            3.3,
+            4.35,
+            4.45,
+            3.99,
+            4.62,
+            4.69,
+            3.84,
+            3.78,
+            4.45
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.36,
+          "period_s_mean": 0.488738,
+          "pos_rmse_cm": 0.25858594369236254,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.5800295949581287,
+          "land_err_cm_mean": 3.2373759209244803,
+          "solve_ms_median": 3.8956549833528697,
+          "solve_ms_p95": 6.523604113608599,
+          "bounce_err_cm_by_idx": [
+            3.79,
+            4.27,
+            3.34,
+            3.12,
+            3.12,
+            3.19,
+            3.12,
+            3.27,
+            2.97,
+            3.1
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.6,
+          "period_s_mean": 0.47768991596638655,
+          "pos_rmse_cm": 0.21378615979566637,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.5242532024668723,
+          "land_err_cm_mean": 2.392577266698515,
+          "solve_ms_median": 4.492256965022534,
+          "solve_ms_p95": 6.434864298207685,
+          "bounce_err_cm_by_idx": [
+            3.35,
+            3.12,
+            2.5,
+            1.88,
+            2.73,
+            2.12,
+            2.38,
+            1.99,
+            2.48,
+            2.28
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "2.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 15.44,
+          "period_s_mean": 0.5189568205128205,
+          "pos_rmse_cm": 0.5993696434252339,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 1.099160636052116,
+          "land_err_cm_mean": 7.105293624398034,
+          "solve_ms_median": 3.9163189940154552,
+          "solve_ms_p95": 7.907932780217378,
+          "bounce_err_cm_by_idx": [
+            7.32,
+            7.19,
+            7.94,
+            7.48,
+            6.88,
+            7.01,
+            7.01,
+            6.57,
+            6.99,
+            6.96
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 17.32,
+          "period_s_mean": 0.4611515098039216,
+          "pos_rmse_cm": 0.29948404214522584,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.7714252916276022,
+          "land_err_cm_mean": 2.4104521996453245,
+          "solve_ms_median": 3.822655533440411,
+          "solve_ms_p95": 7.690383823355656,
+          "bounce_err_cm_by_idx": [
+            7.31,
+            4.57,
+            3.01,
+            2.47,
+            2.21,
+            1.91,
+            2.04,
+            1.71,
+            1.41,
+            1.67
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.24,
+          "period_s_mean": 0.49418487815126055,
+          "pos_rmse_cm": 0.7088301700322909,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 1.2612718669151286,
+          "land_err_cm_mean": 7.573823125370422,
+          "solve_ms_median": 6.135876465123147,
+          "solve_ms_p95": 18.583173631923273,
+          "bounce_err_cm_by_idx": [
+            6.37,
+            6.83,
+            8.14,
+            8.2,
+            8.33,
+            7.52,
+            7.23,
+            7.73,
+            7.3,
+            7.19
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.28,
+          "period_s_mean": 0.49014916666666664,
+          "pos_rmse_cm": 0.3816660213999876,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.709930182122131,
+          "land_err_cm_mean": 4.595027105557758,
+          "solve_ms_median": 3.8597140228375793,
+          "solve_ms_p95": 7.470467768143851,
+          "bounce_err_cm_by_idx": [
+            6.75,
+            5.57,
+            3.78,
+            4.63,
+            4.61,
+            4.04,
+            5.01,
+            4.49,
+            4.14,
+            3.77
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.6,
+          "period_s_mean": 0.48381083333333336,
+          "pos_rmse_cm": 0.25124498112520965,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.5541419519113211,
+          "land_err_cm_mean": 2.9679563881336617,
+          "solve_ms_median": 3.910496016032994,
+          "solve_ms_p95": 7.586558845359823,
+          "bounce_err_cm_by_idx": [
+            6.75,
+            4.88,
+            3.93,
+            2.95,
+            2.57,
+            2.66,
+            2.1,
+            2.38,
+            2.44,
+            3.3
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "3.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 15.44,
+          "period_s_mean": 0.519664652014652,
+          "pos_rmse_cm": 2.3585269606472266,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 4.485794937666226,
+          "land_err_cm_mean": 10.169996089347087,
+          "solve_ms_median": 3.8996220100671053,
+          "solve_ms_p95": 6.571438908576964,
+          "bounce_err_cm_by_idx": [
+            9.95,
+            10.36,
+            11.17,
+            10.46,
+            10.14,
+            9.76,
+            10.19,
+            9.76,
+            10.24,
+            10.69
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 17.24,
+          "period_s_mean": 0.46577812745098046,
+          "pos_rmse_cm": 0.35270270873367493,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 0.8953521302398608,
+          "land_err_cm_mean": 2.8362592933412554,
+          "solve_ms_median": 3.822063561528921,
+          "solve_ms_p95": 6.96437499253079,
+          "bounce_err_cm_by_idx": [
+            9.94,
+            4.79,
+            3.35,
+            2.06,
+            2.49,
+            2.62,
+            2.03,
+            1.98,
+            2.09,
+            2.18
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.08,
+          "period_s_mean": 0.4969235476190476,
+          "pos_rmse_cm": 3.32329150685083,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 6.565896615260092,
+          "land_err_cm_mean": 10.58111329966722,
+          "solve_ms_median": 5.811005015857518,
+          "solve_ms_p95": 16.922054036986083,
+          "bounce_err_cm_by_idx": [
+            9.1,
+            9.91,
+            10.97,
+            10.95,
+            11.16,
+            10.52,
+            10.59,
+            10.41,
+            11.18,
+            10.6
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.16,
+          "period_s_mean": 0.49441849881491057,
+          "pos_rmse_cm": 0.7065158668121099,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 1.433641458235314,
+          "land_err_cm_mean": 6.361871570674821,
+          "solve_ms_median": 3.8528539589606225,
+          "solve_ms_p95": 6.67533250642009,
+          "bounce_err_cm_by_idx": [
+            9.07,
+            7.96,
+            5.63,
+            6.01,
+            6.06,
+            6.17,
+            5.72,
+            6.47,
+            6.59,
+            5.48
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.6,
+          "period_s_mean": 0.4823762212885155,
+          "pos_rmse_cm": 0.492422845306502,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 1.080333469363641,
+          "land_err_cm_mean": 3.9210786985419146,
+          "solve_ms_median": 3.869807464070618,
+          "solve_ms_p95": 6.948237686883657,
+          "bounce_err_cm_by_idx": [
+            9.16,
+            7.18,
+            5.7,
+            4.16,
+            3.32,
+            3.04,
+            2.71,
+            2.86,
+            2.88,
+            3.64
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "3.50": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 15.08,
+          "period_s_mean": 0.5295458315018315,
+          "pos_rmse_cm": 4.350625115055465,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 7.84994794372936,
+          "land_err_cm_mean": 11.438929146490334,
+          "solve_ms_median": 4.905187990516424,
+          "solve_ms_p95": 6.721097383415324,
+          "bounce_err_cm_by_idx": [
+            10.87,
+            12.15,
+            12.13,
+            11.5,
+            11.4,
+            11.32,
+            11.31,
+            11.64,
+            11.22,
+            11.44
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.88,
+          "period_s_mean": 0.4701912450980392,
+          "pos_rmse_cm": 0.5430219094686676,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 1.5916097862848315,
+          "land_err_cm_mean": 3.1440080759829807,
+          "solve_ms_median": 3.7869225488975644,
+          "solve_ms_p95": 7.379213602980595,
+          "bounce_err_cm_by_idx": [
+            10.87,
+            5.5,
+            3.91,
+            2.86,
+            2.67,
+            2.95,
+            2.3,
+            1.97,
+            2.14,
+            2.17
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 15.76,
+          "period_s_mean": 0.5030025238095238,
+          "pos_rmse_cm": 5.755212066152591,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 10.00396401860398,
+          "land_err_cm_mean": 11.676406238711268,
+          "solve_ms_median": 5.948834004811943,
+          "solve_ms_p95": 23.183187794638787,
+          "bounce_err_cm_by_idx": [
+            10.31,
+            11.34,
+            11.86,
+            12.02,
+            11.89,
+            11.91,
+            11.83,
+            11.73,
+            11.75,
+            11.72
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.0,
+          "period_s_mean": 0.5034095238095238,
+          "pos_rmse_cm": 1.1169977758669707,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 2.892131108668078,
+          "land_err_cm_mean": 6.901109671609424,
+          "solve_ms_median": 3.928494988940656,
+          "solve_ms_p95": 7.769992677494878,
+          "bounce_err_cm_by_idx": [
+            9.77,
+            7.65,
+            6.4,
+            6.22,
+            6.47,
+            6.34,
+            6.77,
+            6.12,
+            7.45,
+            6.46
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 16.2,
+          "period_s_mean": 0.49058616106442576,
+          "pos_rmse_cm": 0.6560504162002458,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 1.7591202756237716,
+          "land_err_cm_mean": 4.345517222891363,
+          "solve_ms_median": 3.8366049993783236,
+          "solve_ms_p95": 7.4973786540795055,
+          "bounce_err_cm_by_idx": [
+            10.29,
+            8.05,
+            7.87,
+            4.97,
+            3.58,
+            3.11,
+            3.13,
+            3.32,
+            3.25,
+            2.38
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      }
+    },
+    "Corridor-Reversal": {
+      "0.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 0.64,
+          "joint_success_ci95": [
+            0.44518497748164865,
+            0.7975211922554178
+          ],
+          "survival_rate": 0.64,
+          "survival_ci95": [
+            0.44518497748164865,
+            0.7975211922554178
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.64,
+          "time_ok_rate": 0.76,
+          "hits_mean": 11.96,
+          "period_s_mean": 0.5176887032967034,
+          "pos_rmse_cm": 5.145467237434037,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 14.727915707877395,
+          "land_err_cm_mean": 3.9002215137148744,
+          "solve_ms_median": 4.762826021760702,
+          "solve_ms_p95": 6.548324283212422,
+          "bounce_err_cm_by_idx": [
+            1.93,
+            1.36,
+            1.77,
+            3.63,
+            5.82,
+            3.32,
+            12.4,
+            7.0,
+            6.27,
+            4.42
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            24,
+            20,
+            19,
+            17,
+            16
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 0.6,
+          "joint_success_ci95": [
+            0.40739457358967,
+            0.7659669762225203
+          ],
+          "survival_rate": 0.6,
+          "survival_ci95": [
+            0.40739457358967,
+            0.7659669762225203
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.6,
+          "time_ok_rate": 0.6,
+          "hits_mean": 12.32,
+          "period_s_mean": 0.4828586666666667,
+          "pos_rmse_cm": 5.667571221767452,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.764554017639618,
+          "land_err_cm_mean": 4.433496320632162,
+          "solve_ms_median": 3.891477012075484,
+          "solve_ms_p95": 6.6762639628723255,
+          "bounce_err_cm_by_idx": [
+            1.92,
+            1.67,
+            2.18,
+            1.89,
+            7.42,
+            5.39,
+            12.32,
+            10.34,
+            4.57,
+            6.54
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            21,
+            15,
+            15,
+            15
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 0.8,
+          "joint_success_ci95": [
+            0.6086904963045967,
+            0.9113941531319742
+          ],
+          "survival_rate": 0.8,
+          "survival_ci95": [
+            0.6086904963045967,
+            0.9113941531319742
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.8,
+          "time_ok_rate": 0.8,
+          "hits_mean": 13.2,
+          "period_s_mean": 0.5086256556776558,
+          "pos_rmse_cm": 4.865099934114871,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 14.246796345528448,
+          "land_err_cm_mean": 4.146293000540823,
+          "solve_ms_median": 5.880095064640045,
+          "solve_ms_p95": 20.41357950540259,
+          "bounce_err_cm_by_idx": [
+            1.95,
+            1.91,
+            2.25,
+            3.32,
+            7.44,
+            4.31,
+            10.71,
+            5.54,
+            5.63,
+            6.27
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            24,
+            20,
+            20,
+            20,
+            20
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.48,
+          "joint_success_ci95": [
+            0.30031285954112974,
+            0.6650148304964322
+          ],
+          "survival_rate": 0.48,
+          "survival_ci95": [
+            0.30031285954112974,
+            0.6650148304964322
+          ],
+          "corridor_ok_rate": 0.96,
+          "recovery_ok_rate": 0.48,
+          "time_ok_rate": 0.64,
+          "hits_mean": 11.08,
+          "period_s_mean": 0.5063011953601954,
+          "pos_rmse_cm": 5.985757426433741,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.114620054436873,
+          "land_err_cm_mean": 5.642827026876485,
+          "solve_ms_median": 4.0416105184704065,
+          "solve_ms_p95": 6.349500399082899,
+          "bounce_err_cm_by_idx": [
+            3.83,
+            4.95,
+            3.06,
+            4.37,
+            9.29,
+            4.27,
+            12.71,
+            8.49,
+            7.79,
+            7.85
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            23,
+            21,
+            17,
+            16,
+            15,
+            12
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 0.68,
+          "joint_success_ci95": [
+            0.48410269273102247,
+            0.8279480969309202
+          ],
+          "survival_rate": 0.68,
+          "survival_ci95": [
+            0.48410269273102247,
+            0.8279480969309202
+          ],
+          "corridor_ok_rate": 0.96,
+          "recovery_ok_rate": 0.68,
+          "time_ok_rate": 0.76,
+          "hits_mean": 12.44,
+          "period_s_mean": 0.5097133528693528,
+          "pos_rmse_cm": 5.720094628523914,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.756085706050566,
+          "land_err_cm_mean": 4.811025022188631,
+          "solve_ms_median": 4.003496025688946,
+          "solve_ms_p95": 7.455665883608159,
+          "bounce_err_cm_by_idx": [
+            2.44,
+            2.45,
+            1.95,
+            3.09,
+            7.54,
+            5.54,
+            11.9,
+            8.32,
+            6.97,
+            7.72
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            19,
+            19,
+            19,
+            17
+          ]
+        }
+      },
+      "1.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 0.76,
+          "joint_success_ci95": [
+            0.5657031664457093,
+            0.8850368630659855
+          ],
+          "survival_rate": 0.76,
+          "survival_ci95": [
+            0.5657031664457093,
+            0.8850368630659855
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.76,
+          "time_ok_rate": 0.84,
+          "hits_mean": 12.48,
+          "period_s_mean": 0.5452151379731379,
+          "pos_rmse_cm": 5.75948462939084,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.181040482151978,
+          "land_err_cm_mean": 6.062569613367641,
+          "solve_ms_median": 4.029592964798212,
+          "solve_ms_p95": 6.322751592379063,
+          "bounce_err_cm_by_idx": [
+            3.97,
+            3.82,
+            4.08,
+            6.67,
+            7.19,
+            8.57,
+            11.67,
+            7.09,
+            7.14,
+            6.05
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            24,
+            22,
+            21,
+            20,
+            19
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 0.68,
+          "joint_success_ci95": [
+            0.48410269273102247,
+            0.8279480969309202
+          ],
+          "survival_rate": 0.72,
+          "survival_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "corridor_ok_rate": 0.92,
+          "recovery_ok_rate": 0.72,
+          "time_ok_rate": 0.72,
+          "hits_mean": 13.4,
+          "period_s_mean": 0.4864615238095238,
+          "pos_rmse_cm": 5.688807573570883,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.821557057884075,
+          "land_err_cm_mean": 4.513471449329848,
+          "solve_ms_median": 4.9579020123928785,
+          "solve_ms_p95": 24.47030658600851,
+          "bounce_err_cm_by_idx": [
+            3.96,
+            3.12,
+            2.57,
+            3.25,
+            6.82,
+            5.82,
+            10.17,
+            9.23,
+            4.82,
+            5.24
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            21,
+            18,
+            18,
+            18
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 0.72,
+          "joint_success_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "survival_rate": 0.72,
+          "survival_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.72,
+          "time_ok_rate": 0.76,
+          "hits_mean": 12.76,
+          "period_s_mean": 0.5067592185592186,
+          "pos_rmse_cm": 5.123586620554585,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 14.895855252985967,
+          "land_err_cm_mean": 5.485955533261321,
+          "solve_ms_median": 5.856093484908342,
+          "solve_ms_p95": 17.676845849491652,
+          "bounce_err_cm_by_idx": [
+            3.68,
+            3.3,
+            4.35,
+            4.91,
+            7.55,
+            5.74,
+            11.75,
+            7.52,
+            7.36,
+            6.49
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            20,
+            19,
+            19,
+            18
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.52,
+          "joint_success_ci95": [
+            0.3349851695035678,
+            0.6996871404588704
+          ],
+          "survival_rate": 0.56,
+          "survival_ci95": [
+            0.3706733186979878,
+            0.7333436111893266
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.52,
+          "time_ok_rate": 0.56,
+          "hits_mean": 11.36,
+          "period_s_mean": 0.5069590695970696,
+          "pos_rmse_cm": 5.682759631856568,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 16.157599374221007,
+          "land_err_cm_mean": 5.571629692202586,
+          "solve_ms_median": 3.9207780500873923,
+          "solve_ms_p95": 6.1592598259449005,
+          "bounce_err_cm_by_idx": [
+            3.79,
+            4.27,
+            3.34,
+            4.33,
+            8.57,
+            5.49,
+            11.05,
+            7.75,
+            9.09,
+            7.53
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            16,
+            14,
+            14,
+            14
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 0.72,
+          "joint_success_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "survival_rate": 0.72,
+          "survival_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.72,
+          "time_ok_rate": 0.76,
+          "hits_mean": 12.68,
+          "period_s_mean": 0.5070950231990232,
+          "pos_rmse_cm": 5.017641155641564,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.062711184109109,
+          "land_err_cm_mean": 4.668344552022214,
+          "solve_ms_median": 3.87641997076571,
+          "solve_ms_p95": 6.459047668613493,
+          "bounce_err_cm_by_idx": [
+            3.35,
+            3.12,
+            2.5,
+            2.43,
+            7.47,
+            3.53,
+            11.13,
+            7.98,
+            6.12,
+            6.32
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            20,
+            19,
+            19,
+            18
+          ]
+        }
+      },
+      "2.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 0.72,
+          "joint_success_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "survival_rate": 0.72,
+          "survival_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.72,
+          "time_ok_rate": 0.76,
+          "hits_mean": 12.16,
+          "period_s_mean": 0.5279680989010989,
+          "pos_rmse_cm": 5.245214142039502,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 14.366651461649415,
+          "land_err_cm_mean": 7.977258398362823,
+          "solve_ms_median": 4.104204010218382,
+          "solve_ms_p95": 6.272949229460208,
+          "bounce_err_cm_by_idx": [
+            7.32,
+            7.19,
+            7.94,
+            8.44,
+            8.71,
+            8.64,
+            13.08,
+            9.29,
+            8.28,
+            7.81
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            24,
+            22,
+            19,
+            19,
+            18,
+            18
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 0.52,
+          "joint_success_ci95": [
+            0.3349851695035678,
+            0.6996871404588704
+          ],
+          "survival_rate": 0.52,
+          "survival_ci95": [
+            0.3349851695035678,
+            0.6996871404588704
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.52,
+          "time_ok_rate": 0.6,
+          "hits_mean": 11.88,
+          "period_s_mean": 0.4847753650793651,
+          "pos_rmse_cm": 5.666710455511387,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 16.443951136097617,
+          "land_err_cm_mean": 5.272240073192071,
+          "solve_ms_median": 5.847675958648324,
+          "solve_ms_p95": 24.90731173660606,
+          "bounce_err_cm_by_idx": [
+            7.31,
+            4.57,
+            3.12,
+            2.43,
+            7.07,
+            4.97,
+            12.37,
+            10.19,
+            5.34,
+            6.61
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            18,
+            15,
+            15,
+            13
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 0.72,
+          "joint_success_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "survival_rate": 0.76,
+          "survival_ci95": [
+            0.5657031664457093,
+            0.8850368630659855
+          ],
+          "corridor_ok_rate": 0.96,
+          "recovery_ok_rate": 0.76,
+          "time_ok_rate": 0.76,
+          "hits_mean": 12.84,
+          "period_s_mean": 0.5103886227106228,
+          "pos_rmse_cm": 6.109690726615656,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.715747424746562,
+          "land_err_cm_mean": 8.615403763495218,
+          "solve_ms_median": 5.7031200267374516,
+          "solve_ms_p95": 19.136129617691033,
+          "bounce_err_cm_by_idx": [
+            6.37,
+            6.83,
+            8.11,
+            8.8,
+            9.71,
+            8.3,
+            12.17,
+            12.45,
+            11.44,
+            10.36
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            19,
+            19,
+            19,
+            19
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.68,
+          "joint_success_ci95": [
+            0.48410269273102247,
+            0.8279480969309202
+          ],
+          "survival_rate": 0.76,
+          "survival_ci95": [
+            0.5657031664457093,
+            0.8850368630659855
+          ],
+          "corridor_ok_rate": 0.92,
+          "recovery_ok_rate": 0.76,
+          "time_ok_rate": 0.88,
+          "hits_mean": 13.28,
+          "period_s_mean": 0.5141021538461539,
+          "pos_rmse_cm": 6.202821523226545,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 16.328881530298855,
+          "land_err_cm_mean": 6.792254464066031,
+          "solve_ms_median": 3.9747089613229036,
+          "solve_ms_p95": 7.101660433690991,
+          "bounce_err_cm_by_idx": [
+            6.75,
+            5.57,
+            3.78,
+            6.01,
+            9.26,
+            6.9,
+            11.27,
+            8.62,
+            9.19,
+            7.18
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            22,
+            22,
+            21,
+            19
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 0.88,
+          "joint_success_ci95": [
+            0.7004420607907267,
+            0.9583318284955964
+          ],
+          "survival_rate": 0.88,
+          "survival_ci95": [
+            0.7004420607907267,
+            0.9583318284955964
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.88,
+          "time_ok_rate": 0.88,
+          "hits_mean": 14.04,
+          "period_s_mean": 0.5086949157509157,
+          "pos_rmse_cm": 5.36483685334408,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.2751934060433,
+          "land_err_cm_mean": 5.346370375229875,
+          "solve_ms_median": 3.894360037520528,
+          "solve_ms_p95": 6.334147774614392,
+          "bounce_err_cm_by_idx": [
+            6.75,
+            4.88,
+            3.93,
+            4.1,
+            7.5,
+            5.62,
+            10.88,
+            7.25,
+            6.62,
+            5.18
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            23,
+            22,
+            22,
+            22
+          ]
+        }
+      },
+      "3.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 0.28,
+          "joint_success_ci95": [
+            0.14283853850956563,
+            0.47576605190361576
+          ],
+          "survival_rate": 0.28,
+          "survival_ci95": [
+            0.14283853850956563,
+            0.47576605190361576
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.28,
+          "time_ok_rate": 0.32,
+          "hits_mean": 8.68,
+          "period_s_mean": 0.5217416117216118,
+          "pos_rmse_cm": 5.826095576935703,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.034567274459713,
+          "land_err_cm_mean": 10.889617743003601,
+          "solve_ms_median": 4.665321088396013,
+          "solve_ms_p95": 6.450713886879383,
+          "bounce_err_cm_by_idx": [
+            9.94,
+            10.39,
+            11.35,
+            11.01,
+            11.65,
+            11.3,
+            13.49,
+            11.54,
+            12.93,
+            10.81
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            20,
+            17,
+            10,
+            8,
+            7,
+            7
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 0.56,
+          "joint_success_ci95": [
+            0.3706733186979878,
+            0.7333436111893266
+          ],
+          "survival_rate": 0.6,
+          "survival_ci95": [
+            0.40739457358967,
+            0.7659669762225203
+          ],
+          "corridor_ok_rate": 0.96,
+          "recovery_ok_rate": 0.6,
+          "time_ok_rate": 0.68,
+          "hits_mean": 12.48,
+          "period_s_mean": 0.4934989206349206,
+          "pos_rmse_cm": 5.59832975954704,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.31069505141868,
+          "land_err_cm_mean": 5.710623832799358,
+          "solve_ms_median": 5.932670086622238,
+          "solve_ms_p95": 23.47017919877543,
+          "bounce_err_cm_by_idx": [
+            9.94,
+            4.78,
+            3.37,
+            2.93,
+            7.39,
+            5.01,
+            11.3,
+            9.15,
+            5.47,
+            7.28
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            20,
+            17,
+            17,
+            15
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 0.36,
+          "joint_success_ci95": [
+            0.20247880774458224,
+            0.5548150225183514
+          ],
+          "survival_rate": 0.36,
+          "survival_ci95": [
+            0.20247880774458224,
+            0.5548150225183514
+          ],
+          "corridor_ok_rate": 0.96,
+          "recovery_ok_rate": 0.36,
+          "time_ok_rate": 0.44,
+          "hits_mean": 9.6,
+          "period_s_mean": 0.503318783882784,
+          "pos_rmse_cm": 6.722317793886652,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 16.252956168478637,
+          "land_err_cm_mean": 11.095156552779533,
+          "solve_ms_median": 5.7329629780724645,
+          "solve_ms_p95": 19.79574878932908,
+          "bounce_err_cm_by_idx": [
+            9.1,
+            9.91,
+            10.98,
+            10.71,
+            12.1,
+            11.39,
+            14.38,
+            14.83,
+            13.97,
+            12.31
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            22,
+            21,
+            12,
+            11,
+            9,
+            9
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.48,
+          "joint_success_ci95": [
+            0.30031285954112974,
+            0.6650148304964322
+          ],
+          "survival_rate": 0.48,
+          "survival_ci95": [
+            0.30031285954112974,
+            0.6650148304964322
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.48,
+          "time_ok_rate": 0.6,
+          "hits_mean": 11.0,
+          "period_s_mean": 0.5112260586080586,
+          "pos_rmse_cm": 6.102044686407027,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 16.070027585797035,
+          "land_err_cm_mean": 8.440650767712837,
+          "solve_ms_median": 4.81406191829592,
+          "solve_ms_p95": 7.311242823489007,
+          "bounce_err_cm_by_idx": [
+            9.08,
+            7.95,
+            5.83,
+            6.77,
+            9.59,
+            8.85,
+            11.71,
+            12.11,
+            10.63,
+            7.31
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            22,
+            18,
+            15,
+            14,
+            12
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 0.76,
+          "joint_success_ci95": [
+            0.5657031664457093,
+            0.8850368630659855
+          ],
+          "survival_rate": 0.8,
+          "survival_ci95": [
+            0.6086904963045967,
+            0.9113941531319742
+          ],
+          "corridor_ok_rate": 0.96,
+          "recovery_ok_rate": 0.8,
+          "time_ok_rate": 0.8,
+          "hits_mean": 13.64,
+          "period_s_mean": 0.49738527655677656,
+          "pos_rmse_cm": 5.240737089768451,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 14.49600552484617,
+          "land_err_cm_mean": 6.314867878383511,
+          "solve_ms_median": 3.855763003230095,
+          "solve_ms_p95": 6.4737084577791375,
+          "bounce_err_cm_by_idx": [
+            9.15,
+            7.18,
+            5.71,
+            4.68,
+            7.52,
+            5.28,
+            11.13,
+            8.97,
+            6.62,
+            6.91
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            22,
+            20,
+            20,
+            20
+          ]
+        }
+      },
+      "3.50": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 0.2,
+          "joint_success_ci95": [
+            0.08860584686802572,
+            0.3913095036954033
+          ],
+          "survival_rate": 0.2,
+          "survival_ci95": [
+            0.08860584686802572,
+            0.3913095036954033
+          ],
+          "corridor_ok_rate": 0.96,
+          "recovery_ok_rate": 0.2,
+          "time_ok_rate": 0.32,
+          "hits_mean": 8.24,
+          "period_s_mean": 0.524195326007326,
+          "pos_rmse_cm": 6.405640931188648,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 16.881287241167744,
+          "land_err_cm_mean": 11.34776157416889,
+          "solve_ms_median": 4.900252970401198,
+          "solve_ms_p95": 6.331350987311452,
+          "bounce_err_cm_by_idx": [
+            10.89,
+            12.07,
+            12.2,
+            10.57,
+            11.53,
+            11.15,
+            11.5,
+            12.14,
+            15.83,
+            13.44
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            24,
+            23,
+            20,
+            8,
+            6,
+            5,
+            5
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 0.6,
+          "joint_success_ci95": [
+            0.40739457358967,
+            0.7659669762225203
+          ],
+          "survival_rate": 0.6,
+          "survival_ci95": [
+            0.40739457358967,
+            0.7659669762225203
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.6,
+          "time_ok_rate": 0.6,
+          "hits_mean": 11.96,
+          "period_s_mean": 0.4980238095238095,
+          "pos_rmse_cm": 5.308539840607784,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 15.517691043528112,
+          "land_err_cm_mean": 6.335756641486206,
+          "solve_ms_median": 5.780781037174165,
+          "solve_ms_p95": 22.370443500112735,
+          "bounce_err_cm_by_idx": [
+            10.88,
+            5.5,
+            3.86,
+            4.18,
+            8.18,
+            5.69,
+            12.51,
+            8.65,
+            7.05,
+            6.25
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            24,
+            16,
+            15,
+            15,
+            15
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 0.08,
+          "joint_success_ci95": [
+            0.022220401284847563,
+            0.24966108950395313
+          ],
+          "survival_rate": 0.12,
+          "survival_ci95": [
+            0.04166817150440358,
+            0.2995579392092732
+          ],
+          "corridor_ok_rate": 0.88,
+          "recovery_ok_rate": 0.12,
+          "time_ok_rate": 0.2,
+          "hits_mean": 7.44,
+          "period_s_mean": 0.5068167521367521,
+          "pos_rmse_cm": 6.516688522982833,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 17.165778588037146,
+          "land_err_cm_mean": 11.524389618568696,
+          "solve_ms_median": 5.719676497392356,
+          "solve_ms_p95": 17.566070421598845,
+          "bounce_err_cm_by_idx": [
+            10.31,
+            11.33,
+            11.88,
+            12.05,
+            10.12,
+            11.94,
+            14.95,
+            14.01,
+            14.32,
+            14.15
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            24,
+            18,
+            18,
+            6,
+            5,
+            4,
+            3
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.4,
+          "joint_success_ci95": [
+            0.23403302377747973,
+            0.5926054264103301
+          ],
+          "survival_rate": 0.4,
+          "survival_ci95": [
+            0.23403302377747973,
+            0.5926054264103301
+          ],
+          "corridor_ok_rate": 0.96,
+          "recovery_ok_rate": 0.4,
+          "time_ok_rate": 0.44,
+          "hits_mean": 9.92,
+          "period_s_mean": 0.5102815750915751,
+          "pos_rmse_cm": 5.964770459628694,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 16.407383335674194,
+          "land_err_cm_mean": 8.416206279315857,
+          "solve_ms_median": 4.777321009896696,
+          "solve_ms_p95": 6.262305121636018,
+          "bounce_err_cm_by_idx": [
+            9.77,
+            7.67,
+            6.48,
+            6.85,
+            8.29,
+            9.47,
+            14.46,
+            12.51,
+            10.12,
+            7.82
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            23,
+            22,
+            13,
+            11,
+            10,
+            10
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 0.84,
+          "joint_success_ci95": [
+            0.6534637839282114,
+            0.9359654854332355
+          ],
+          "survival_rate": 0.84,
+          "survival_ci95": [
+            0.6534637839282114,
+            0.9359654854332355
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.84,
+          "time_ok_rate": 0.84,
+          "hits_mean": 13.32,
+          "period_s_mean": 0.523442271062271,
+          "pos_rmse_cm": 5.058572414047301,
+          "yaw_rmse_deg": 0.0,
+          "max_corridor_err_cm": 13.966579251641251,
+          "land_err_cm_mean": 6.622040156158943,
+          "solve_ms_median": 4.021772067062557,
+          "solve_ms_p95": 5.776803428307176,
+          "bounce_err_cm_by_idx": [
+            10.29,
+            8.16,
+            7.68,
+            7.57,
+            6.64,
+            6.1,
+            11.82,
+            7.36,
+            6.3,
+            4.37
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            24,
+            21,
+            21,
+            21,
+            21
+          ]
+        }
+      }
+    },
+    "Multi-Pivot": {
+      "0.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 22.04,
+          "period_s_mean": 0.5016105800865802,
+          "pos_rmse_cm": 1.408639528191535,
+          "yaw_rmse_deg": 4.235287622855488,
+          "max_corridor_err_cm": 4.158076502676524,
+          "land_err_cm_mean": 3.3850880335309346,
+          "solve_ms_median": 4.029073985293508,
+          "solve_ms_p95": 6.235740692354737,
+          "bounce_err_cm_by_idx": [
+            1.93,
+            1.36,
+            1.77,
+            4.29,
+            4.28,
+            3.82,
+            2.34,
+            2.29,
+            3.27,
+            7.4
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 24.12,
+          "period_s_mean": 0.45668027667984196,
+          "pos_rmse_cm": 1.1136418345238834,
+          "yaw_rmse_deg": 3.9456185686913443,
+          "max_corridor_err_cm": 3.293268475455454,
+          "land_err_cm_mean": 3.1638011234703414,
+          "solve_ms_median": 6.095550954341888,
+          "solve_ms_p95": 18.14216292463242,
+          "bounce_err_cm_by_idx": [
+            1.92,
+            1.67,
+            2.18,
+            2.24,
+            3.7,
+            3.9,
+            2.2,
+            2.36,
+            2.41,
+            3.24
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 23.0,
+          "period_s_mean": 0.478809742141916,
+          "pos_rmse_cm": 1.2140026594908155,
+          "yaw_rmse_deg": 4.090702943361858,
+          "max_corridor_err_cm": 3.4445012114421405,
+          "land_err_cm_mean": 3.3293730156774854,
+          "solve_ms_median": 4.157593939453363,
+          "solve_ms_p95": 10.6779339769855,
+          "bounce_err_cm_by_idx": [
+            1.95,
+            1.91,
+            2.25,
+            3.91,
+            4.75,
+            3.97,
+            2.84,
+            2.27,
+            2.54,
+            4.9
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 22.2,
+          "period_s_mean": 0.4999771262939959,
+          "pos_rmse_cm": 2.6505374921957148,
+          "yaw_rmse_deg": 5.941118139199857,
+          "max_corridor_err_cm": 7.087569982091667,
+          "land_err_cm_mean": 4.842295174823466,
+          "solve_ms_median": 4.146821913309395,
+          "solve_ms_p95": 6.485756523907185,
+          "bounce_err_cm_by_idx": [
+            3.83,
+            4.95,
+            3.06,
+            3.71,
+            7.14,
+            4.35,
+            5.4,
+            3.76,
+            5.15,
+            9.79
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 23.2,
+          "period_s_mean": 0.4748391680782985,
+          "pos_rmse_cm": 1.3543751609256378,
+          "yaw_rmse_deg": 4.463236613791321,
+          "max_corridor_err_cm": 3.837445326733133,
+          "land_err_cm_mean": 3.5051913493959916,
+          "solve_ms_median": 4.1088160360232,
+          "solve_ms_p95": 6.393522401340304,
+          "bounce_err_cm_by_idx": [
+            2.44,
+            2.45,
+            1.95,
+            3.57,
+            4.98,
+            3.46,
+            2.58,
+            1.94,
+            2.92,
+            4.82
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "1.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 21.6,
+          "period_s_mean": 0.510336367281841,
+          "pos_rmse_cm": 1.5448510201464176,
+          "yaw_rmse_deg": 4.0146512746100305,
+          "max_corridor_err_cm": 4.535550652398562,
+          "land_err_cm_mean": 4.686640450122571,
+          "solve_ms_median": 4.677284974604845,
+          "solve_ms_p95": 6.380102606490254,
+          "bounce_err_cm_by_idx": [
+            3.97,
+            3.82,
+            4.08,
+            7.23,
+            6.41,
+            4.73,
+            4.23,
+            3.94,
+            5.07,
+            5.55
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 23.96,
+          "period_s_mean": 0.4571290974967062,
+          "pos_rmse_cm": 1.0501443353987132,
+          "yaw_rmse_deg": 3.8539911058398832,
+          "max_corridor_err_cm": 2.93074194953366,
+          "land_err_cm_mean": 3.3004893376025954,
+          "solve_ms_median": 5.94665203243494,
+          "solve_ms_p95": 21.01840841583906,
+          "bounce_err_cm_by_idx": [
+            3.96,
+            3.12,
+            2.57,
+            3.67,
+            4.31,
+            3.11,
+            2.13,
+            2.55,
+            2.36,
+            2.93
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 23.04,
+          "period_s_mean": 0.47999291624317714,
+          "pos_rmse_cm": 1.686053499787971,
+          "yaw_rmse_deg": 4.185186538504831,
+          "max_corridor_err_cm": 4.724256122909985,
+          "land_err_cm_mean": 4.664922230998858,
+          "solve_ms_median": 4.028883064165711,
+          "solve_ms_p95": 6.48030316689983,
+          "bounce_err_cm_by_idx": [
+            3.68,
+            3.3,
+            4.35,
+            5.87,
+            5.75,
+            5.87,
+            4.43,
+            3.86,
+            3.99,
+            3.95
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.96,
+          "joint_success_ci95": [
+            0.8045593626380625,
+            0.9929037664980127
+          ],
+          "survival_rate": 0.96,
+          "survival_ci95": [
+            0.8045593626380625,
+            0.9929037664980127
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.96,
+          "time_ok_rate": 0.96,
+          "hits_mean": 22.08,
+          "period_s_mean": 0.4947165032938077,
+          "pos_rmse_cm": 2.695738460979717,
+          "yaw_rmse_deg": 5.695435969338156,
+          "max_corridor_err_cm": 7.285441823851391,
+          "land_err_cm_mean": 4.7179903489282715,
+          "solve_ms_median": 4.037502920255065,
+          "solve_ms_p95": 6.457867629360406,
+          "bounce_err_cm_by_idx": [
+            3.79,
+            4.27,
+            3.34,
+            3.67,
+            6.17,
+            4.18,
+            5.09,
+            4.0,
+            4.67,
+            8.89
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 22.84,
+          "period_s_mean": 0.4831374394880482,
+          "pos_rmse_cm": 1.3125771365060075,
+          "yaw_rmse_deg": 4.384330659496532,
+          "max_corridor_err_cm": 3.510991016491155,
+          "land_err_cm_mean": 3.8928335915724834,
+          "solve_ms_median": 4.057195968925953,
+          "solve_ms_p95": 7.463748648297041,
+          "bounce_err_cm_by_idx": [
+            3.35,
+            3.12,
+            2.5,
+            2.72,
+            4.9,
+            3.92,
+            3.66,
+            2.55,
+            3.17,
+            4.83
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "2.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 21.4,
+          "period_s_mean": 0.5192337470950104,
+          "pos_rmse_cm": 4.030423978517502,
+          "yaw_rmse_deg": 7.213883533677512,
+          "max_corridor_err_cm": 9.747096347283795,
+          "land_err_cm_mean": 7.7411980262073845,
+          "solve_ms_median": 4.038459970615804,
+          "solve_ms_p95": 6.107140360400077,
+          "bounce_err_cm_by_idx": [
+            7.32,
+            7.19,
+            7.94,
+            8.44,
+            9.28,
+            7.56,
+            7.07,
+            7.68,
+            7.68,
+            8.42
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 24.16,
+          "period_s_mean": 0.45717737154150195,
+          "pos_rmse_cm": 1.3497676327736352,
+          "yaw_rmse_deg": 3.9652244626327513,
+          "max_corridor_err_cm": 3.8336744815991177,
+          "land_err_cm_mean": 3.670537659006385,
+          "solve_ms_median": 5.745308008044958,
+          "solve_ms_p95": 17.980986232869324,
+          "bounce_err_cm_by_idx": [
+            7.31,
+            4.57,
+            3.1,
+            2.82,
+            3.71,
+            3.24,
+            2.45,
+            2.58,
+            2.7,
+            2.86
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 0.92,
+          "joint_success_ci95": [
+            0.7503389104960468,
+            0.9777795987151524
+          ],
+          "survival_rate": 0.96,
+          "survival_ci95": [
+            0.8045593626380625,
+            0.9929037664980127
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.96,
+          "time_ok_rate": 0.92,
+          "hits_mean": 22.12,
+          "period_s_mean": 0.4928876900056466,
+          "pos_rmse_cm": 4.626092710663972,
+          "yaw_rmse_deg": 6.688103915388176,
+          "max_corridor_err_cm": 10.747988765811085,
+          "land_err_cm_mean": 7.849873167301378,
+          "solve_ms_median": 4.026826936751604,
+          "solve_ms_p95": 6.237192237749695,
+          "bounce_err_cm_by_idx": [
+            6.37,
+            6.83,
+            8.11,
+            8.68,
+            9.06,
+            7.96,
+            8.0,
+            7.93,
+            7.24,
+            8.21
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.96,
+          "joint_success_ci95": [
+            0.8045593626380625,
+            0.9929037664980127
+          ],
+          "survival_rate": 0.96,
+          "survival_ci95": [
+            0.8045593626380625,
+            0.9929037664980127
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.96,
+          "time_ok_rate": 0.96,
+          "hits_mean": 21.92,
+          "period_s_mean": 0.49912282599780083,
+          "pos_rmse_cm": 2.926492233022548,
+          "yaw_rmse_deg": 6.069202504248767,
+          "max_corridor_err_cm": 7.777797032153276,
+          "land_err_cm_mean": 5.708745777296429,
+          "solve_ms_median": 4.1413879953324795,
+          "solve_ms_p95": 7.340871512424196,
+          "bounce_err_cm_by_idx": [
+            6.75,
+            5.57,
+            3.78,
+            5.07,
+            6.52,
+            5.39,
+            6.11,
+            5.28,
+            6.66,
+            8.3
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 23.04,
+          "period_s_mean": 0.47952151891586675,
+          "pos_rmse_cm": 1.7337994181277474,
+          "yaw_rmse_deg": 4.754292730425462,
+          "max_corridor_err_cm": 4.9012123868871,
+          "land_err_cm_mean": 4.176858724808419,
+          "solve_ms_median": 4.036435973830521,
+          "solve_ms_p95": 7.697525164112446,
+          "bounce_err_cm_by_idx": [
+            6.75,
+            4.88,
+            3.93,
+            4.02,
+            5.05,
+            3.89,
+            3.21,
+            2.65,
+            3.47,
+            4.53
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "3.00": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 0.76,
+          "joint_success_ci95": [
+            0.5657031664457093,
+            0.8850368630659855
+          ],
+          "survival_rate": 0.76,
+          "survival_ci95": [
+            0.5657031664457093,
+            0.8850368630659855
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.76,
+          "time_ok_rate": 0.76,
+          "hits_mean": 18.6,
+          "period_s_mean": 0.5246577167160326,
+          "pos_rmse_cm": 6.080857566510795,
+          "yaw_rmse_deg": 8.526544397348427,
+          "max_corridor_err_cm": 13.088398523999265,
+          "land_err_cm_mean": 10.624371627939684,
+          "solve_ms_median": 4.056616919115186,
+          "solve_ms_p95": 6.030768488999454,
+          "bounce_err_cm_by_idx": [
+            9.94,
+            10.39,
+            11.35,
+            10.47,
+            11.14,
+            10.65,
+            10.93,
+            10.43,
+            10.44,
+            9.6
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            24,
+            23,
+            23,
+            22,
+            22
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 23.96,
+          "period_s_mean": 0.46007097496706195,
+          "pos_rmse_cm": 1.3175151452061333,
+          "yaw_rmse_deg": 3.882670506023519,
+          "max_corridor_err_cm": 3.616656740162504,
+          "land_err_cm_mean": 3.937681235575681,
+          "solve_ms_median": 6.365453009493649,
+          "solve_ms_p95": 18.916171533055604,
+          "bounce_err_cm_by_idx": [
+            9.94,
+            4.78,
+            3.37,
+            2.91,
+            3.45,
+            3.54,
+            2.65,
+            2.35,
+            2.52,
+            4.01
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 0.72,
+          "joint_success_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "survival_rate": 0.8,
+          "survival_ci95": [
+            0.6086904963045967,
+            0.9113941531319742
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.8,
+          "time_ok_rate": 0.72,
+          "hits_mean": 19.84,
+          "period_s_mean": 0.5005118703213898,
+          "pos_rmse_cm": 7.363985974166935,
+          "yaw_rmse_deg": 10.857497238588481,
+          "max_corridor_err_cm": 14.181734767844533,
+          "land_err_cm_mean": 10.933131693840634,
+          "solve_ms_median": 4.079655045643449,
+          "solve_ms_p95": 6.552392428275194,
+          "bounce_err_cm_by_idx": [
+            9.1,
+            9.91,
+            10.98,
+            10.83,
+            11.78,
+            11.54,
+            11.8,
+            12.43,
+            11.29,
+            9.56
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            24,
+            24,
+            24,
+            22,
+            21
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.84,
+          "joint_success_ci95": [
+            0.6534637839282114,
+            0.9359654854332355
+          ],
+          "survival_rate": 0.84,
+          "survival_ci95": [
+            0.6534637839282114,
+            0.9359654854332355
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.84,
+          "time_ok_rate": 0.84,
+          "hits_mean": 20.04,
+          "period_s_mean": 0.5010017541878412,
+          "pos_rmse_cm": 3.437145582257849,
+          "yaw_rmse_deg": 5.999349541540068,
+          "max_corridor_err_cm": 8.592420083808047,
+          "land_err_cm_mean": 7.581489736421027,
+          "solve_ms_median": 4.155662027187645,
+          "solve_ms_p95": 6.2262834818102375,
+          "bounce_err_cm_by_idx": [
+            9.08,
+            7.95,
+            5.83,
+            5.88,
+            7.72,
+            7.2,
+            8.66,
+            7.39,
+            8.06,
+            9.58
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            23,
+            23,
+            23
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 23.16,
+          "period_s_mean": 0.47549906762954824,
+          "pos_rmse_cm": 2.319977600559683,
+          "yaw_rmse_deg": 5.181543150826356,
+          "max_corridor_err_cm": 6.300167434845121,
+          "land_err_cm_mean": 4.750577780631591,
+          "solve_ms_median": 3.992584999650717,
+          "solve_ms_p95": 7.263921487610782,
+          "bounce_err_cm_by_idx": [
+            9.15,
+            7.18,
+            5.71,
+            4.95,
+            5.23,
+            3.48,
+            3.45,
+            3.76,
+            3.54,
+            5.26
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      },
+      "3.50": {
+        "IK-Low": {
+          "n": 25,
+          "joint_success_rate": 0.48,
+          "joint_success_ci95": [
+            0.30031285954112974,
+            0.6650148304964322
+          ],
+          "survival_rate": 0.48,
+          "survival_ci95": [
+            0.30031285954112974,
+            0.6650148304964322
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.48,
+          "time_ok_rate": 0.52,
+          "hits_mean": 15.64,
+          "period_s_mean": 0.5332010825870036,
+          "pos_rmse_cm": 7.319215270089945,
+          "yaw_rmse_deg": 9.033051949765348,
+          "max_corridor_err_cm": 13.97355576739773,
+          "land_err_cm_mean": 11.885005185877395,
+          "solve_ms_median": 4.783203941769898,
+          "solve_ms_p95": 6.477790270000695,
+          "bounce_err_cm_by_idx": [
+            10.89,
+            12.07,
+            12.19,
+            11.88,
+            11.31,
+            11.16,
+            11.67,
+            11.62,
+            11.53,
+            10.93
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            21,
+            21,
+            21,
+            21,
+            20
+          ]
+        },
+        "IK-RLS": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 23.92,
+          "period_s_mean": 0.4617300263504612,
+          "pos_rmse_cm": 1.5628629681516002,
+          "yaw_rmse_deg": 4.42751865528826,
+          "max_corridor_err_cm": 4.142839114674533,
+          "land_err_cm_mean": 4.190282893454023,
+          "solve_ms_median": 6.067359005101025,
+          "solve_ms_p95": 20.10308249155059,
+          "bounce_err_cm_by_idx": [
+            10.88,
+            5.5,
+            3.86,
+            3.82,
+            4.87,
+            3.42,
+            2.81,
+            2.82,
+            2.8,
+            5.32
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        },
+        "RL-NoDR": {
+          "n": 25,
+          "joint_success_rate": 0.64,
+          "joint_success_ci95": [
+            0.44518497748164865,
+            0.7975211922554178
+          ],
+          "survival_rate": 0.72,
+          "survival_ci95": [
+            0.5242339480963842,
+            0.8571614614904344
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.72,
+          "time_ok_rate": 0.64,
+          "hits_mean": 19.2,
+          "period_s_mean": 0.5133045214942699,
+          "pos_rmse_cm": 8.805441536373822,
+          "yaw_rmse_deg": 11.78916965198391,
+          "max_corridor_err_cm": 15.161060710004529,
+          "land_err_cm_mean": 12.25722744457783,
+          "solve_ms_median": 3.9587420178577304,
+          "solve_ms_p95": 6.643265835009513,
+          "bounce_err_cm_by_idx": [
+            10.31,
+            11.33,
+            11.88,
+            11.73,
+            11.96,
+            12.57,
+            13.41,
+            13.57,
+            12.43,
+            11.68
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            24
+          ]
+        },
+        "RL-NoHist": {
+          "n": 25,
+          "joint_success_rate": 0.92,
+          "joint_success_ci95": [
+            0.7503389104960468,
+            0.9777795987151524
+          ],
+          "survival_rate": 0.92,
+          "survival_ci95": [
+            0.7503389104960468,
+            0.9777795987151524
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 0.92,
+          "time_ok_rate": 0.92,
+          "hits_mean": 21.0,
+          "period_s_mean": 0.50477437480394,
+          "pos_rmse_cm": 3.923242964215088,
+          "yaw_rmse_deg": 6.4833261306977885,
+          "max_corridor_err_cm": 8.789221187480805,
+          "land_err_cm_mean": 7.836826525888249,
+          "solve_ms_median": 4.025317961350083,
+          "solve_ms_p95": 7.256553496699777,
+          "bounce_err_cm_by_idx": [
+            9.77,
+            7.67,
+            6.48,
+            6.68,
+            7.85,
+            8.58,
+            8.85,
+            7.22,
+            7.87,
+            9.25
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            24,
+            24,
+            24
+          ]
+        },
+        "RL-Hist": {
+          "n": 25,
+          "joint_success_rate": 1.0,
+          "joint_success_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "survival_rate": 1.0,
+          "survival_ci95": [
+            0.8668077490609515,
+            0.9999999999999999
+          ],
+          "corridor_ok_rate": 1.0,
+          "recovery_ok_rate": 1.0,
+          "time_ok_rate": 1.0,
+          "hits_mean": 22.4,
+          "period_s_mean": 0.4918821716346202,
+          "pos_rmse_cm": 2.496688513452465,
+          "yaw_rmse_deg": 5.521656420882042,
+          "max_corridor_err_cm": 6.554213442829202,
+          "land_err_cm_mean": 5.317578281584954,
+          "solve_ms_median": 4.108104971237481,
+          "solve_ms_p95": 7.34327211277559,
+          "bounce_err_cm_by_idx": [
+            10.29,
+            8.16,
+            7.68,
+            8.27,
+            6.07,
+            3.94,
+            3.14,
+            3.8,
+            4.38,
+            7.03
+          ],
+          "bounce_counts_by_idx": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ]
+        }
+      }
+    }
+  },
+  "overall_by_bias": {
+    "0.00": {
+      "IK-Low": {
+        "n": 75,
+        "joint_success_rate": 0.88,
+        "joint_success_ci95": [
+          0.7874035979525128,
+          0.9355662817605549
+        ],
+        "survival_rate": 0.88,
+        "survival_ci95": [
+          0.7874035979525128,
+          0.9355662817605549
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.88,
+        "time_ok_rate": 0.92,
+        "hits_mean": 16.69333333333333,
+        "period_s_mean": 0.5056821817626818,
+        "pos_rmse_cm": 2.2296922431493305,
+        "yaw_rmse_deg": 1.4117625409518288,
+        "max_corridor_err_cm": 6.4225310977264565,
+        "land_err_cm_mean": 3.1058514502320733,
+        "solve_ms_median": 4.083674983121455,
+        "solve_ms_p95": 6.634835142176598,
+        "bounce_err_cm_by_idx": [
+          1.93,
+          1.36,
+          1.77,
+          3.4,
+          4.01,
+          2.97,
+          5.07,
+          3.59,
+          3.68,
+          4.87
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          74,
+          70,
+          69,
+          67,
+          66
+        ]
+      },
+      "IK-RLS": {
+        "n": 75,
+        "joint_success_rate": 0.8666666666666667,
+        "joint_success_ci95": [
+          0.7716683625530486,
+          0.9259341529595605
+        ],
+        "survival_rate": 0.8666666666666667,
+        "survival_ci95": [
+          0.7716683625530486,
+          0.9259341529595605
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.8666666666666667,
+        "time_ok_rate": 0.8666666666666667,
+        "hits_mean": 17.893333333333334,
+        "period_s_mean": 0.46640625235733296,
+        "pos_rmse_cm": 2.317881978891368,
+        "yaw_rmse_deg": 1.315206189563781,
+        "max_corridor_err_cm": 6.494441017641731,
+        "land_err_cm_mean": 3.144236504862673,
+        "solve_ms_median": 4.245351999998093,
+        "solve_ms_p95": 17.161782713374123,
+        "bounce_err_cm_by_idx": [
+          1.92,
+          1.67,
+          2.18,
+          2.02,
+          4.29,
+          3.9,
+          4.99,
+          3.97,
+          2.68,
+          3.39
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          71,
+          65,
+          65,
+          65
+        ]
+      },
+      "RL-NoDR": {
+        "n": 75,
+        "joint_success_rate": 0.9333333333333333,
+        "joint_success_ci95": [
+          0.8532493994143954,
+          0.9711899371005063
+        ],
+        "survival_rate": 0.9333333333333333,
+        "survival_ci95": [
+          0.8532493994143954,
+          0.9711899371005063
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.9333333333333333,
+        "time_ok_rate": 0.9333333333333333,
+        "hits_mean": 17.64,
+        "period_s_mean": 0.48858648181287323,
+        "pos_rmse_cm": 2.084736192053946,
+        "yaw_rmse_deg": 1.3635676477872862,
+        "max_corridor_err_cm": 6.027274938627011,
+        "land_err_cm_mean": 3.169594539441309,
+        "solve_ms_median": 5.4945204756222665,
+        "solve_ms_p95": 21.630236078635782,
+        "bounce_err_cm_by_idx": [
+          1.95,
+          1.91,
+          2.25,
+          3.17,
+          4.83,
+          3.58,
+          4.77,
+          3.05,
+          3.25,
+          4.16
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          74,
+          70,
+          70,
+          70,
+          70
+        ]
+      },
+      "RL-NoHist": {
+        "n": 75,
+        "joint_success_rate": 0.8266666666666667,
+        "joint_success_ci95": [
+          0.7256918855948061,
+          0.8958085373164274
+        ],
+        "survival_rate": 0.8266666666666667,
+        "survival_ci95": [
+          0.7256918855948061,
+          0.8958085373164274
+        ],
+        "corridor_ok_rate": 0.9866666666666667,
+        "recovery_ok_rate": 0.8266666666666667,
+        "time_ok_rate": 0.88,
+        "hits_mean": 16.533333333333335,
+        "period_s_mean": 0.498040567535524,
+        "pos_rmse_cm": 2.9837483568385714,
+        "yaw_rmse_deg": 1.9803727130666187,
+        "max_corridor_err_cm": 7.624853956236133,
+        "land_err_cm_mean": 4.596235954643641,
+        "solve_ms_median": 4.022705950774252,
+        "solve_ms_p95": 6.555203016032465,
+        "bounce_err_cm_by_idx": [
+          3.83,
+          4.95,
+          3.06,
+          3.72,
+          6.65,
+          3.94,
+          6.17,
+          4.5,
+          5.21,
+          6.72
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          73,
+          71,
+          67,
+          66,
+          65,
+          62
+        ]
+      },
+      "RL-Hist": {
+        "n": 75,
+        "joint_success_rate": 0.8933333333333333,
+        "joint_success_ci95": [
+          0.8033863715352693,
+          0.9449508723782568
+        ],
+        "survival_rate": 0.8933333333333333,
+        "survival_ci95": [
+          0.8033863715352693,
+          0.9449508723782568
+        ],
+        "corridor_ok_rate": 0.9866666666666667,
+        "recovery_ok_rate": 0.8933333333333333,
+        "time_ok_rate": 0.92,
+        "hits_mean": 17.48,
+        "period_s_mean": 0.486187085413923,
+        "pos_rmse_cm": 2.4166646410243824,
+        "yaw_rmse_deg": 1.4877455379304405,
+        "max_corridor_err_cm": 6.678253218756887,
+        "land_err_cm_mean": 3.526553328419904,
+        "solve_ms_median": 4.036147031001747,
+        "solve_ms_p95": 7.701701188925653,
+        "bounce_err_cm_by_idx": [
+          2.44,
+          2.45,
+          1.95,
+          3.01,
+          4.96,
+          3.71,
+          5.0,
+          4.0,
+          3.91,
+          4.53
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          69,
+          69,
+          69,
+          67
+        ]
+      }
+    },
+    "1.00": {
+      "IK-Low": {
+        "n": 75,
+        "joint_success_rate": 0.92,
+        "joint_success_ci95": [
+          0.8362520966647771,
+          0.9628198756496662
+        ],
+        "survival_rate": 0.92,
+        "survival_ci95": [
+          0.8362520966647771,
+          0.9628198756496662
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.92,
+        "time_ok_rate": 0.9466666666666667,
+        "hits_mean": 16.56,
+        "period_s_mean": 0.5238879382595962,
+        "pos_rmse_cm": 2.5429992668168127,
+        "yaw_rmse_deg": 1.3382170915366767,
+        "max_corridor_err_cm": 6.776819935352115,
+        "land_err_cm_mean": 4.796338264339038,
+        "solve_ms_median": 4.029592964798212,
+        "solve_ms_p95": 6.514444141066632,
+        "bounce_err_cm_by_idx": [
+          3.97,
+          3.82,
+          4.08,
+          5.78,
+          5.79,
+          5.48,
+          6.32,
+          4.64,
+          5.09,
+          4.93
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          74,
+          72,
+          71,
+          70,
+          69
+        ]
+      },
+      "IK-RLS": {
+        "n": 75,
+        "joint_success_rate": 0.8933333333333333,
+        "joint_success_ci95": [
+          0.8033863715352693,
+          0.9449508723782568
+        ],
+        "survival_rate": 0.9066666666666666,
+        "survival_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "corridor_ok_rate": 0.9733333333333334,
+        "recovery_ok_rate": 0.9066666666666666,
+        "time_ok_rate": 0.9066666666666666,
+        "hits_mean": 18.173333333333332,
+        "period_s_mean": 0.46829172670991986,
+        "pos_rmse_cm": 2.3167116727576564,
+        "yaw_rmse_deg": 1.2846637019466278,
+        "max_corridor_err_cm": 6.421367043559932,
+        "land_err_cm_mean": 3.280598585431665,
+        "solve_ms_median": 4.905769543256611,
+        "solve_ms_p95": 21.913743317127217,
+        "bounce_err_cm_by_idx": [
+          3.96,
+          3.12,
+          2.57,
+          2.98,
+          4.37,
+          3.61,
+          4.38,
+          4.06,
+          2.8,
+          3.27
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          71,
+          68,
+          68,
+          68
+        ]
+      },
+      "RL-NoDR": {
+        "n": 75,
+        "joint_success_rate": 0.9066666666666666,
+        "joint_success_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "survival_rate": 0.9066666666666666,
+        "survival_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.9066666666666666,
+        "time_ok_rate": 0.92,
+        "hits_mean": 17.426666666666666,
+        "period_s_mean": 0.4909275855503783,
+        "pos_rmse_cm": 2.3879325787274195,
+        "yaw_rmse_deg": 1.3950621795016105,
+        "max_corridor_err_cm": 6.746227305426449,
+        "land_err_cm_mean": 4.741076135387193,
+        "solve_ms_median": 5.112656042911112,
+        "solve_ms_p95": 20.320825043017972,
+        "bounce_err_cm_by_idx": [
+          3.68,
+          3.3,
+          4.35,
+          5.08,
+          5.76,
+          5.41,
+          6.61,
+          4.86,
+          4.84,
+          4.81
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          70,
+          69,
+          69,
+          68
+        ]
+      },
+      "RL-NoHist": {
+        "n": 75,
+        "joint_success_rate": 0.8266666666666667,
+        "joint_success_ci95": [
+          0.7256918855948061,
+          0.8958085373164274
+        ],
+        "survival_rate": 0.84,
+        "survival_ci95": [
+          0.7408329231474533,
+          0.9060348639642386
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.8266666666666667,
+        "time_ok_rate": 0.84,
+        "hits_mean": 16.6,
+        "period_s_mean": 0.496804524296959,
+        "pos_rmse_cm": 2.879028012176216,
+        "yaw_rmse_deg": 1.898478656446052,
+        "max_corridor_err_cm": 8.007690264343509,
+        "land_err_cm_mean": 4.508998654018446,
+        "solve_ms_median": 3.9522500010207295,
+        "solve_ms_p95": 6.484378500608727,
+        "bounce_err_cm_by_idx": [
+          3.79,
+          4.27,
+          3.34,
+          3.71,
+          5.95,
+          4.29,
+          5.79,
+          4.54,
+          4.97,
+          6.33
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          66,
+          64,
+          64,
+          64
+        ]
+      },
+      "RL-Hist": {
+        "n": 75,
+        "joint_success_rate": 0.9066666666666666,
+        "joint_success_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "survival_rate": 0.9066666666666666,
+        "survival_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.9066666666666666,
+        "time_ok_rate": 0.92,
+        "hits_mean": 17.373333333333335,
+        "period_s_mean": 0.4893074595511527,
+        "pos_rmse_cm": 2.1813348173144127,
+        "yaw_rmse_deg": 1.4614435531655108,
+        "max_corridor_err_cm": 6.365985134355712,
+        "land_err_cm_mean": 3.6512518034310713,
+        "solve_ms_median": 4.039098974317312,
+        "solve_ms_p95": 6.800427461275829,
+        "bounce_err_cm_by_idx": [
+          3.35,
+          3.12,
+          2.5,
+          2.34,
+          5.03,
+          3.19,
+          5.34,
+          3.84,
+          3.73,
+          4.29
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          70,
+          69,
+          69,
+          68
+        ]
+      }
+    },
+    "2.00": {
+      "IK-Low": {
+        "n": 75,
+        "joint_success_rate": 0.9066666666666666,
+        "joint_success_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "survival_rate": 0.9066666666666666,
+        "survival_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.9066666666666666,
+        "time_ok_rate": 0.92,
+        "hits_mean": 16.333333333333332,
+        "period_s_mean": 0.5220528888363098,
+        "pos_rmse_cm": 3.291669254660746,
+        "yaw_rmse_deg": 2.404627844559171,
+        "max_corridor_err_cm": 8.40430281499511,
+        "land_err_cm_mean": 7.607916682989415,
+        "solve_ms_median": 3.999973996542394,
+        "solve_ms_p95": 7.0058459026040465,
+        "bounce_err_cm_by_idx": [
+          7.32,
+          7.19,
+          7.94,
+          8.12,
+          8.28,
+          7.7,
+          8.7,
+          7.72,
+          7.59,
+          7.72
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          74,
+          72,
+          69,
+          69,
+          68,
+          68
+        ]
+      },
+      "IK-RLS": {
+        "n": 75,
+        "joint_success_rate": 0.84,
+        "joint_success_ci95": [
+          0.7408329231474533,
+          0.9060348639642386
+        ],
+        "survival_rate": 0.84,
+        "survival_ci95": [
+          0.7408329231474533,
+          0.9060348639642386
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.84,
+        "time_ok_rate": 0.8666666666666667,
+        "hits_mean": 17.786666666666665,
+        "period_s_mean": 0.46770141547492955,
+        "pos_rmse_cm": 2.4386540434767494,
+        "yaw_rmse_deg": 1.3217414875442506,
+        "max_corridor_err_cm": 7.016350303108113,
+        "land_err_cm_mean": 3.7844099772812614,
+        "solve_ms_median": 5.069159029517323,
+        "solve_ms_p95": 23.00777847762219,
+        "bounce_err_cm_by_idx": [
+          7.31,
+          4.57,
+          3.08,
+          2.57,
+          4.33,
+          3.37,
+          4.92,
+          4.0,
+          2.81,
+          3.16
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          68,
+          65,
+          65,
+          63
+        ]
+      },
+      "RL-NoDR": {
+        "n": 75,
+        "joint_success_rate": 0.88,
+        "joint_success_ci95": [
+          0.7874035979525128,
+          0.9355662817605549
+        ],
+        "survival_rate": 0.9066666666666666,
+        "survival_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "corridor_ok_rate": 0.9866666666666667,
+        "recovery_ok_rate": 0.9066666666666666,
+        "time_ok_rate": 0.8933333333333333,
+        "hits_mean": 17.066666666666666,
+        "period_s_mean": 0.4991537302891766,
+        "pos_rmse_cm": 3.8148712024373066,
+        "yaw_rmse_deg": 2.2293679717960586,
+        "max_corridor_err_cm": 9.241669352490925,
+        "land_err_cm_mean": 8.01303335205567,
+        "solve_ms_median": 5.405290983617306,
+        "solve_ms_p95": 18.633332449244335,
+        "bounce_err_cm_by_idx": [
+          6.37,
+          6.83,
+          8.12,
+          8.56,
+          9.03,
+          7.93,
+          8.87,
+          9.11,
+          8.42,
+          8.43
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          69,
+          69,
+          69,
+          69
+        ]
+      },
+      "RL-NoHist": {
+        "n": 75,
+        "joint_success_rate": 0.88,
+        "joint_success_ci95": [
+          0.7874035979525128,
+          0.9355662817605549
+        ],
+        "survival_rate": 0.9066666666666666,
+        "survival_ci95": [
+          0.819653131504585,
+          0.9540514766093995
+        ],
+        "corridor_ok_rate": 0.9733333333333334,
+        "recovery_ok_rate": 0.9066666666666666,
+        "time_ok_rate": 0.9466666666666667,
+        "hits_mean": 17.16,
+        "period_s_mean": 0.5011247155035405,
+        "pos_rmse_cm": 3.170326592549693,
+        "yaw_rmse_deg": 2.023067501416256,
+        "max_corridor_err_cm": 8.272202914858088,
+        "land_err_cm_mean": 5.698675782306739,
+        "solve_ms_median": 4.04882594011724,
+        "solve_ms_p95": 7.493681942578402,
+        "bounce_err_cm_by_idx": [
+          6.75,
+          5.57,
+          3.78,
+          5.24,
+          6.8,
+          5.44,
+          7.3,
+          6.03,
+          6.52,
+          6.35
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          72,
+          72,
+          71,
+          69
+        ]
+      },
+      "RL-Hist": {
+        "n": 75,
+        "joint_success_rate": 0.96,
+        "joint_success_ci95": [
+          0.8888701291759625,
+          0.9863039357398561
+        ],
+        "survival_rate": 0.96,
+        "survival_ci95": [
+          0.8888701291759625,
+          0.9863039357398561
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.96,
+        "time_ok_rate": 0.96,
+        "hits_mean": 17.893333333333334,
+        "period_s_mean": 0.49067575600003865,
+        "pos_rmse_cm": 2.4499604175323455,
+        "yaw_rmse_deg": 1.5847642434751539,
+        "max_corridor_err_cm": 6.910182581613908,
+        "land_err_cm_mean": 4.163728496057318,
+        "solve_ms_median": 3.985306015238166,
+        "solve_ms_p95": 7.617049079854039,
+        "bounce_err_cm_by_idx": [
+          6.75,
+          4.88,
+          3.93,
+          3.69,
+          5.04,
+          4.06,
+          5.24,
+          3.96,
+          4.08,
+          4.3
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          73,
+          72,
+          72,
+          72
+        ]
+      }
+    },
+    "3.00": {
+      "IK-Low": {
+        "n": 75,
+        "joint_success_rate": 0.68,
+        "joint_success_ci95": [
+          0.5678893670539183,
+          0.7745700496522717
+        ],
+        "survival_rate": 0.68,
+        "survival_ci95": [
+          0.5678893670539183,
+          0.7745700496522717
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.68,
+        "time_ok_rate": 0.6933333333333334,
+        "hits_mean": 14.24,
+        "period_s_mean": 0.522021326817432,
+        "pos_rmse_cm": 4.755160034697908,
+        "yaw_rmse_deg": 2.8421814657828093,
+        "max_corridor_err_cm": 10.869586912041736,
+        "land_err_cm_mean": 10.561328486763454,
+        "solve_ms_median": 4.032451077364385,
+        "solve_ms_p95": 6.459534965688362,
+        "bounce_err_cm_by_idx": [
+          9.94,
+          10.38,
+          11.29,
+          10.65,
+          10.93,
+          10.48,
+          11.05,
+          10.29,
+          10.67,
+          10.26
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          70,
+          66,
+          58,
+          56,
+          54,
+          54
+        ]
+      },
+      "IK-RLS": {
+        "n": 75,
+        "joint_success_rate": 0.8533333333333334,
+        "joint_success_ci95": [
+          0.7561523214068765,
+          0.9160828299052742
+        ],
+        "survival_rate": 0.8666666666666667,
+        "survival_ci95": [
+          0.7716683625530486,
+          0.9259341529595605
+        ],
+        "corridor_ok_rate": 0.9866666666666667,
+        "recovery_ok_rate": 0.8666666666666667,
+        "time_ok_rate": 0.8933333333333333,
+        "hits_mean": 17.893333333333334,
+        "period_s_mean": 0.4731160076843211,
+        "pos_rmse_cm": 2.4228492044956162,
+        "yaw_rmse_deg": 1.2942235020078399,
+        "max_corridor_err_cm": 6.607567973940348,
+        "land_err_cm_mean": 4.161521453905431,
+        "solve_ms_median": 5.537463934160769,
+        "solve_ms_p95": 22.01093705720267,
+        "bounce_err_cm_by_idx": [
+          9.94,
+          4.78,
+          3.37,
+          2.63,
+          4.44,
+          3.72,
+          4.9,
+          3.94,
+          3.11,
+          4.06
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          70,
+          67,
+          67,
+          65
+        ]
+      },
+      "RL-NoDR": {
+        "n": 75,
+        "joint_success_rate": 0.6933333333333334,
+        "joint_success_ci95": [
+          0.5816954517744293,
+          0.7861313291322192
+        ],
+        "survival_rate": 0.72,
+        "survival_ci95": [
+          0.6095930981193548,
+          0.8089684111882106
+        ],
+        "corridor_ok_rate": 0.9866666666666667,
+        "recovery_ok_rate": 0.72,
+        "time_ok_rate": 0.72,
+        "hits_mean": 15.173333333333334,
+        "period_s_mean": 0.5002514006077404,
+        "pos_rmse_cm": 5.80319842496814,
+        "yaw_rmse_deg": 3.61916574619616,
+        "max_corridor_err_cm": 12.333529183861083,
+        "land_err_cm_mean": 10.869800515429128,
+        "solve_ms_median": 5.302335019223392,
+        "solve_ms_p95": 19.390188438119367,
+        "bounce_err_cm_by_idx": [
+          9.1,
+          9.91,
+          10.98,
+          10.83,
+          11.66,
+          11.13,
+          11.81,
+          12.03,
+          11.67,
+          10.49
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          72,
+          70,
+          61,
+          60,
+          56,
+          55
+        ]
+      },
+      "RL-NoHist": {
+        "n": 75,
+        "joint_success_rate": 0.7733333333333333,
+        "joint_success_ci95": [
+          0.6666446452773059,
+          0.8533863208320934
+        ],
+        "survival_rate": 0.7733333333333333,
+        "survival_ci95": [
+          0.6666446452773059,
+          0.8533863208320934
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.7733333333333333,
+        "time_ok_rate": 0.8133333333333334,
+        "hits_mean": 15.733333333333333,
+        "period_s_mean": 0.5022154372036035,
+        "pos_rmse_cm": 3.4152353784923295,
+        "yaw_rmse_deg": 1.9997831805133566,
+        "max_corridor_err_cm": 8.698696375946799,
+        "land_err_cm_mean": 7.461337358269561,
+        "solve_ms_median": 4.145701066590846,
+        "solve_ms_p95": 6.607836016919464,
+        "bounce_err_cm_by_idx": [
+          9.08,
+          7.96,
+          5.76,
+          6.22,
+          7.79,
+          7.35,
+          8.38,
+          8.15,
+          8.05,
+          7.42
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          72,
+          68,
+          63,
+          62,
+          60
+        ]
+      },
+      "RL-Hist": {
+        "n": 75,
+        "joint_success_rate": 0.92,
+        "joint_success_ci95": [
+          0.8362520966647771,
+          0.9628198756496662
+        ],
+        "survival_rate": 0.9333333333333333,
+        "survival_ci95": [
+          0.8532493994143954,
+          0.9711899371005063
+        ],
+        "corridor_ok_rate": 0.9866666666666667,
+        "recovery_ok_rate": 0.9333333333333333,
+        "time_ok_rate": 0.9333333333333333,
+        "hits_mean": 17.8,
+        "period_s_mean": 0.48508685515828004,
+        "pos_rmse_cm": 2.6843791785448787,
+        "yaw_rmse_deg": 1.7271810502754519,
+        "max_corridor_err_cm": 7.292168809684978,
+        "land_err_cm_mean": 4.995508119185673,
+        "solve_ms_median": 3.9609340019524097,
+        "solve_ms_p95": 7.005913716857319,
+        "bounce_err_cm_by_idx": [
+          9.16,
+          7.18,
+          5.71,
+          4.6,
+          5.36,
+          3.93,
+          5.54,
+          4.92,
+          4.18,
+          5.15
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          75,
+          72,
+          70,
+          70,
+          70
+        ]
+      }
+    },
+    "3.50": {
+      "IK-Low": {
+        "n": 75,
+        "joint_success_rate": 0.56,
+        "joint_success_ci95": [
+          0.4474677138145549,
+          0.6666854250875085
+        ],
+        "survival_rate": 0.56,
+        "survival_ci95": [
+          0.4474677138145549,
+          0.6666854250875085
+        ],
+        "corridor_ok_rate": 0.9866666666666667,
+        "recovery_ok_rate": 0.56,
+        "time_ok_rate": 0.6133333333333333,
+        "hits_mean": 12.986666666666666,
+        "period_s_mean": 0.5289807466987203,
+        "pos_rmse_cm": 6.025160438778018,
+        "yaw_rmse_deg": 3.01101731658845,
+        "max_corridor_err_cm": 12.90159698409828,
+        "land_err_cm_mean": 11.55723196884554,
+        "solve_ms_median": 4.875058948528022,
+        "solve_ms_p95": 6.6142661176854745,
+        "bounce_err_cm_by_idx": [
+          10.88,
+          12.1,
+          12.17,
+          11.32,
+          11.41,
+          11.22,
+          11.48,
+          11.69,
+          11.8,
+          11.44
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          74,
+          73,
+          66,
+          54,
+          52,
+          51,
+          50
+        ]
+      },
+      "IK-RLS": {
+        "n": 75,
+        "joint_success_rate": 0.8666666666666667,
+        "joint_success_ci95": [
+          0.7716683625530486,
+          0.9259341529595605
+        ],
+        "survival_rate": 0.8666666666666667,
+        "survival_ci95": [
+          0.7716683625530486,
+          0.9259341529595605
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.8666666666666667,
+        "time_ok_rate": 0.8666666666666667,
+        "hits_mean": 17.586666666666666,
+        "period_s_mean": 0.47664836032410335,
+        "pos_rmse_cm": 2.471474906076017,
+        "yaw_rmse_deg": 1.4758395517627534,
+        "max_corridor_err_cm": 7.084046648162492,
+        "land_err_cm_mean": 4.556682536974403,
+        "solve_ms_median": 5.244602041784674,
+        "solve_ms_p95": 21.151507921749715,
+        "bounce_err_cm_by_idx": [
+          10.87,
+          5.5,
+          3.88,
+          3.62,
+          5.24,
+          4.0,
+          4.97,
+          3.84,
+          3.53,
+          4.33
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          74,
+          66,
+          65,
+          65,
+          65
+        ]
+      },
+      "RL-NoDR": {
+        "n": 75,
+        "joint_success_rate": 0.5733333333333334,
+        "joint_success_ci95": [
+          0.46052792329276937,
+          0.6789925798097526
+        ],
+        "survival_rate": 0.6133333333333333,
+        "survival_ci95": [
+          0.5001747668382223,
+          0.715447828865675
+        ],
+        "corridor_ok_rate": 0.96,
+        "recovery_ok_rate": 0.6133333333333333,
+        "time_ok_rate": 0.6133333333333333,
+        "hits_mean": 14.133333333333333,
+        "period_s_mean": 0.5077079324801819,
+        "pos_rmse_cm": 7.02578070850308,
+        "yaw_rmse_deg": 3.9297232173279704,
+        "max_corridor_err_cm": 14.110267772215218,
+        "land_err_cm_mean": 11.819341100619267,
+        "solve_ms_median": 5.306662525981665,
+        "solve_ms_p95": 20.295922640943896,
+        "bounce_err_cm_by_idx": [
+          10.31,
+          11.33,
+          11.88,
+          11.93,
+          11.44,
+          12.16,
+          12.87,
+          12.77,
+          12.26,
+          11.84
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          74,
+          68,
+          68,
+          56,
+          55,
+          54,
+          52
+        ]
+      },
+      "RL-NoHist": {
+        "n": 75,
+        "joint_success_rate": 0.7733333333333333,
+        "joint_success_ci95": [
+          0.6666446452773059,
+          0.8533863208320934
+        ],
+        "survival_rate": 0.7733333333333333,
+        "survival_ci95": [
+          0.6666446452773059,
+          0.8533863208320934
+        ],
+        "corridor_ok_rate": 0.9866666666666667,
+        "recovery_ok_rate": 0.7733333333333333,
+        "time_ok_rate": 0.7866666666666666,
+        "hits_mean": 15.64,
+        "period_s_mean": 0.5061551579016798,
+        "pos_rmse_cm": 3.6683370665702513,
+        "yaw_rmse_deg": 2.1611087102325963,
+        "max_corridor_err_cm": 9.362911877274358,
+        "land_err_cm_mean": 7.718047492271177,
+        "solve_ms_median": 4.063449974637479,
+        "solve_ms_p95": 6.865354315377769,
+        "bounce_err_cm_by_idx": [
+          9.77,
+          7.66,
+          6.45,
+          6.58,
+          7.51,
+          8.07,
+          9.18,
+          7.73,
+          8.07,
+          7.83
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          73,
+          72,
+          63,
+          60,
+          59,
+          59
+        ]
+      },
+      "RL-Hist": {
+        "n": 75,
+        "joint_success_rate": 0.9466666666666667,
+        "joint_success_ci95": [
+          0.8707401284620144,
+          0.9790665722533456
+        ],
+        "survival_rate": 0.9466666666666667,
+        "survival_ci95": [
+          0.8707401284620144,
+          0.9790665722533456
+        ],
+        "corridor_ok_rate": 1.0,
+        "recovery_ok_rate": 0.9466666666666667,
+        "time_ok_rate": 0.9466666666666667,
+        "hits_mean": 17.30666666666667,
+        "period_s_mean": 0.5019702012537723,
+        "pos_rmse_cm": 2.737103781233337,
+        "yaw_rmse_deg": 1.840552140294014,
+        "max_corridor_err_cm": 7.426637656698073,
+        "land_err_cm_mean": 5.428378553545087,
+        "solve_ms_median": 3.9764830144122243,
+        "solve_ms_p95": 7.0850686449557445,
+        "bounce_err_cm_by_idx": [
+          10.29,
+          8.12,
+          7.75,
+          6.94,
+          5.43,
+          4.36,
+          5.71,
+          4.68,
+          4.55,
+          4.61
+        ],
+        "bounce_counts_by_idx": [
+          75,
+          75,
+          75,
+          75,
+          75,
+          74,
+          71,
+          71,
+          71,
+          71
+        ]
+      }
+    }
+  },
+  "pooled_ge2deg": {
+    "IK-Low": {
+      "n": 225,
+      "joint_success_rate": 0.7155555555555555,
+      "joint_success_ci95": [
+        0.65337299230388,
+        0.7705012501514747
+      ],
+      "survival_rate": 0.7155555555555555,
+      "survival_ci95": [
+        0.65337299230388,
+        0.7705012501514747
+      ],
+      "corridor_ok_rate": 0.9955555555555555,
+      "recovery_ok_rate": 0.7155555555555555,
+      "time_ok_rate": 0.7422222222222222,
+      "hits_mean": 14.52,
+      "period_s_mean": 0.5243516541174875,
+      "pos_rmse_cm": 4.690663242712224,
+      "yaw_rmse_deg": 2.752608875643476,
+      "max_corridor_err_cm": 10.72516223704504,
+      "land_err_cm_mean": 9.908825712866136,
+      "solve_ms_median": 4.0998769691213965,
+      "solve_ms_p95": 6.622321706963703
+    },
+    "IK-RLS": {
+      "n": 225,
+      "joint_success_rate": 0.8533333333333334,
+      "joint_success_ci95": [
+        0.8011840171986669,
+        0.8936201534240281
+      ],
+      "survival_rate": 0.8577777777777778,
+      "survival_ci95": [
+        0.8061216586857428,
+        0.8974221870391245
+      ],
+      "corridor_ok_rate": 0.9955555555555555,
+      "recovery_ok_rate": 0.8577777777777778,
+      "time_ok_rate": 0.8755555555555555,
+      "hits_mean": 17.755555555555556,
+      "period_s_mean": 0.4724885944944513,
+      "pos_rmse_cm": 2.4443260513494613,
+      "yaw_rmse_deg": 1.3639348471049477,
+      "max_corridor_err_cm": 6.902654975070319,
+      "land_err_cm_mean": 4.167537989387031,
+      "solve_ms_median": 5.251214024610817,
+      "solve_ms_p95": 22.147171273827528
+    },
+    "RL-NoDR": {
+      "n": 225,
+      "joint_success_rate": 0.7155555555555555,
+      "joint_success_ci95": [
+        0.65337299230388,
+        0.7705012501514747
+      ],
+      "survival_rate": 0.7466666666666667,
+      "survival_ci95": [
+        0.6860245271698205,
+        0.7990274410007402
+      ],
+      "corridor_ok_rate": 0.9777777777777777,
+      "recovery_ok_rate": 0.7466666666666667,
+      "time_ok_rate": 0.7422222222222222,
+      "hits_mean": 15.457777777777778,
+      "period_s_mean": 0.5023710211256996,
+      "pos_rmse_cm": 5.547950111969509,
+      "yaw_rmse_deg": 3.259418978440063,
+      "max_corridor_err_cm": 11.895155436189079,
+      "land_err_cm_mean": 10.234058322701356,
+      "solve_ms_median": 5.306662525981665,
+      "solve_ms_p95": 19.370571243343875
+    },
+    "RL-NoHist": {
+      "n": 225,
+      "joint_success_rate": 0.8088888888888889,
+      "joint_success_ci95": [
+        0.7524994167551051,
+        0.8549080028458673
+      ],
+      "survival_rate": 0.8177777777777778,
+      "survival_ci95": [
+        0.7621448562452301,
+        0.862741913560087
+      ],
+      "corridor_ok_rate": 0.9866666666666667,
+      "recovery_ok_rate": 0.8177777777777778,
+      "time_ok_rate": 0.8488888888888889,
+      "hits_mean": 16.177777777777777,
+      "period_s_mean": 0.5031651035362745,
+      "pos_rmse_cm": 3.4179663458707576,
+      "yaw_rmse_deg": 2.061319797387403,
+      "max_corridor_err_cm": 8.777937056026415,
+      "land_err_cm_mean": 6.959353544282492,
+      "solve_ms_median": 4.080769955180585,
+      "solve_ms_p95": 7.407597703859204
+    },
+    "RL-Hist": {
+      "n": 225,
+      "joint_success_rate": 0.9422222222222222,
+      "joint_success_ci95": [
+        0.9036707428297666,
+        0.9659269298363737
+      ],
+      "survival_rate": 0.9466666666666667,
+      "survival_ci95": [
+        0.9091061689267013,
+        0.9692311788416113
+      ],
+      "corridor_ok_rate": 0.9955555555555555,
+      "recovery_ok_rate": 0.9466666666666667,
+      "time_ok_rate": 0.9466666666666667,
+      "hits_mean": 17.666666666666668,
+      "period_s_mean": 0.4925776041373637,
+      "pos_rmse_cm": 2.623814459103521,
+      "yaw_rmse_deg": 1.71749914468154,
+      "max_corridor_err_cm": 7.209663015998986,
+      "land_err_cm_mean": 4.862538389596026,
+      "solve_ms_median": 3.97675100248307,
+      "solve_ms_p95": 7.419999758712945
+    }
+  },
+  "mobile_ge2deg": {
+    "IK-Low": {
+      "n": 150,
+      "joint_success_rate": 0.5733333333333334,
+      "joint_success_ci95": [
+        0.4933252687249979,
+        0.649679095434351
+      ],
+      "survival_rate": 0.5733333333333334,
+      "survival_ci95": [
+        0.4933252687249979,
+        0.649679095434351
+      ],
+      "corridor_ok_rate": 0.9933333333333333,
+      "recovery_ok_rate": 0.5733333333333334,
+      "time_ok_rate": 0.6133333333333333,
+      "hits_mean": 14.12,
+      "period_s_mean": 0.5251662638380139,
+      "pos_rmse_cm": 5.81790791088035,
+      "yaw_rmse_deg": 4.128913313465214,
+      "max_corridor_err_cm": 13.84859276932628,
+      "land_err_cm_mean": 10.077535425926628,
+      "solve_ms_median": 4.165664489846677,
+      "solve_ms_p95": 6.276675882982089
+    },
+    "IK-Low_rev": {
+      "n": 75,
+      "joint_success_rate": 0.4,
+      "joint_success_ci95": [
+        0.2966251564586679,
+        0.5131196120378934
+      ],
+      "survival_rate": 0.4,
+      "survival_ci95": [
+        0.2966251564586679,
+        0.5131196120378934
+      ],
+      "corridor_ok_rate": 0.9866666666666667,
+      "recovery_ok_rate": 0.4,
+      "time_ok_rate": 0.4666666666666667,
+      "hits_mean": 9.693333333333333,
+      "period_s_mean": 0.5246350122100123,
+      "pos_rmse_cm": 5.825650216721286,
+      "yaw_rmse_deg": 0.0,
+      "max_corridor_err_cm": 15.427501992425627,
+      "land_err_cm_mean": 10.071545905178436,
+      "solve_ms_median": 4.743047058582306,
+      "solve_ms_p95": 6.307838325155898
+    },
+    "IK-RLS": {
+      "n": 150,
+      "joint_success_rate": 0.78,
+      "joint_success_ci95": [
+        0.7071769001714163,
+        0.8388397629824609
+      ],
+      "survival_rate": 0.7866666666666666,
+      "survival_ci95": [
+        0.7143794210903474,
+        0.8446376388052887
+      ],
+      "corridor_ok_rate": 0.9933333333333333,
+      "recovery_ok_rate": 0.7866666666666666,
+      "time_ok_rate": 0.8133333333333334,
+      "hits_mean": 18.06,
+      "period_s_mean": 0.47587941134952,
+      "pos_rmse_cm": 3.4672876336329304,
+      "yaw_rmse_deg": 2.0459022706574217,
+      "max_corridor_err_cm": 9.810917927913428,
+      "land_err_cm_mean": 4.852853722585622,
+      "solve_ms_median": 5.945477576460689,
+      "solve_ms_p95": 23.046069051488292
+    },
+    "IK-RLS_rev": {
+      "n": 75,
+      "joint_success_rate": 0.56,
+      "joint_success_ci95": [
+        0.4474677138145549,
+        0.6666854250875085
+      ],
+      "survival_rate": 0.5733333333333334,
+      "survival_ci95": [
+        0.46052792329276937,
+        0.6789925798097526
+      ],
+      "corridor_ok_rate": 0.9866666666666667,
+      "recovery_ok_rate": 0.5733333333333334,
+      "time_ok_rate": 0.6266666666666667,
+      "hits_mean": 12.106666666666667,
+      "period_s_mean": 0.49209936507936514,
+      "pos_rmse_cm": 5.524526685222071,
+      "yaw_rmse_deg": 0.0,
+      "max_corridor_err_cm": 15.757445743681467,
+      "land_err_cm_mean": 5.7728735158258795,
+      "solve_ms_median": 5.841428064741194,
+      "solve_ms_p95": 23.905161271104586
+    },
+    "RL-NoDR": {
+      "n": 150,
+      "joint_success_rate": 0.5733333333333334,
+      "joint_success_ci95": [
+        0.4933252687249979,
+        0.649679095434351
+      ],
+      "survival_rate": 0.62,
+      "survival_ci95": [
+        0.5402444138161206,
+        0.6937627275355409
+      ],
+      "corridor_ok_rate": 0.9666666666666667,
+      "recovery_ok_rate": 0.62,
+      "time_ok_rate": 0.6133333333333333,
+      "hits_mean": 15.173333333333334,
+      "period_s_mean": 0.5045380400919108,
+      "pos_rmse_cm": 6.690702877448311,
+      "yaw_rmse_deg": 4.889128467660094,
+      "max_corridor_err_cm": 14.870877737487081,
+      "land_err_cm_mean": 10.379197040093883,
+      "solve_ms_median": 4.28818428190425,
+      "solve_ms_p95": 19.209915929823175
+    },
+    "RL-NoDR_rev": {
+      "n": 75,
+      "joint_success_rate": 0.38666666666666666,
+      "joint_success_ci95": [
+        0.284552171134325,
+        0.4998252331617777
+      ],
+      "survival_rate": 0.41333333333333333,
+      "survival_ci95": [
+        0.30877729130406334,
+        0.5263348413929563
+      ],
+      "corridor_ok_rate": 0.9333333333333333,
+      "recovery_ok_rate": 0.41333333333333333,
+      "time_ok_rate": 0.4666666666666667,
+      "hits_mean": 9.96,
+      "period_s_mean": 0.5068413862433861,
+      "pos_rmse_cm": 6.4495656811617135,
+      "yaw_rmse_deg": 0.0,
+      "max_corridor_err_cm": 16.378160727087447,
+      "land_err_cm_mean": 10.411649978281147,
+      "solve_ms_median": 5.705569987185299,
+      "solve_ms_p95": 19.471994909690693
+    },
+    "RL-NoHist": {
+      "n": 150,
+      "joint_success_rate": 0.7133333333333334,
+      "joint_success_ci95": [
+        0.6363508226083401,
+        0.7796618731279474
+      ],
+      "survival_rate": 0.7266666666666667,
+      "survival_ci95": [
+        0.6503549212540405,
+        0.7916585679657648
+      ],
+      "corridor_ok_rate": 0.98,
+      "recovery_ok_rate": 0.7266666666666667,
+      "time_ok_rate": 0.7733333333333333,
+      "hits_mean": 16.19333333333333,
+      "period_s_mean": 0.5067514570892283,
+      "pos_rmse_cm": 4.759419574792958,
+      "yaw_rmse_deg": 3.091979696081104,
+      "max_corridor_err_cm": 12.327621792535368,
+      "land_err_cm_mean": 7.462695591783404,
+      "solve_ms_median": 4.12834802409634,
+      "solve_ms_p95": 6.972325967508356
+    },
+    "RL-NoHist_rev": {
+      "n": 75,
+      "joint_success_rate": 0.52,
+      "joint_success_ci95": [
+        0.4087421577281785,
+        0.6293088885725092
+      ],
+      "survival_rate": 0.5466666666666666,
+      "survival_ci95": [
+        0.4344837385429269,
+        0.6543020361586779
+      ],
+      "corridor_ok_rate": 0.96,
+      "recovery_ok_rate": 0.5466666666666666,
+      "time_ok_rate": 0.64,
+      "hits_mean": 11.4,
+      "period_s_mean": 0.5118699291819292,
+      "pos_rmse_cm": 6.089878889754089,
+      "yaw_rmse_deg": 0.0,
+      "max_corridor_err_cm": 16.26876415059003,
+      "land_err_cm_mean": 7.883037170364909,
+      "solve_ms_median": 4.62920602876693,
+      "solve_ms_p95": 6.793180895037946
+    },
+    "RL-Hist": {
+      "n": 150,
+      "joint_success_rate": 0.9133333333333333,
+      "joint_success_ci95": [
+        0.8573717762637809,
+        0.9486528217252759
+      ],
+      "survival_rate": 0.92,
+      "survival_ci95": [
+        0.8653786362494686,
+        0.953646358481347
+      ],
+      "corridor_ok_rate": 0.9933333333333333,
+      "recovery_ok_rate": 0.92,
+      "time_ok_rate": 0.92,
+      "hits_mean": 18.266666666666666,
+      "period_s_mean": 0.496070870258333,
+      "pos_rmse_cm": 3.702435314883288,
+      "yaw_rmse_deg": 2.57624871702231,
+      "max_corridor_err_cm": 10.248895241182025,
+      "land_err_cm_mean": 5.4213821994662155,
+      "solve_ms_median": 4.002082045190036,
+      "solve_ms_p95": 7.20159235468599
+    },
+    "RL-Hist_rev": {
+      "n": 75,
+      "joint_success_rate": 0.8266666666666667,
+      "joint_success_ci95": [
+        0.7256918855948061,
+        0.8958085373164274
+      ],
+      "survival_rate": 0.84,
+      "survival_ci95": [
+        0.7408329231474533,
+        0.9060348639642386
+      ],
+      "corridor_ok_rate": 0.9866666666666667,
+      "recovery_ok_rate": 0.84,
+      "time_ok_rate": 0.84,
+      "hits_mean": 13.666666666666666,
+      "period_s_mean": 0.5098408211233211,
+      "pos_rmse_cm": 5.221382119053278,
+      "yaw_rmse_deg": 0.0,
+      "max_corridor_err_cm": 14.579259394176905,
+      "land_err_cm_mean": 6.094426136590777,
+      "solve_ms_median": 3.9083120645955205,
+      "solve_ms_p95": 6.287466223584487
+    }
+  }
+}

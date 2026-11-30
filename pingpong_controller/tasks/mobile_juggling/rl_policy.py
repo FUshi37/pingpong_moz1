@@ -294,3 +294,181 @@ class DeployableRL7DoFController:
         q_ik_lead = self.ik.step(q_arm_meas, cmd_mod, t_now, float(obs_ball_v[2]))
         wrist_res = np.array([0.0, 0.0, 0.0, 0.0, 0.0, eff_a[5], eff_a[6]], dtype=np.float64)
         return np.clip(q_ik_lead + wrist_res, self.qmin, self.qmax)
+
+
+class ClassicalRLSBias7DoFController:
+    """Classical online Recursive-Least-Squares (RLS) mounting-bias & restitution estimator on IK-Low.
+
+    Uses the EXACT same deployable +35 ms gravity-compensated departure residual and Hit k+1 landing
+    residual as `RL-Hist`, and routes the inferred normal & vertical-speed corrections through the
+    EXACT same 7-DoF DLS-IK, 60 ms smoothing, 45 ms pre-impact freeze, and 12 deg tilt ceiling.
+    """
+
+    def __init__(
+        self,
+        model: mj.MjModel,
+        ids: Dict[str, Any],
+        cfg: MobileJugglingConfig,
+        *,
+        name: str = "IK-RLS",
+        forgetting: float = 0.85,
+        prior_prec: float = 0.35,
+    ) -> None:
+        self.name = name
+        self.cfg = cfg
+        self.ik = IKLowLevelController(model, ids, cfg.arm)
+        self.qmin = np.asarray(ids["arm_qmin"], dtype=np.float64) + cfg.arm.joint_margin_rad
+        self.qmax = np.asarray(ids["arm_qmax"], dtype=np.float64) - cfg.arm.joint_margin_rad
+        self.lam = float(forgetting)
+        self.prior_prec = float(prior_prec)
+        self.reset(np.asarray(cfg.arm.right_prepare_rad, dtype=np.float64))
+
+    def reset(self, q_init: np.ndarray) -> None:
+        self.ik.reset(q_init)
+        self.dn_hat = np.zeros(2, dtype=np.float64)  # estimated static normal bias (rad)
+        self.dvz_hat = 0.0                           # estimated vertical speed bias (m/s)
+        self.prec_n = self.prior_prec                # scalar RLS precision for normal bias
+        self.prec_z = self.prior_prec                # scalar RLS precision for vertical speed bias
+        self.corr_filt = np.zeros(3, dtype=np.float64)  # [dn_x, dn_y, dvz] applied correction
+        self.hit_tick = -1000
+        self.hit_count = 0
+        self.hit_base_psi = 0.0
+        self.hit_cmd_vout_body = np.zeros(3, dtype=np.float64)
+        self.hit_target_xy = np.zeros(2, dtype=np.float64)
+        self.hit_target_T = float(self.cfg.ball.nom_flight_time_s)
+        self.hit_applied_corr = np.zeros(3, dtype=np.float64)
+        self.hit_dv_norm = 5.06
+        self.pending_dep_check = False
+
+    def _rls_update_normal(self, meas_dn: np.ndarray, weight: float) -> None:
+        meas_c = np.clip(meas_dn, -0.14, 0.14)
+        # Huber-style soft clipping against dynamic sway spikes
+        innov = meas_c - self.dn_hat
+        inorm = float(np.linalg.norm(innov))
+        if inorm > 0.08:
+            innov = innov * (0.08 / inorm)
+            meas_c = self.dn_hat + innov
+        self.prec_n = self.lam * self.prec_n + weight
+        gain = weight / max(self.prec_n, 1e-6)
+        self.dn_hat = np.clip(self.dn_hat + gain * (meas_c - self.dn_hat), -0.11, 0.11)
+
+    def _rls_update_vz(self, meas_dvz: float, weight: float) -> None:
+        meas_c = float(np.clip(meas_dvz, -0.50, 0.50))
+        self.prec_z = self.lam * self.prec_z + weight
+        gain = weight / max(self.prec_z, 1e-6)
+        self.dvz_hat = float(np.clip(self.dvz_hat + gain * (meas_c - self.dvz_hat), -0.45, 0.45))
+
+    def notify_contact(
+        self,
+        *,
+        step_idx: int,
+        base: BaseState,
+        obs_ball_p: np.ndarray,
+        cmd: HitCommand,
+    ) -> None:
+        dt_ctrl = self.cfg.arm.control_dt_s
+        since_hit = step_idx - self.hit_tick
+        if since_hit <= 30:
+            return
+        if self.hit_count >= 1:
+            # Fuse landing residual from previous bounce (low-noise static bias measurement)
+            c0, s0 = math.cos(base.psi), math.sin(base.psi)
+            obs_b_rel_xy = np.array(
+                [
+                    c0 * (float(obs_ball_p[0]) - base.x) + s0 * (float(obs_ball_p[1]) - base.y),
+                    -s0 * (float(obs_ball_p[0]) - base.x) + c0 * (float(obs_ball_p[1]) - base.y),
+                ],
+                dtype=np.float64,
+            )
+            obs_land_err = np.clip(obs_b_rel_xy - self.hit_target_xy, -0.25, 0.25)
+            dt_flight = max(0.30, since_hit * dt_ctrl)
+            # obs_land_err ~= 0.90 * T * dv_norm * (applied_dn + true_bias_dn)
+            denom = max(0.90 * dt_flight * self.hit_dv_norm, 1.0)
+            meas_dn_land = obs_land_err / denom - self.hit_applied_corr[:2]
+            self._rls_update_normal(meas_dn_land, weight=1.4)
+
+        p_hit_w_xy = base.body_to_world_xy(cmd.p_hit_body[:2])
+        v_out_w = solve_ballistic_launch_vel(
+            p_hit_w_xy, cmd.p_next_world_xy, cmd.target_flight_time_s, self.cfg.ball
+        )
+        ch, sh = math.cos(base.psi), math.sin(base.psi)
+        self.hit_cmd_vout_body = np.array(
+            [ch * v_out_w[0] + sh * v_out_w[1], -sh * v_out_w[0] + ch * v_out_w[1], v_out_w[2]],
+            dtype=np.float64,
+        )
+        self.hit_dv_norm = max(3.5, 2.0 * float(v_out_w[2]))
+        self.hit_tick = step_idx
+        self.hit_base_psi = base.psi
+        self.hit_target_xy = np.asarray(cmd.p_next_body_xy, dtype=np.float64).copy()
+        self.hit_target_T = float(cmd.target_flight_time_s)
+        self.hit_applied_corr = self.corr_filt.copy()
+        self.pending_dep_check = True
+        self.hit_count += 1
+
+    def update_post_impact_departure(self, *, step_idx: int, obs_ball_v: np.ndarray) -> None:
+        if self.pending_dep_check and (step_idx - self.hit_tick) >= 7:
+            # Account for nominal 90 Hz observation latency so analytical vertical integration is unbiased!
+            dt_dep = max(0.0, (step_idx - self.hit_tick) * self.cfg.arm.control_dt_s - self.cfg.dist.obs_delay_mean_s)
+            g_comp_z = self.cfg.ball.gravity_m_s2 * dt_dep
+            ch, sh = math.cos(self.hit_base_psi), math.sin(self.hit_base_psi)
+            obs_vout_body = np.array(
+                [
+                    ch * float(obs_ball_v[0]) + sh * float(obs_ball_v[1]),
+                    -sh * float(obs_ball_v[0]) + ch * float(obs_ball_v[1]),
+                    float(obs_ball_v[2]) + g_comp_z,
+                ],
+                dtype=np.float64,
+            )
+            dep_err = obs_vout_body - self.hit_cmd_vout_body
+            # dep_err_xy ~= dv_norm * (applied_dn + true_bias_dn)
+            meas_dn_dep = dep_err[:2] / max(self.hit_dv_norm, 3.5) - self.hit_applied_corr[:2]
+            self._rls_update_normal(meas_dn_dep, weight=1.0)
+            # dep_err_z ~= (1 + e) * (applied_dvz + true_bias_dvz)
+            meas_dvz = float(dep_err[2]) / (1.0 + self.cfg.ball.restitution_mean) - float(self.hit_applied_corr[2])
+            self._rls_update_vz(meas_dvz, weight=1.0)
+            self.pending_dep_check = False
+
+    def step(
+        self,
+        *,
+        step_idx: int,
+        q_arm_meas: np.ndarray,
+        dq_arm_meas: np.ndarray,
+        base: BaseState,
+        obs_ball_p: np.ndarray,
+        obs_ball_v: np.ndarray,
+        cmd: HitCommand,
+        t_now: float,
+    ) -> np.ndarray:
+        self.update_post_impact_departure(step_idx=step_idx, obs_ball_v=obs_ball_v)
+        target_corr = np.array([-self.dn_hat[0], -self.dn_hat[1], -self.dvz_hat], dtype=np.float64)
+        ttg = cmd.t_hit - t_now
+        if not (-0.040 <= ttg <= 0.045):
+            self.corr_filt = 0.92 * self.corr_filt + 0.08 * target_corr
+
+        acfg = self.cfg.arm
+        n_raw = np.array(
+            [cmd.n_nom_body[0] + self.corr_filt[0], cmd.n_nom_body[1] + self.corr_filt[1], cmd.n_nom_body[2]],
+            dtype=np.float64,
+        )
+        n_mod = n_raw / max(float(np.linalg.norm(n_raw)), 1e-9)
+        max_mod_t = math.radians(12.0)
+        t_mod = math.acos(float(np.clip(n_mod[2], -1.0, 1.0)))
+        if t_mod > max_mod_t:
+            h_mod = max(math.hypot(n_mod[0], n_mod[1]), 1e-9)
+            n_mod = np.array(
+                [n_mod[0] / h_mod * math.sin(max_mod_t), n_mod[1] / h_mod * math.sin(max_mod_t), math.cos(max_mod_t)],
+                dtype=np.float64,
+            )
+        vz_mod = float(np.clip(cmd.vz_nom_arm + self.corr_filt[2], 0.0, acfg.arm_vz_max_m_s))
+        cmd_mod = HitCommand(
+            p_hit_body=cmd.p_hit_body,
+            t_hit=cmd.t_hit,
+            p_next_world_xy=cmd.p_next_world_xy,
+            p_next_body_xy=cmd.p_next_body_xy,
+            target_flight_time_s=cmd.target_flight_time_s,
+            n_nom_world=cmd.n_nom_world,
+            n_nom_body=n_mod,
+            vz_nom_arm=vz_mod,
+        )
+        return np.clip(self.ik.step(q_arm_meas, cmd_mod, t_now, float(obs_ball_v[2])), self.qmin, self.qmax)

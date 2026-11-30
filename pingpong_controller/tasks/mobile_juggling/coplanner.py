@@ -674,6 +674,108 @@ class B3BallPriorityReactive(UpperController):
         return u_base, cmd, (time.perf_counter() - t0) * 1000.0
 
 
+class B3CorridorProjectedReactive(UpperController):
+    """Corridor-aware reactive baseline: full reference feedforward + ball centering projected onto the corridor.
+
+    Combines B2's FOPDT base rollout, full yaw tracking, and flight-time search with B3's reactive
+    ball-chasing, projected onto the explicit corridor disk `||p_b - p_ref|| <= w_corr - delta`.
+    """
+
+    name = "B3-Corr"
+
+    def step(self, *, t, base, obs_ball_p, obs_ball_v, obs_t, scenario):
+        assert self.cfg is not None
+        t0 = time.perf_counter()
+        cfg, acfg, ball = self.cfg, self.cfg.arm, self.cfg.ball
+        t_hit, p_hit_w, v_hit_w = predict_ball_to_plane(
+            obs_ball_p, obs_ball_v, obs_t, acfg.nom_z_m, ball, acfg.racket_half_thickness_m
+        )
+        p_ctr = np.array([0.0, 0.5 * (acfg.y_min_m + acfg.y_max_m)])
+        c, s = math.cos(base.psi), math.sin(base.psi)
+        r_nom_w = np.array([c * p_ctr[0] - s * p_ctr[1], s * p_ctr[0] + c * p_ctr[1]])
+        e_ball = (p_hit_w[:2] - r_nom_w) - np.array([base.x, base.y])
+
+        # Full causal reference tracking + reactive ball-centering in world XY
+        ref = scenario.sample_causal(t + 0.045, t)
+        e_ref = np.array([ref.x - base.x, ref.y - base.y])
+        e_psi = math.atan2(math.sin(ref.psi - base.psi), math.cos(ref.psi - base.psi))
+        vx_w = ref.vx_world + 1.8 * e_ref[0] + 2.4 * e_ball[0]
+        vy_w = ref.vy_world + 1.8 * e_ref[1] + 2.4 * e_ball[1]
+        wz = ref.wz + 2.4 * e_psi
+
+        # Explicit lookahead corridor projection onto disk ||p_b(t+h) - p_ref(t+h)|| <= w_corr - 0.045 m
+        h_look = 0.16
+        ref_l = scenario.sample_causal(t + h_look, t)
+        px_l = base.x + vx_w * h_look
+        py_l = base.y + vy_w * h_look
+        dx_l = px_l - ref_l.x
+        dy_l = py_l - ref_l.y
+        d_l = math.hypot(dx_l, dy_l)
+        r_safe = max(0.05, scenario.corridor_half_width_m - 0.045)
+        if d_l > r_safe:
+            scale = r_safe / d_l
+            px_proj = ref_l.x + dx_l * scale
+            py_proj = ref_l.y + dy_l * scale
+            vx_w = (px_proj - base.x) / h_look
+            vy_w = (py_proj - base.y) / h_look
+
+        u_base = clip_to_four_wheel_polytope(
+            c * vx_w + s * vy_w, -s * vx_w + c * vy_w, wz, cfg.base
+        )
+
+        # FOPDT base rollout to Hit k and Hit k+1 with flight-time search (matching B2's fidelity)
+        ttg = max(0.0, t_hit - t)
+        u_arr = np.array([[[u_base[0], u_base[1], u_base[2]]]], dtype=np.float64)
+        if ttg > 0.01:
+            rx, ry, rpsi, rvx, rvy, rwz = rollout_base_fopdt_batch(base, u_arr, ttg, cfg.base)
+            b_hit = BaseState(
+                float(rx[0, 1]), float(ry[0, 1]), float(rpsi[0, 1]),
+                float(rvx[0, 1]), float(rvy[0, 1]), float(rwz[0, 1]),
+            )
+        else:
+            b_hit = base
+        p_hit_b = np.clip(
+            b_hit.world_to_body_xy(p_hit_w[:2]), [acfg.x_min_m, acfg.y_min_m], [acfg.x_max_m, acfg.y_max_m]
+        )
+        v_pad_b = b_hit.paddle_world_vel_from_base(p_hit_b)
+
+        best_T = ball.nom_flight_time_s
+        best_cost = 1e18
+        best_res = None
+        for T in (0.46, 0.49, 0.52, 0.56, 0.60):
+            # Predict base at t_hit + T under causal reference tracking (clamped to corridor)
+            ref_n = scenario.sample_causal(t_hit + T, t)
+            bn = BaseState(ref_n.x, ref_n.y, ref_n.psi, 0.0, 0.0, ref_n.wz)
+            pw = bn.body_to_world_xy(p_ctr)
+            v_out = solve_ballistic_launch_vel(p_hit_w[:2], pw, T, ball)
+            n_w, vz_a, tilt = solve_inverse_impact(v_hit_w, v_out, v_pad_b, ball, use_base_vel=True)
+            cost = tilt + 0.15 * abs(T - ball.nom_flight_time_s)
+            if cost < best_cost:
+                best_cost = cost
+                best_T = T
+                best_res = (pw, p_ctr.copy(), n_w, vz_a, tilt)
+        assert best_res is not None
+        pw, pb, n_w, vz_a, tilt = best_res
+        max_t = math.radians(acfg.max_tilt_deg - 0.3)
+        if tilt > max_t:
+            frac = max_t / max(tilt, 1e-6)
+            pw = p_hit_w[:2] + frac * (pw - p_hit_w[:2])
+            v_out = solve_ballistic_launch_vel(p_hit_w[:2], pw, best_T, ball)
+            n_w, vz_a, _ = solve_inverse_impact(v_hit_w, v_out, v_pad_b, ball, use_base_vel=True)
+
+        cmd = HitCommand(
+            p_hit_body=np.array([p_hit_b[0], p_hit_b[1], acfg.nom_z_m]),
+            t_hit=t_hit,
+            p_next_world_xy=pw,
+            p_next_body_xy=pb,
+            target_flight_time_s=best_T,
+            n_nom_world=n_w,
+            n_nom_body=_world_to_body_vec(n_w, b_hit.psi),
+            vz_nom_arm=vz_a,
+        )
+        return u_base, cmd, (time.perf_counter() - t0) * 1000.0
+
+
 class B25WeightedBlend(UpperController):
     """Tuned heuristic weighted blend of B2 (reference tracking + lead-ahead) and B3 (ball centering).
 
@@ -1069,6 +1171,8 @@ def make_upper_controller(name: str) -> UpperController:
         return B25WeightedBlend()
     if name == "B3":
         return B3BallPriorityReactive()
+    if name == "B3-Corr":
+        return B3CorridorProjectedReactive()
     if name == "C":
         return ContinuousTwoStepCoPlanner(name="C")
     if name == "C-noVel":
