@@ -1,0 +1,65 @@
+{
+  "schema": "two_arm_release_manifest_v1",
+  "release_id": "TWO-ARM-V2-P15-PWARM-U34225-20261130",
+  "archive_date": "2026-11-30",
+  "status": "real-robot P_warm deployment candidate (calibrated mocap); replaces broken p14 u33745 (0/64 under P_warm)",
+  "replaces_commit": "68da80ef4a7efdd40429ac6a741540c781e2ad8b",
+  "lineage": [
+    {
+      "stage": "p14_launch1200",
+      "update": 33745,
+      "wandb_run": "fushi37/moz1-two-arm-juggling/m3rdj5o9",
+      "note": "P_cold 98.4% 1200s, P_warm 0/64 (2.15s drop)"
+    },
+    {
+      "stage": "p15_s2r_mocap_v7",
+      "update": 34225,
+      "wandb_run": "fushi37/moz1-two-arm-juggling/0qk9j35w",
+      "note": "Solved P_warm: 57/64 (89.1%) 60s det, 6267 handoffs, ecc=2.45mm, band=99.92%, 0 safety fails"
+    }
+  ],
+  "wandb_run": "fushi37/moz1-two-arm-juggling/0qk9j35w",
+  "wandb_url": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/0qk9j35w",
+  "global_update": 34225,
+  "observation_schema": "two_arm_receiver_frame_v13",
+  "checkpoint_schema": "two-arm-mjx-full-v1",
+  "source_checkpoint": "runs/two_arm_v2_4096_p15_s2r_mocap_v7/training/checkpoints/u00034225_000011.pkl",
+  "source_checkpoint_sha256": "0cb982127280fd81ae7b5dd5ae5becd420aead8fb8761e754f065cc44518bd1b",
+  "files": {
+    "policy.pkl": {
+      "sha256": "e1c0b40fb82025b43457f877f28373fb1e853dead3d1c9607821250eec667b98",
+      "bytes": 7851030
+    },
+    "progress.csv": {
+      "sha256": "c74a347587182ecc734d6f6f65cfc722de2fd09a32c6cd224bd9bcbf2673ec96",
+      "bytes": 2417033
+    },
+    "two_arm_numpy_inference.py": {
+      "sha256": "98f6b5ae144eafded3d02a2e3a197604cc273de536f85b33b16d45d8720fc9b3",
+      "bytes": 44227
+    },
+    "deployment_contract.json": {
+      "sha256": "cd40fcc6f3158eb27d92b92c8bafa9f9347649f5e12f4a1e8ef442e60b054986",
+      "bytes": 8631
+    },
+    "evaluation_320x30s_and_64x60s.json": {
+      "sha256": "0df034cb0caa1009cf635c5cf26825d4a69a353cb565545aef434ac6d4bfd0c6",
+      "bytes": 4622
+    },
+    "DEPLOYMENT_GUIDE.md": {
+      "sha256": "a1511f2aae269395271984a2bbe262834d88cbede0b2ef8c2276ea73ffa93842",
+      "bytes": 6629
+    }
+  },
+  "evaluation_summary": {
+    "clean_pwarm_64x60s_pct": 89.06,
+    "clean_pwarm_64x60s_handoffs": 6267,
+    "clean_pwarm_64x60s_ecc_mm": 2.45,
+    "clean_pwarm_64x60s_band_pct": 99.92,
+    "clean_pwarm_64x60s_clearance_min_cm": 9.49,
+    "clean_pwarm_64x60s_safety_failures": 0,
+    "clean_pwarm_32x30s_pct": 93.75,
+    "mocap_noise_32x30s_pct": 71.88,
+    "bias_xy_4mm_32x30s_pct": 59.38
+  }
+}
