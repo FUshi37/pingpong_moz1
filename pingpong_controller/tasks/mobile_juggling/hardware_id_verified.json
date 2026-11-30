@@ -1,0 +1,409 @@
+{
+  "generated_utc": "2026-11-28T18:05:56Z",
+  "source_hashes": {
+    "moz1_base_identified_params_v1.json": "a920606887bb776da62b0f969e8d3de8d62efe1e585051fc71f9185b38aabbd7",
+    "DATA_AUDIT.json": "7de923acad60de9b01cabefef36b33e782d4418a98655aa021b4de1e6b54c1b2",
+    "real_impacts.csv": "84964f59d65c0badde74bc877f8a2435f842eadc3fb779d081c7f8b34bc56e60",
+    "IMPACT_AUDIT.json": "ff2dfb41971d23372c419b29b812bdf347ec72286ee8e54a0da2fa628f0cfceb",
+    "APEX_COMPARISON.json": "e72396ca52a1afc4f03125c7728b9905aefe69ecc9f973b8ba6daacc3c6f142c"
+  },
+  "base_identification": {
+    "kinematic_type": "omnidirectional_4wheel",
+    "n_accepted_trials": 38,
+    "n_rejected_trials": 0,
+    "stages_collected": [
+      "s0_idle_noise",
+      "s1_kinematic_low",
+      "s2_step_ramp_med",
+      "s4_combined_turn",
+      "s5_arm_concurrency"
+    ],
+    "s3_high_tier_collected": false,
+    "axes": {
+      "vx": {
+        "identified": true,
+        "n_train_trials": 8,
+        "n_heldout_trials": 7,
+        "delay_s": 0.042644,
+        "delay_xcorr_s": 0.08,
+        "delay_onset10_s": 0.019999,
+        "time_constant_s": 0.091344,
+        "gain": 1.00028,
+        "v_max": 0.3506,
+        "a_acc_max": 2.7994,
+        "a_brake_max": 2.8846,
+        "overshoot_frac": 0.01219,
+        "brake_time_s": 0.26,
+        "brake_distance": 0.0266,
+        "train_rmse": 0.00663,
+        "heldout_rmse": 0.00666,
+        "heldout_p95": 0.00802,
+        "heldout_max_err": 0.06339,
+        "heldout_r2": 0.99607
+      },
+      "vy": {
+        "identified": true,
+        "n_train_trials": 8,
+        "n_heldout_trials": 7,
+        "delay_s": 0.042685,
+        "delay_xcorr_s": 0.08,
+        "delay_onset10_s": 0.0,
+        "time_constant_s": 0.089524,
+        "gain": 0.99972,
+        "v_max": 0.3506,
+        "a_acc_max": 2.7474,
+        "a_brake_max": 2.7726,
+        "overshoot_frac": 0.01405,
+        "brake_time_s": 0.26,
+        "brake_distance": 0.0266,
+        "train_rmse": 0.00712,
+        "heldout_rmse": 0.00687,
+        "heldout_p95": 0.00729,
+        "heldout_max_err": 0.0641,
+        "heldout_r2": 0.99526
+      },
+      "wz": {
+        "identified": true,
+        "n_train_trials": 8,
+        "n_heldout_trials": 7,
+        "delay_s": 0.039186,
+        "delay_xcorr_s": 0.08,
+        "delay_onset10_s": 0.0,
+        "time_constant_s": 0.085635,
+        "gain": 0.99967,
+        "v_max": 0.5518,
+        "a_acc_max": 5.2822,
+        "a_brake_max": 5.6002,
+        "overshoot_frac": 0.01612,
+        "brake_time_s": 0.28,
+        "brake_distance": 0.0426,
+        "train_rmse": 0.00265,
+        "heldout_rmse": 0.00415,
+        "heldout_p95": 0.00338,
+        "heldout_max_err": 0.08769,
+        "heldout_r2": 0.99953
+      }
+    },
+    "plateau_steady_coupling": {
+      "n_plateau_samples": 1728,
+      "matrix_3x3": [
+        [
+          0.99693,
+          -0.00028,
+          -0.00021
+        ],
+        [
+          -0.00046,
+          0.99733,
+          -6e-05
+        ],
+        [
+          -0.00028,
+          -0.00023,
+          0.99861
+        ]
+      ],
+      "diag_gains": [
+        0.99693,
+        0.99733,
+        0.99861
+      ],
+      "max_off_diagonal": 0.00046
+    },
+    "clock_offsets_s": {
+      "arm_state": {
+        "median_s": -1.13215,
+        "min_s": -1.141358,
+        "max_s": -1.13097,
+        "large_bias_separated": true
+      },
+      "base_state": {
+        "median_s": -1.13215,
+        "min_s": -1.141358,
+        "max_s": -1.13097,
+        "large_bias_separated": true
+      }
+    },
+    "arm_base_concurrency": {
+      "has_s5_concurrency_trials": true,
+      "arm_dt_p50_ms": 4.9999,
+      "arm_dt_p95_ms": 5.1729,
+      "arm_dt_p99_ms": 5.3731,
+      "base_dt_p50_ms": 20.0,
+      "base_dt_p95_ms": 20.2032,
+      "base_dt_p99_ms": 20.4704,
+      "drop_rate": 0.0003,
+      "zoh_hold_ratio": 0.0,
+      "blocking_detected": false
+    },
+    "odom_vs_mocap": {
+      "available": true,
+      "mocap_mode": "rigid_body_lever_arm_compensated",
+      "velocity_scale_error_frac": 0.0294,
+      "yaw_rate_scale_error_frac": 0.05311,
+      "position_drift_m_per_m": 0.00851,
+      "relative_delay_mocap_minus_odom_s": 0.02,
+      "lever_arm_calibration": {
+        "calibrated": true,
+        "n_wz_trials_used": 9,
+        "lever_arm_xy_m": [
+          0.09622,
+          -0.25494
+        ],
+        "lever_arm_radius_m": 0.27249,
+        "fit_residual_mm": 0.827
+      },
+      "recommended_primary_source": "mx_robot_state_odom_verified_against_mocap"
+    }
+  },
+  "chassis_tilt_audit": {
+    "imu_online": false,
+    "sensor_source": "side_mounted_mocap_rigid_body_leveled_to_yaw_axis",
+    "estimated_floor_normal_mocap": [
+      -0.007426,
+      -0.016432,
+      0.999837
+    ],
+    "floor_to_mocap_z_tilt_deg": 1.033,
+    "n_yaw_axis_samples": 379,
+    "regimes": {
+      "idle": {
+        "n_trials": 1,
+        "n_samples_100hz": 3000,
+        "chassis_lp5hz_rms_deg": 0.085,
+        "chassis_lp5hz_med_deg": 0.0384,
+        "chassis_lp5hz_p95_deg": 0.1912,
+        "chassis_total_rms_deg": 0.1311,
+        "chassis_total_med_deg": 0.0861,
+        "chassis_total_p95_deg": 0.2401,
+        "arm_fk_p95_deg": 2e-05,
+        "arm_fk_max_deg": 3e-05
+      },
+      "linear_low": {
+        "n_trials": 4,
+        "n_samples_100hz": 1871,
+        "chassis_lp5hz_rms_deg": 0.4259,
+        "chassis_lp5hz_med_deg": 0.2796,
+        "chassis_lp5hz_p95_deg": 0.8257,
+        "chassis_total_rms_deg": 0.4727,
+        "chassis_total_med_deg": 0.3594,
+        "chassis_total_p95_deg": 0.8961,
+        "arm_fk_p95_deg": 0.00112,
+        "arm_fk_max_deg": 0.00297
+      },
+      "linear_med": {
+        "n_trials": 14,
+        "n_samples_100hz": 7972,
+        "chassis_lp5hz_rms_deg": 0.3548,
+        "chassis_lp5hz_med_deg": 0.3063,
+        "chassis_lp5hz_p95_deg": 0.5766,
+        "chassis_total_rms_deg": 0.405,
+        "chassis_total_med_deg": 0.333,
+        "chassis_total_p95_deg": 0.7033,
+        "arm_fk_p95_deg": 0.00168,
+        "arm_fk_max_deg": 0.01155
+      },
+      "yaw_only": {
+        "n_trials": 9,
+        "n_samples_100hz": 5742,
+        "chassis_lp5hz_rms_deg": 0.4334,
+        "chassis_lp5hz_med_deg": 0.2831,
+        "chassis_lp5hz_p95_deg": 0.8605,
+        "chassis_total_rms_deg": 0.5003,
+        "chassis_total_med_deg": 0.3476,
+        "chassis_total_p95_deg": 0.9832,
+        "arm_fk_p95_deg": 0.00085,
+        "arm_fk_max_deg": 0.00223
+      },
+      "combined": {
+        "n_trials": 10,
+        "n_samples_100hz": 12216,
+        "chassis_lp5hz_rms_deg": 0.4661,
+        "chassis_lp5hz_med_deg": 0.3715,
+        "chassis_lp5hz_p95_deg": 0.8452,
+        "chassis_total_rms_deg": 0.5126,
+        "chassis_total_med_deg": 0.3964,
+        "chassis_total_p95_deg": 0.9434,
+        "arm_fk_p95_deg": 0.00109,
+        "arm_fk_max_deg": 0.04413
+      }
+    },
+    "audit_notes": [
+      "Original fit_summary_v2 Panel C contained a dt=0.3 ms burst differentiation artifact (4.8 m/s^2 in s2_ramp_vy_r0) and unleveled 1.116 deg yaw-to-tilt cross-talk.",
+      "Arm encoder FK tilt stays <= 0.044 deg max (P95 <= 0.020 mm) across all active maneuvers.",
+      "Because onboard /imu_states was offline (0 Hz), floor-leveled mocap rigid-body tilt provides a conservative empirical upper bound (0.3-0.5 deg RMS, 0.5-0.95 deg P95) that includes 0.131 deg idle mocap orientation noise."
+    ]
+  },
+  "stationary_real_juggling": {
+    "n_impacts": 336,
+    "n_steady_apices": 335,
+    "apex_mean_m": 1.4338,
+    "apex_p05_p95_m": [
+      1.4079,
+      1.4567
+    ],
+    "apex_in_band_rate": 0.8597,
+    "recovery_3hit_rate": 0.8913,
+    "recovery_5hit_rate": 0.9783,
+    "restitution_mean": 0.678,
+    "restitution_std": 0.0152,
+    "restitution_p05_p95": [
+      0.6526,
+      0.6985
+    ],
+    "bounce_period_mean_s": 0.5201,
+    "bounce_period_std_s": 0.0087,
+    "bounce_period_p05_p95_s": [
+      0.5056,
+      0.5333
+    ],
+    "mean_normal_impulse_dv_m_s": 5.056
+  },
+  "maneuver_envelope_analysis": {
+    "nominal_flight_period_s": 0.5201,
+    "nominal_hit_offset_body_m": [
+      -0.0293,
+      -0.4532
+    ],
+    "arm_lever_radius_m": 0.4541,
+    "w1_margins_from_nominal_cm": {
+      "plus_x": 37.73,
+      "minus_x": 31.87,
+      "plus_y_near_body": 17.32,
+      "minus_y_far": 24.68
+    },
+    "w2_margins_from_nominal_cm": {
+      "plus_x": 17.43,
+      "minus_x": 11.57,
+      "plus_y_near_body": 9.82,
+      "minus_y_far": 14.18
+    },
+    "four_wheel_polytope": {
+      "formula": "(|vx| + |vy|) / (sqrt(2) * 0.10) + 3.4266 * |wz| <= omega_wheel_cap",
+      "safe_cap_rad_s": 4.95,
+      "monitor_limit_rad_s": 5.445,
+      "single_axis_v_cap_m_s": 0.7,
+      "diagonal_v_safe_cap_m_s": 0.495,
+      "pure_yaw_safe_cap_rad_s": 1.445,
+      "pure_yaw_limit_rad_s": 1.589
+    },
+    "linear_sweep": [
+      {
+        "v_cmd_m_s": 0.25,
+        "tested_on_hardware": true,
+        "step_disp_1bounce_cm": 9.67,
+        "brake_rel_drift_1bounce_cm": 9.67,
+        "reversal_rel_drift_1bounce_cm": 17.85,
+        "lturn_90deg_delta_v_m_s": 0.354,
+        "lead_tilt_step_deg": 2.11,
+        "lead_tilt_reversal_deg": 3.89
+      },
+      {
+        "v_cmd_m_s": 0.35,
+        "tested_on_hardware": true,
+        "step_disp_1bounce_cm": 13.24,
+        "brake_rel_drift_1bounce_cm": 13.24,
+        "reversal_rel_drift_1bounce_cm": 22.61,
+        "lturn_90deg_delta_v_m_s": 0.495,
+        "lead_tilt_step_deg": 2.89,
+        "lead_tilt_reversal_deg": 4.93
+      },
+      {
+        "v_cmd_m_s": 0.5,
+        "tested_on_hardware": false,
+        "step_disp_1bounce_cm": 17.85,
+        "brake_rel_drift_1bounce_cm": 17.85,
+        "reversal_rel_drift_1bounce_cm": 26.9,
+        "lturn_90deg_delta_v_m_s": 0.707,
+        "lead_tilt_step_deg": 3.89,
+        "lead_tilt_reversal_deg": 5.87
+      },
+      {
+        "v_cmd_m_s": 0.6,
+        "tested_on_hardware": false,
+        "step_disp_1bounce_cm": 20.42,
+        "brake_rel_drift_1bounce_cm": 20.43,
+        "reversal_rel_drift_1bounce_cm": 28.06,
+        "lturn_90deg_delta_v_m_s": 0.849,
+        "lead_tilt_step_deg": 4.46,
+        "lead_tilt_reversal_deg": 6.13
+      },
+      {
+        "v_cmd_m_s": 0.7,
+        "tested_on_hardware": false,
+        "step_disp_1bounce_cm": 22.61,
+        "brake_rel_drift_1bounce_cm": 22.61,
+        "reversal_rel_drift_1bounce_cm": 28.28,
+        "lturn_90deg_delta_v_m_s": 0.99,
+        "lead_tilt_step_deg": 4.93,
+        "lead_tilt_reversal_deg": 6.17
+      }
+    ],
+    "yaw_sweep": [
+      {
+        "w_cmd_rad_s": 0.4,
+        "tested_on_hardware": true,
+        "step_angle_1bounce_deg": 9.07,
+        "step_workspace_sweep_cm": 7.18,
+        "steady_angle_1bounce_deg": 11.92,
+        "steady_workspace_sweep_cm": 9.43,
+        "tangential_paddle_speed_m_s": 0.182,
+        "centrifugal_outward_drift_cm": 0.97
+      },
+      {
+        "w_cmd_rad_s": 0.55,
+        "tested_on_hardware": true,
+        "step_angle_1bounce_deg": 12.39,
+        "step_workspace_sweep_cm": 9.8,
+        "steady_angle_1bounce_deg": 16.39,
+        "steady_workspace_sweep_cm": 12.95,
+        "tangential_paddle_speed_m_s": 0.25,
+        "centrifugal_outward_drift_cm": 1.82
+      },
+      {
+        "w_cmd_rad_s": 0.8,
+        "tested_on_hardware": false,
+        "step_angle_1bounce_deg": 17.37,
+        "step_workspace_sweep_cm": 13.71,
+        "steady_angle_1bounce_deg": 23.84,
+        "steady_workspace_sweep_cm": 18.76,
+        "tangential_paddle_speed_m_s": 0.363,
+        "centrifugal_outward_drift_cm": 3.77
+      },
+      {
+        "w_cmd_rad_s": 1.0,
+        "tested_on_hardware": false,
+        "step_angle_1bounce_deg": 20.85,
+        "step_workspace_sweep_cm": 16.43,
+        "steady_angle_1bounce_deg": 29.8,
+        "steady_workspace_sweep_cm": 23.35,
+        "tangential_paddle_speed_m_s": 0.454,
+        "centrifugal_outward_drift_cm": 5.77
+      },
+      {
+        "w_cmd_rad_s": 1.2,
+        "tested_on_hardware": false,
+        "step_angle_1bounce_deg": 23.88,
+        "step_workspace_sweep_cm": 18.79,
+        "steady_angle_1bounce_deg": 35.76,
+        "steady_workspace_sweep_cm": 27.88,
+        "tangential_paddle_speed_m_s": 0.545,
+        "centrifugal_outward_drift_cm": 8.12
+      },
+      {
+        "w_cmd_rad_s": 1.44,
+        "tested_on_hardware": false,
+        "step_angle_1bounce_deg": 26.93,
+        "step_workspace_sweep_cm": 21.15,
+        "steady_angle_1bounce_deg": 42.91,
+        "steady_workspace_sweep_cm": 33.22,
+        "tangential_paddle_speed_m_s": 0.654,
+        "centrifugal_outward_drift_cm": 11.32
+      }
+    ]
+  },
+  "artifacts": {
+    "fig2_pdf": "/home/yangzhe/pingpong/pingpong_moz1/pingpong_controller/outputs/rss2027_stage1_20261129_phase1/fig2_hardware_identification.pdf",
+    "fig2_png": "/home/yangzhe/pingpong/pingpong_moz1/pingpong_controller/outputs/rss2027_stage1_20261129_phase1/fig2_hardware_identification.png"
+  }
+}
