@@ -73,7 +73,7 @@ def execute():
     from pingpong_controller.simulation.two_arm_model import build_model
     from pingpong_controller.tasks.two_arm_juggling.environment import TwoArmJuggling
     from pingpong_controller.tasks.two_arm_juggling.metrics import window_statistics,gate_count,rehearsal_statistics,GATE_RULE_VERSION,motion_statistics
-    from pingpong_controller.tasks.two_arm_juggling.spec import OBS_DIM,ACT_DIM,CRITIC_DIM,OBSERVATION_SCHEMA,optimizer_schedule_values,exploration_restart_log_std,startup_policy_loss_fraction,startup_branch_trainable,passing_branch_trainable
+    from pingpong_controller.tasks.two_arm_juggling.spec import OBS_DIM,ACT_DIM,CRITIC_DIM,OBSERVATION_SCHEMA,SIM2REAL_CURRICULA,LAUNCH_STABLE_STAGE,optimizer_schedule_values,exploration_restart_log_std,startup_policy_loss_fraction,startup_branch_trainable,passing_branch_trainable
     from pingpong_controller.tasks.two_arm_juggling.interface import (actor_mean_transform,actor_log_std_transform,
         actor_regularizer,anchored_actor_loss,startup_actor_likelihood_mask,collect_startup_reference_replay,
         collect_passing_reference_replay,reference_parameter_regularizer,passing_reference_replay_rule,
@@ -176,9 +176,31 @@ def execute():
     model,ids=build_model(args.xml,c)
     env=TwoArmJuggling(model,ids,c)
     lanes=jnp.arange(c["n_envs"],dtype=jnp.int32)
+    s2r_curr=c["task"].get("sim2real_curriculum","none")
+    s2r_stages=SIM2REAL_CURRICULA[s2r_curr] if s2r_curr!="none" else ()
+    s2r_stage=int(c["task"].get("sim2real_start_stage",0)) if s2r_curr!="none" else 0
+    s2r_stage_u=0;s2r_recent=[];s2r_full_stage=11
     reset=jax.jit(jax.vmap(lambda lane,stage:env.reset_for_training(lane,stage,stagger=True),in_axes=(0,None)))
+    if s2r_curr!="none":
+        reset_s2r_stagger=jax.jit(jax.vmap(
+            lambda lane,stg,k,w,sc:env.reset_for_training(lane,stg,stagger=True,key=k,warm_w=w,dr_scale=sc),
+            in_axes=(0,None,0,None,None)))
+        reset_s2r_sync=jax.jit(jax.vmap(
+            lambda lane,stg,k,w,sc:env.reset_for_training(lane,stg,stagger=False,key=k,warm_w=w,dr_scale=sc),
+            in_axes=(0,None,0,None,None)))
     stage=0;stage_update=0;update=0;env_steps=0;hold=0;window=[];completed=False;elapsed=0.
     rng=jax.random.PRNGKey(resolved["seed"])
+    def reset_lanes(stg,*,stagger_flag=True):
+        nonlocal rng
+        if s2r_curr!="none":
+            spec=s2r_stages[s2r_stage]
+            rng,k_all=jax.random.split(rng)
+            lane_keys=jax.random.split(k_all,c["n_envs"])
+            fn=reset_s2r_stagger if stagger_flag else reset_s2r_sync
+            return fn(lanes,jnp.asarray(stg),lane_keys,
+                      jnp.asarray(spec["warm_w"],dtype=jnp.float32),
+                      jnp.asarray(spec["dr_scale"],dtype=jnp.float32))
+        return reset(lanes,jnp.asarray(stg))
     rng,key=jax.random.split(rng)
     params=init_params(key,OBS_DIM,ACT_DIM,c["hidden_dim"],critic_obs_dim=CRITIC_DIM,
                        actor_branches=c.get('actor_branches',1))
@@ -192,7 +214,7 @@ def execute():
         run.config.update({'phase_policy_reference': {k: actor_reference[k] for k in ('checkpoint_sha256', 'update')}},
                           allow_val_change=False)
     learner=TrainState(params,adam_init(params))
-    state=reset(lanes,jnp.asarray(stage))
+    state=reset_lanes(stage,stagger_flag=(s2r_curr=="none" or s2r_stages[s2r_stage]["mode"]!="startup"))
     jax.block_until_ready(state)
     trace=directory/"progress.csv"
     store=CheckpointStore(directory/"checkpoints",run_name)
@@ -203,7 +225,9 @@ def execute():
         saved_shapes=jax.tree_util.tree_map(np.shape,saved["learner"])
         if expected_shapes!=saved_shapes:raise ValueError("Migration learner/optimizer structure mismatch")
         learner=jax.device_put(saved["learner"])
-        if resolved["resume"]["mode"]=="continue":state=jax.device_put(saved["environment"])
+        if resolved["resume"]["mode"]=="continue":
+            state=jax.device_put(saved["environment"])
+            s2r_stage=int(saved.get("s2r_stage",0));s2r_stage_u=int(saved.get("s2r_stage_u",0))
         rng=jax.device_put(saved["rng"]);update=saved["update"];stage_update=saved["stage_update"]
         env_steps=resume_env_steps(saved)
         window=saved["window"];hold=saved["hold"];completed=saved["completed"];elapsed=saved["elapsed"]
@@ -211,15 +235,19 @@ def execute():
         sampled_params=jax.device_put(saved["sampled_policy_params"]);sampled_policy_id=saved["sampled_policy_id"]
         restore_trace(args.resume_from.with_name("progress.csv"),trace,saved["progress"],update,env_steps=env_steps)
         if resolved["resume"]["mode"]=="warm_start":
-            stage=destination_stage
+            s2r_full_stage=destination_stage
+            stage=LAUNCH_STABLE_STAGE if (s2r_curr!="none" and s2r_stages[s2r_stage]["mode"]=="startup") else destination_stage
             prior_reward_scale=saved['training_config'].get('reward_scale',1.)
             reward_scale=c.get('reward_scale',1.)
             learner=learner._replace(params=rescale_value_output(learner.params,prior_reward_scale,reward_scale))
-            state=reset(lanes,jnp.asarray(stage));jax.block_until_ready(state)
+            state=reset_lanes(stage,stagger_flag=(s2r_curr=="none" or s2r_stages[s2r_stage]["mode"]!="startup"))
+            jax.block_until_ready(state)
             stage_update=0;window=[];hold=0;completed=False
             sampled_params=learner.params;sampled_policy_id=f"u{update}"
             source_stage_name=saved["training_config"]["curriculum"]["stage_names"][saved["stage"]]
             learner,restarted_std=warm_start_exploration(learner,c,source_stage_name,stage)
+            if s2r_curr!="none":
+                learner=TrainState(learner.params,adam_init(learner.params))
             sampled_params=learner.params
             migration={"mode":"warm_start","parent_implementation_sha256":saved["implementation_sha256"],
                        "source_stage_index":saved["stage"],
@@ -277,7 +305,8 @@ def execute():
                 "migration":migration,
                 "actor_loss_reference":actor_reference,
                 "critic_calibration_origin_update":calibration_origin,
-                "best_rank":store.best_rank,"wandb_path":run.path}
+                "best_rank":store.best_rank,"wandb_path":run.path,
+                **({"s2r_stage":s2r_stage,"s2r_stage_u":s2r_stage_u} if s2r_curr!="none" else {})}
     def save(*,rank=None,latest=True,prune=False):
         path=store.save(payload(),latest=latest,rank=rank,prune=prune)
         if path:event("checkpoint",update,file=path.name,
@@ -444,6 +473,38 @@ def execute():
             metrics,complete,passed,rank=window_statistics(window,stage,c)
             total_gates=gate_count(stage,c)
             hold=hold+1 if complete and passed==total_gates else 0
+            s2r_tag="";s2r_advance=False
+            if s2r_curr!="none":
+                s2r_spec=s2r_stages[s2r_stage]
+                if not calibrating:
+                    s2r_stage_u+=1
+                    s2r_recent.append((float(stats["startup_stable_count"]),float(stats["startup_failure_count"]),
+                                       float(stats["episodes"]),float(stats["successes"])))
+                    cap=6 if s2r_spec["mode"]=="startup" else 10
+                    if len(s2r_recent)>cap:
+                        s2r_recent=s2r_recent[-cap:]
+                st_ok=sum(x[0] for x in s2r_recent);st_fail=sum(x[1] for x in s2r_recent);st_n=st_ok+st_fail
+                st_rate=st_ok/st_n if st_n>0 else 0.
+                ep_n=sum(x[2] for x in s2r_recent);ep_ok=sum(x[3] for x in s2r_recent)
+                ep_rate=ep_ok/ep_n if ep_n>0 else 0.
+                metrics.update({"s2r/stage_id":s2r_stage,"s2r/stage_update":s2r_stage_u,
+                                "s2r/warm_w":s2r_spec["warm_w"],"s2r/dr_scale":s2r_spec["dr_scale"],
+                                "s2r/startup_ok_rate":st_rate,"s2r/startup_outcomes":st_n,
+                                "s2r/recent_success_rate":ep_rate,"s2r/recent_episodes":ep_n})
+                s2r_tag=f" s2r={s2r_spec['name']}(u{s2r_stage_u},w={s2r_spec['warm_w']:.3f},dr={s2r_spec['dr_scale']:.2f},st={st_rate:.3f}/{int(st_n)},ep={ep_rate:.3f}/{int(ep_n)})"
+                if calibrating:
+                    rank=None
+                elif s2r_spec["mode"]=="episode" and s2r_stage_u>=15 and ep_n>=500 and ep_rate>=0.72:
+                    rank=(float(s2r_stage),float(ep_rate),float(st_rate),*(rank or ()))
+                elif s2r_spec["mode"]=="startup" and st_n>=2000 and st_rate>=0.80:
+                    rank=(float(s2r_stage),float(st_rate),*(rank or ()))
+                else:
+                    rank=None
+                if not calibrating and s2r_stage<len(s2r_stages)-1:
+                    if s2r_spec["mode"]=="startup":
+                        s2r_advance=(s2r_stage_u>=s2r_spec["min_u"] and st_n>=s2r_spec["min_n"] and st_rate>=s2r_spec["req_surv"])
+                    else:
+                        s2r_advance=(s2r_stage_u>=s2r_spec["min_u"] and ep_n>=s2r_spec["min_n"] and ep_rate>=s2r_spec["req_surv"])
             last_rank=rank
             candidate={"sampled_policy_id":sampled_policy_id,"sampled_stage":stage,
                        "window_start_update":window[0]["update"],"window_end_update":update,
@@ -571,8 +632,35 @@ def execute():
                           f"band_rl={gate_value('right_to_left_apex_band_fraction')} band_lr={gate_value('left_to_right_apex_band_fraction')} "
                           f"center_r_mm={gate_value('right_eccentricity_mean',1000.)} center_l_mm={gate_value('left_eccentricity_mean',1000.)} "
                           f"self_apex_m={metrics.get('task/right_self/apex_mean_m','n/a')} self_band={metrics.get('task/right_self/apex_band_fraction','n/a')}")
-            print(f"[train] event=update run={run_name} update={update} env_steps={env_steps} stage={STAGE_NAMES[stage]} stage_update={stage_update} gates={passed}/{total_gates} hold={hold}/{c['curriculum']['hold_updates']} elapsed_s={elapsed:.2f} fps={steps/sample_s:.0f} success={'n/a' if rate is None else f'{rate:.4f}'} handoffs={float(stats['handoffs']):.0f} self_hits={float(stats['self_hits']):.0f} clearance_m={float(stats['clearance_min']):.4f} {quality_text}",flush=True)
-            advance=hold>=c["curriculum"]["hold_updates"]
+            print(f"[train] event=update run={run_name} update={update} env_steps={env_steps} stage={STAGE_NAMES[stage]} stage_update={stage_update} gates={passed}/{total_gates} hold={hold}/{c['curriculum']['hold_updates']} elapsed_s={elapsed:.2f} fps={steps/sample_s:.0f} success={'n/a' if rate is None else f'{rate:.4f}'} handoffs={float(stats['handoffs']):.0f} self_hits={float(stats['self_hits']):.0f} clearance_m={float(stats['clearance_min']):.4f} {quality_text}{s2r_tag}",flush=True)
+            advance=(hold>=c["curriculum"]["hold_updates"]) if s2r_curr=="none" else False
+            if s2r_advance:
+                prev_mode=s2r_stages[s2r_stage]["mode"]
+                s2r_stage+=1;s2r_stage_u=0;s2r_recent=[];window=[];hold=0
+                nxt_spec=s2r_stages[s2r_stage]
+                if prev_mode=="startup" and nxt_spec["mode"]=="episode":
+                    stage=s2r_full_stage;stage_update=0
+                    learner=TrainState(learner.params,adam_init(learner.params))
+                    if calibration_updates:
+                        calibration_origin=update
+                        event("critic_calibration_started",update,stage=STAGE_NAMES[stage],updates=calibration_updates,
+                              actor_weights_and_adam_retained=True)
+                    state=reset_lanes(stage,stagger_flag=(s2r_curr=="none" or s2r_stages[s2r_stage]["mode"]!="startup"))
+                elif prev_mode=="episode" and nxt_spec["mode"]=="episode":
+                    # Smoothly update DR targets in-place so active passing lanes finish naturally
+                    # and reset into the new DR level without a synchronized phase=0 blackout.
+                    state=state._replace(
+                        dr_warm_w=jnp.full_like(state.dr_warm_w,nxt_spec["warm_w"]),
+                        dr_scale=jnp.full_like(state.dr_scale,nxt_spec["dr_scale"]),
+                    )
+                else:
+                    state=reset_lanes(stage,stagger_flag=False)
+                jax.block_until_ready(state)
+                event("s2r_stage_advanced",update,s2r_stage=nxt_spec["name"],stage=STAGE_NAMES[stage],warm_w=nxt_spec["warm_w"],dr_scale=nxt_spec["dr_scale"])
+            elif s2r_curr!="none" and calibrating and calibration_updates and update-calibration_origin==calibration_updates:
+                s2r_recent=[]
+                state=reset_lanes(stage,stagger_flag=(s2r_curr=="none" or s2r_stages[s2r_stage]["mode"]!="startup"))
+                jax.block_until_ready(state)
             if advance:
                 if stage==len(STAGE_NAMES)-1:
                     completed=True
@@ -580,7 +668,7 @@ def execute():
                 else:
                     stage+=1;stage_update=0;hold=0;window=[]
                     if c.get('critic_warmup_on_stage_change',False):calibration_origin=update
-                    state=reset(lanes,jnp.asarray(stage));jax.block_until_ready(state)
+                    state=reset_lanes(stage);jax.block_until_ready(state)
                     restarted_std=exploration_restart_log_std(c,stage)
                     if restarted_std is not None:
                         learner=learner._replace(params=restart_task_exploration(learner.params,restarted_std,c))

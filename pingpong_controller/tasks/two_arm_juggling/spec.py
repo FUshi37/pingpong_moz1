@@ -63,6 +63,38 @@ STAGE_NAMES = ("one_round_trip","air_2s","air_5s","air_10s","air_30s","air_60s",
                "air_120s","air_300s","self_air_stable","launch_stable","vertical_pass_bridge","launch_300s",
                "launch_1200s")
 
+# Zero-recompile Sim2Real curriculum matching wind-early s2r_v2:
+#   Phase 1 (S0..S5): gain-spaced PSD P_cold -> P_warm ramp using dense startup
+#                     resets (stagger=False), advancing on startup_ok_rate.
+#   Phase 2 (S6..S9): exact 100% P_warm + progressive full real-robot DR
+#                     (dr_scale 0.00 -> 0.35 -> 0.65 -> 1.00) on full episodes.
+SIM2REAL_STAGES = (
+    {"id": 0,  "name": "W0_pw25",  "warm_w": 0.250, "dr_scale": 0.00, "mode": "startup", "min_u": 10, "min_n": 2000, "req_surv": 0.94},
+    {"id": 1,  "name": "W1_pw55",  "warm_w": 0.550, "dr_scale": 0.00, "mode": "startup", "min_u": 10, "min_n": 2000, "req_surv": 0.94},
+    {"id": 2,  "name": "W2_pw78",  "warm_w": 0.780, "dr_scale": 0.00, "mode": "startup", "min_u": 10, "min_n": 2000, "req_surv": 0.94},
+    {"id": 3,  "name": "W3_pw90",  "warm_w": 0.900, "dr_scale": 0.00, "mode": "startup", "min_u": 10, "min_n": 2000, "req_surv": 0.94},
+    {"id": 4,  "name": "W4_pw96",  "warm_w": 0.960, "dr_scale": 0.00, "mode": "startup", "min_u": 10, "min_n": 2000, "req_surv": 0.94},
+    {"id": 5,  "name": "W5_pw99",  "warm_w": 0.990, "dr_scale": 0.00, "mode": "startup", "min_u": 10, "min_n": 2000, "req_surv": 0.94},
+    {"id": 6,  "name": "W6_PW100", "warm_w": 1.000, "dr_scale": 0.00, "mode": "episode", "min_u": 16, "min_n": 1500, "req_surv": 0.88},
+    {"id": 7,  "name": "D0_dr15",  "warm_w": 1.000, "dr_scale": 0.15, "mode": "episode", "min_u": 16, "min_n": 1500, "req_surv": 0.85},
+    {"id": 8,  "name": "D1_dr35",  "warm_w": 1.000, "dr_scale": 0.35, "mode": "episode", "min_u": 16, "min_n": 1500, "req_surv": 0.83},
+    {"id": 9,  "name": "D2_dr65",  "warm_w": 1.000, "dr_scale": 0.65, "mode": "episode", "min_u": 18, "min_n": 1500, "req_surv": 0.80},
+    {"id": 10, "name": "D3_FULL",  "warm_w": 1.000, "dr_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
+)
+
+SIM2REAL_CURRICULA = {
+    "pwarm_dr_v1": SIM2REAL_STAGES,
+    "mocap_decoupled_v1": (
+        {"id": 0, "name": "A0_st25",  "warm_w": 1.000, "dr_scale": 0.25, "mode": "startup", "min_u": 6,  "min_n": 1500, "req_surv": 0.88},
+        {"id": 1, "name": "A1_st40",  "warm_w": 1.000, "dr_scale": 0.40, "mode": "startup", "min_u": 6,  "min_n": 1500, "req_surv": 0.86},
+        {"id": 2, "name": "A2_st70",  "warm_w": 1.000, "dr_scale": 0.70, "mode": "startup", "min_u": 8,  "min_n": 1500, "req_surv": 0.84},
+        {"id": 3, "name": "A3_st100", "warm_w": 1.000, "dr_scale": 1.00, "mode": "startup", "min_u": 10, "min_n": 1500, "req_surv": 0.82},
+        {"id": 4, "name": "B0_dr25",  "warm_w": 1.000, "dr_scale": 0.25, "mode": "episode", "min_u": 10, "min_n": 1200, "req_surv": 0.84},
+        {"id": 5, "name": "B1_dr60",  "warm_w": 1.000, "dr_scale": 0.60, "mode": "episode", "min_u": 12, "min_n": 1200, "req_surv": 0.80},
+        {"id": 6, "name": "B2_FULL",  "warm_w": 1.000, "dr_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
+    ),
+}
+
 
 def is_full_task_stage(stage):
     """Both duration courses use the same autonomous startup/passing task."""
@@ -394,6 +426,28 @@ def validate_config(c):
         raise ValueError("The V321 control chain requires 1 ms physics and 5 ms policy steps")
     if c["task"]["observation_noise"] != 0 or c["task"]["domain_randomization"]:
         raise ValueError("This first two-arm task has no observation noise or domain randomization")
+    s2r_enabled = c["task"].get("sim2real_enabled", False)
+    if type(s2r_enabled) is not bool:
+        raise ValueError("sim2real_enabled must be boolean")
+    s2r_curr = c["task"].get("sim2real_curriculum", "none")
+    if s2r_curr != "none" and s2r_curr not in SIM2REAL_CURRICULA:
+        raise ValueError("Unknown sim2real_curriculum")
+    if s2r_curr != "none" and not s2r_enabled:
+        raise ValueError("sim2real_curriculum requires sim2real_enabled=true")
+    s2r_start = c["task"].get("sim2real_start_stage", 0)
+    s2r_limit = len(SIM2REAL_CURRICULA[s2r_curr]) if s2r_curr != "none" else len(SIM2REAL_STAGES)
+    if type(s2r_start) is not int or not 0 <= s2r_start < s2r_limit:
+        raise ValueError("sim2real_start_stage must be a valid SIM2REAL_STAGES index")
+    for key in ("sim2real_warm_w", "sim2real_dr_scale"):
+        val = c["task"].get(key, 0.0)
+        if type(val) not in (int, float) or not math.isfinite(val) or not 0.0 <= val <= 1.0:
+            raise ValueError(f"{key} must be finite and in [0, 1]")
+    max_lag = c["task"].get("sim2real_max_hidden_lag_steps", 4)
+    if type(max_lag) is not int or not 0 <= max_lag <= 4:
+        raise ValueError("sim2real_max_hidden_lag_steps must be an integer in [0, 4]")
+    s2r_dur = c["task"].get("sim2real_episode_duration_s", 0.0)
+    if type(s2r_dur) not in (int, float) or not math.isfinite(s2r_dur) or s2r_dur < 0.0:
+        raise ValueError("sim2real_episode_duration_s must be finite and nonnegative")
     if c["task"].get("policy_interface")!="receiver_canonical_v2":
         raise ValueError("Declare the receiver/idle joint-policy interface")
     schedule=c['task'].get('startup_apex_schedule_m',[])

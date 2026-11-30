@@ -5,10 +5,34 @@ teacher, domain randomization or measurement noise is active.
 """
 
 from typing import NamedTuple
+import math
 import jax
 import jax.numpy as jnp
 from mujoco import mjx
 import numpy as np
+
+
+def steady_state_rmp_covariance(dt_s: float, servo_steps: int, delay_steps: int, process_var: float, measure_var: float) -> np.ndarray:
+    """Compute exact 200 Hz steady-state Kalman covariance (P_warm) matching joint_rmp_step."""
+    F = np.array([[1.0, dt_s, 0.5 * dt_s * dt_s], [0.0, 1.0, dt_s], [0.0, 0.0, 1.0]], dtype=np.float64)
+    Q = float(process_var) * np.array([
+        [dt_s**5 / 20.0, dt_s**4 / 8.0, dt_s**3 / 6.0],
+        [dt_s**4 / 8.0,  dt_s**3 / 3.0, dt_s**2 / 2.0],
+        [dt_s**3 / 6.0,  dt_s**2 / 2.0, dt_s],
+    ], dtype=np.float64)
+    R = float(measure_var)
+    H = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    I = np.eye(3, dtype=np.float64)
+    P = np.diag([0.01, 0.0, 0.0])
+    for _ in range(1000):
+        for tick in range(int(servo_steps)):
+            P = F @ P @ F.T + Q
+            if tick == int(delay_steps):
+                S = P[0, 0] + R
+                K = P[:, 0] / S
+                L = I - np.outer(K, H)
+                P = L @ P @ L.T + R * np.outer(K, K)
+    return P.astype(np.float32)
 
 from pingpong_controller.control.recovered_rmp_jax import JointRMPParams, init_joint_rmp_state, joint_rmp_step
 from pingpong_controller.control.two_arm_safety import GeometryGuard, project_joint_command
@@ -78,6 +102,19 @@ class TaskState(NamedTuple):
     flight_release_normal: object = 0.
     flight_release_site: object = 0.
     startup_preparation_peak: object = 0.
+    # Zero-recompile Sim2Real DR & P_warm state (defaults inactive when sim2real_enabled=false).
+    dr_rng: object = 0
+    dr_gravity: object = 0.
+    dr_contact_damp: object = 0.
+    dr_ball_bias: object = 0.
+    dr_noise_std: object = 0.
+    dr_lag_steps: object = 0
+    dr_rmp_kp_mult: object = 1.
+    dr_rmp_kd_mult: object = 1.
+    dr_ball_ring: object = 0.
+    dr_warm_w: object = 0.
+    dr_scale: object = 0.
+    dr_active: object = False
 
     @property
     def elapsed(self):return self.elapsed_ticks*.001
@@ -321,6 +358,11 @@ class TwoArmJuggling:
         self.prepared_left_site = prepared.site_xpos[self.sites[1]]
         self.prepared_normals = prepared.site_xmat[self.sites,:,2]
         self.ball_q=ids["ball_q"];self.ball_dq=ids["ball_dq"]
+        self.sim2real_enabled=bool(self.t.get("sim2real_enabled",False))
+        self.p_cold=jnp.diag(jnp.asarray([0.01,0.0,0.0],dtype=jnp.float32))
+        self.p_warm=jnp.asarray(steady_state_rmp_covariance(
+            self.p["dt"],self.microsteps,self.c["rmp_target_delay_ticks"],
+            self.c["rmp_process_var"],self.c["rmp_measure_var"]),dtype=jnp.float32)
 
     def kernel(self,stage):
         kernel=jnp.where(uses_early_quality(stage),jnp.asarray(self.r["kernel_early"]),
@@ -345,7 +387,8 @@ class TwoArmJuggling:
         # Both outgoing strikes must receive real completed-flight credit.
         # Ending at the first receiver's release leaves its return untrained.
         exchange=s.handoffs>=2
-        duration=jnp.asarray(self.settings["curriculum"]["durations_s"])[stage]
+        s2r_dur=float(self.t.get("sim2real_episode_duration_s",0.)) if self.sim2real_enabled else 0.
+        duration=jnp.asarray(s2r_dur,dtype=jnp.float32) if s2r_dur>0. else jnp.asarray(self.settings["curriculum"]["durations_s"])[stage]
         timed=(s.elapsed_ticks-s.pass_start_ticks>=jnp.rint(duration/self.p["dt"]).astype(jnp.int32))&(s.handoffs>=1)
         # A timed vertical bridge must continue past the first return. Ending
         # at its arrival leaves that right-arm strike's departure untrained.
@@ -391,11 +434,13 @@ class TwoArmJuggling:
 
     def initial_activation_steps(self,rank,stage,count):
         cu=self.settings['curriculum']
-        span=jnp.asarray(cu['durations_s'])[stage]*cu['stagger_span_fraction']/self.dt
+        s2r_dur=float(self.t.get("sim2real_episode_duration_s",0.)) if self.sim2real_enabled else 0.
+        duration=jnp.asarray(s2r_dur,dtype=jnp.float32) if s2r_dur>0. else jnp.asarray(cu['durations_s'])[stage]
+        span=duration*cu['stagger_span_fraction']/self.dt
         offset=jnp.floor(rank.astype(jnp.float32)/jnp.maximum(count-1,1)*span).astype(jnp.int32)
         return jnp.where(stage>=cu['stagger_start_stage'],offset,0)
 
-    def reset(self,lane,stage,*,stagger=False):
+    def reset(self,lane,stage,*,stagger=False,key=None,warm_w=None,dr_scale=None):
         autonomous=is_autonomous_stage(stage)
         self_practice=is_preparation_stage(stage)|is_full_task_stage(stage)
         use_startup=autonomous if self.t.get('startup_prepare_autonomous_only',False) else self_practice
@@ -416,19 +461,87 @@ class TwoArmJuggling:
         vertical=(stage==SELF_AIR_STAGE)|(stage==BRIDGE_STAGE)
         incoming=jnp.where(vertical,target.at[2].set(self.t["air_reset_height_m"]),incoming)
         incoming_velocity=jnp.where(vertical,jnp.zeros(3),incoming_velocity)
+        reset_model=self.model
+        if self.sim2real_enabled:
+            base_key=jax.random.fold_in(jax.random.PRNGKey(int(self.settings.get("seed",20261130))^0x5245414C),lane) if key is None else key
+            dr_key,init_noise_key,next_dr_rng=jax.random.split(base_key,3)
+            u=jax.random.uniform(dr_key,(20,),dtype=jnp.float32)
+            active_w=jnp.clip(jnp.asarray(self.t.get("sim2real_warm_w",0.) if warm_w is None else warm_w,dtype=jnp.float32),0.,1.)
+            active_s=jnp.clip(jnp.asarray(self.t.get("sim2real_dr_scale",0.) if dr_scale is None else dr_scale,dtype=jnp.float32),0.,1.)
+            bucket=lane%20
+            real_twin=bucket<3
+            clean_anchor=(bucket>=3)&(bucket<6)
+            ep_s=jnp.where(clean_anchor,jnp.asarray(0.,dtype=jnp.float32),active_s)
+            other_w=jnp.where(u[0]<.85,active_w,active_w*(.85+.15*u[1]))
+            lane_w=jnp.where(real_twin|clean_anchor,active_w,other_w)
+            spawn_xy=(u[2:4]*2.-1.)*float(self.t.get("sim2real_ball_spawn_xy_jitter_m",.006))*ep_s
+            placed=placed.at[:2].add(spawn_xy)
+            # Gravity / calibration tilt (omnidirectional + RealTwin +Y envelope).
+            max_g=float(self.t.get("sim2real_max_horizontal_gravity_m_s2",.22))*ep_s
+            twin_gx=(u[4]*2.-1.)*.04*ep_s
+            twin_gy=(.08+u[5]*.12)*ep_s
+            twin_gz=-self.p["gravity"]+((-9.76+u[6]*.16)-(-self.p["gravity"]))*ep_s
+            ang=jnp.where(u[7]<.40,u[4]*math.pi,(u[4]*2.-1.)*math.pi)
+            mag=max_g*jnp.sqrt(u[5])
+            gen_gx=mag*jnp.cos(ang); gen_gy=mag*jnp.sin(ang)
+            gen_gz=-self.p["gravity"]+((-9.85+u[6]*.25)-(-self.p["gravity"]))*ep_s
+            dr_gravity=jnp.stack([jnp.where(real_twin,twin_gx,gen_gx),
+                                  jnp.where(real_twin,twin_gy,gen_gy),
+                                  jnp.where(real_twin,twin_gz,gen_gz)]).astype(jnp.float32)
+            # Independent right/left contact restitution damping (pair_solref[:, 1]).
+            nom_d=float(self.p["pair_solref"][1])
+            d_lo,d_hi=map(float,self.t.get("sim2real_contact_damp_range",[0.21,0.36]))
+            twin_d=jnp.clip(0.24+u[8:10]*0.12,d_lo,d_hi)
+            gen_d=d_lo+u[8:10]*(d_hi-d_lo)
+            dr_contact_damp=(nom_d+ep_s*(jnp.where(real_twin,twin_d,gen_d)-nom_d)).astype(jnp.float32)
+            # Static mocap XYZ bias.
+            bxy=float(self.t.get("sim2real_ball_bias_xy_m",.004))
+            bz_lo,bz_hi=map(float,self.t.get("sim2real_ball_bias_z_range_m",[-.016,.004]))
+            bx=(u[10]*2.-1.)*bxy*ep_s
+            by=(u[11]*2.-1.)*bxy*ep_s
+            bz=jnp.where(real_twin,(-0.015+u[12]*0.007),bz_lo+u[12]*(bz_hi-bz_lo))*ep_s
+            dr_ball_bias=jnp.stack([bx,by,bz]).astype(jnp.float32)
+            # Hidden mocap latency (0..max_lag policy steps = 0..20 ms).
+            max_lag=int(self.t.get("sim2real_max_hidden_lag_steps",4))
+            p_lag=u[13]
+            twin_lag=jnp.where(p_lag<.45,2.,jnp.where(p_lag<.85,3.,4.))
+            gen_lag=jnp.where(p_lag<.15,0.,jnp.where(p_lag<.35,1.,jnp.where(p_lag<.65,2.,jnp.where(p_lag<.90,3.,4.))))
+            dr_lag_steps=jnp.clip(jnp.rint(jnp.where(real_twin,twin_lag,gen_lag)*ep_s).astype(jnp.int32),0,max_lag)
+            # Per-90Hz-frame mocap jitter std.
+            dr_noise_std=(jnp.asarray(self.t.get("sim2real_mocap_noise_std_m",[.0006,.0006,.0008]),dtype=jnp.float32)*ep_s)
+            # Independent right/left RMP kp & kd gain multipliers.
+            kp_h=float(self.t.get("sim2real_rmp_kp_half_range",.10))*ep_s
+            kd_h=float(self.t.get("sim2real_rmp_kd_half_range",.10))*ep_s
+            dr_rmp_kp_mult=(1.+(u[14:16]*2.-1.)*kp_h)[:,None].astype(jnp.float32)
+            dr_rmp_kd_mult=(1.+(u[16:18]*2.-1.)*kd_h)[:,None].astype(jnp.float32)
+            dr_active=ep_s>0.
+            reset_model=self.model.replace(opt=self.model.opt.replace(gravity=dr_gravity),
+                                           pair_solref=self.model.pair_solref.at[:,1].set(dr_contact_damp))
         ball=jnp.where(autonomous,placed,incoming)
         qpos=qpos.at[self.ball_q:self.ball_q+3].set(ball)
         qpos=qpos.at[self.ball_q+3:self.ball_q+7].set(jnp.array([1.,0.,0.,0.]))
         velocity=self.template.qvel.at[self.ball_dq:self.ball_dq+3].set(jnp.where(autonomous,jnp.zeros(3),incoming_velocity))
-        d=mjx.forward(self.model,self.template.replace(qpos=qpos,qvel=velocity,ctrl=self.template.ctrl.at[self.aids].set(prepare.ravel())))
+        d=mjx.forward(reset_model,self.template.replace(qpos=qpos,qvel=velocity,ctrl=self.template.ctrl.at[self.aids].set(prepare.ravel())))
         zero=jnp.asarray(0.,dtype=jnp.float32); no=jnp.asarray(False)
         activation=jnp.asarray(0,jnp.int32)
         if stagger:
             activation=self.initial_activation_steps(lane,stage,self.settings['n_envs'])
-        s=TaskState(d,init_joint_rmp_state(prepare,target_filter_length=self.params.target_filter_length,
-                   output_filter_length=self.params.output_filter_length),prepare,
+        rmp_state=init_joint_rmp_state(prepare,target_filter_length=self.params.target_filter_length,
+                                       output_filter_length=self.params.output_filter_length)
+        if self.sim2real_enabled:
+            cov=lane_w*self.p_warm+(1.-lane_w)*self.p_cold
+            cov=jnp.broadcast_to(cov[None,None,:,:],rmp_state.target_covariance.shape)
+            ticks=jnp.where(lane_w>0.,jnp.full(rmp_state.ticks_since_target_update.shape,2,dtype=jnp.int32),
+                            rmp_state.ticks_since_target_update)
+            rmp_state=rmp_state._replace(target_covariance=cov,ticks_since_target_update=ticks)
+            init_obs_ball=ball+dr_ball_bias+dr_noise_std*jax.random.normal(init_noise_key,(3,),dtype=jnp.float32)
+            ball_hist=jnp.broadcast_to(init_obs_ball,(8,3))
+            dr_ring=jnp.broadcast_to(init_obs_ball,(5,3))
+        else:
+            ball_hist=jnp.broadcast_to(ball,(8,3))
+        s=TaskState(d,rmp_state,prepare,
                    jnp.broadcast_to(prepare,(self.ring_length,2,7)),jnp.asarray(0,jnp.int32),
-                   jnp.broadcast_to(ball,(8,3)),jnp.zeros(8),zero,jnp.asarray(True),jnp.zeros(14),
+                   ball_hist,jnp.zeros(8),zero,jnp.asarray(True),jnp.zeros(14),
                    zero,jnp.where(self_practice,0,1),receiver,no,jnp.asarray(-1),receiver,jnp.asarray(0),
                    zero,ball[2],zero,self.kernel(stage),no,jnp.zeros(5),jnp.zeros(5),jnp.zeros(5),
                    jnp.asarray(0,jnp.int32),zero,zero,no,zero,jnp.zeros(2,dtype=bool),jnp.zeros(2),
@@ -439,6 +552,11 @@ class TwoArmJuggling:
         s=s._replace(elapsed_ticks=jnp.asarray(0,jnp.int32),flight_ticks=jnp.asarray(0,jnp.int32),
                      stable_time_ticks=jnp.asarray(0,jnp.int32),pass_start_ticks=jnp.asarray(0,jnp.int32),
                      last_hit_ticks=jnp.asarray(0,jnp.int32),refresh_phase=jnp.asarray(0,jnp.int32))
+        if self.sim2real_enabled:
+            s=s._replace(dr_rng=next_dr_rng,dr_gravity=dr_gravity,dr_contact_damp=dr_contact_damp,
+                         dr_ball_bias=dr_ball_bias,dr_noise_std=dr_noise_std,dr_lag_steps=dr_lag_steps,
+                         dr_rmp_kp_mult=dr_rmp_kp_mult,dr_rmp_kd_mult=dr_rmp_kd_mult,dr_ball_ring=dr_ring,
+                         dr_warm_w=active_w,dr_scale=active_s,dr_active=dr_active)
         return s._replace(phi=self.potential(s,stage))
 
     def potential(self,s,stage):
@@ -929,16 +1047,16 @@ class TwoArmJuggling:
     def transition_active(self,s):
         return s.activation_steps==0
 
-    def reset_for_training(self,lane,stage,*,stagger=False):
+    def reset_for_training(self,lane,stage,*,stagger=False,key=None,warm_w=None,dr_scale=None):
         from .spec import rehearsal_groups
         groups=rehearsal_groups(self.settings)
-        if not groups:return self.reset(lane,stage,stagger=stagger)
+        if not groups:return self.reset(lane,stage,stagger=stagger,key=key,warm_w=warm_w,dr_scale=dr_scale)
         sampled_stage=stage
         primary_start=jnp.asarray(0,jnp.int32)
         for current,anchor,start,end in groups:
             sampled_stage=jnp.where((stage==current)&(lane>=start)&(lane<end),anchor,sampled_stage)
             primary_start=jnp.where(stage==current,jnp.maximum(primary_start,end),primary_start)
-        state=self.reset(lane,sampled_stage,stagger=False)
+        state=self.reset(lane,sampled_stage,stagger=False,key=key,warm_w=warm_w,dr_scale=dr_scale)
         if stagger:
             # Retained skills supply real PPO data immediately. Spread primary
             # cold starts across its own cohort, starting at its first lane;
@@ -1004,9 +1122,23 @@ class TwoArmJuggling:
         if reference_rate > 0:
             reference_cost = startup_left_reference_cost(requested_physical.reshape(2, 7)[1],
                 s.qref[1] - self.prepare[1], self.vmax, reference_rate)
+        if self.sim2real_enabled:
+            next_dr_rng,hold_key,noise_key,reset_key=jax.random.split(s.dr_rng,4)
+            hold_prob=float(self.t.get("sim2real_rmp_hold_probability",0.01))*jnp.where(s.dr_active,s.dr_scale,0.)
+            target_updated=jax.random.uniform(hold_key,(),dtype=jnp.float32)>=hold_prob
+            rmp_kp=jnp.asarray(self.c["rmp_kp"],dtype=jnp.float32)[None,:]*s.dr_rmp_kp_mult
+            rmp_kd=jnp.asarray(self.c["rmp_kd"],dtype=jnp.float32)[None,:]*s.dr_rmp_kd_mult
+            step_model=self.model.replace(opt=self.model.opt.replace(gravity=s.dr_gravity),
+                                          pair_solref=self.model.pair_solref.at[:,1].set(s.dr_contact_damp))
+        else:
+            target_updated=True
+            rmp_kp=jnp.asarray(self.c["rmp_kp"])
+            rmp_kd=jnp.asarray(self.c["rmp_kd"])
+            step_model=self.model
         rmp,qhist,_,_=joint_rmp_step(s.rmp,qref,self.qmin,self.qmax,self.vmax,self.amax,self.jmax,self.params,
-                self.p["dt"],jnt_kp=jnp.asarray(self.c["rmp_kp"]),jnt_kd=jnp.asarray(self.c["rmp_kd"]),
+                self.p["dt"],jnt_kp=rmp_kp,jnt_kd=rmp_kd,
                 servo_steps=self.microsteps,target_update_delay_steps=self.c["rmp_target_delay_ticks"],
+                target_updated=target_updated,
                 use_safety_bounds=True,use_jerk_limit=self.c["rmp_jerk_limit"],return_history=True)
         projection=jnp.mean(((action-executed)/2)**2)
         fixed_cost=self.r["command_cost_per_s"]*jnp.mean(executed**2)+self.r["delta_cost_per_s"]*jnp.mean(((executed-s.previous_action)/2)**2)+self.r["projection_cost_per_s"]*projection+self.r["clearance_cost_per_s"]*near
@@ -1054,8 +1186,8 @@ class TwoArmJuggling:
                 ring=state.delay_ring.at[tick%self.ring_length].set(command)
                 applied=ring[(tick-self.delay)%self.ring_length,:,jnp.arange(7)].T
                 prevball,prevv=self.ball(state)
-                d=mjx.step(self.model,state.data.replace(ctrl=state.data.ctrl.at[self.aids].set(applied.ravel())))
-                d=mjx.kinematics(self.model,d)
+                d=mjx.step(step_model,state.data.replace(ctrl=state.data.ctrl.at[self.aids].set(applied.ravel())))
+                d=mjx.kinematics(step_model,d)
                 st=state._replace(data=d,delay_ring=ring,delay_tick=tick+1,elapsed_ticks=state.elapsed_ticks+1,
                     flight_ticks=state.flight_ticks+state.flight_active.astype(jnp.int32))
                 ball,v=self.ball(st)
@@ -1488,13 +1620,23 @@ class TwoArmJuggling:
         ball,_=self.ball(s)
         refresh=s.refresh_phase+int(self.t["observation_hz"])
         fresh=refresh>=self.policy_hz
-        seen=jnp.where(fresh,ball,s.ball_history[0])
+        if self.sim2real_enabled:
+            noisy_ball=ball+s.dr_ball_bias+s.dr_noise_std*jax.random.normal(noise_key,(3,),dtype=jnp.float32)
+            dr_ring=jnp.roll(s.dr_ball_ring,1,axis=0).at[0].set(noisy_ball)
+            seen=jnp.where(fresh,dr_ring[s.dr_lag_steps],s.ball_history[0])
+        else:
+            seen=jnp.where(fresh,ball,s.ball_history[0])
         age=jnp.where(fresh,0.,s.age_history[0]+self.dt)
         history=jnp.roll(s.ball_history,1,axis=0).at[0].set(seen)
         ages=jnp.roll(s.age_history+self.dt,1).at[0].set(age)
         s=s._replace(previous_action=executed,ball_history=history,age_history=ages,
                      observed=fresh,refresh_phase=refresh-fresh.astype(jnp.int32)*self.policy_hz)
-        phi=jnp.where(done,0.,self.potential(s,stage))
+        if self.sim2real_enabled:
+            s=s._replace(dr_ball_ring=dr_ring,dr_rng=next_dr_rng)
+        if self.sim2real_enabled and float(self.t.get("sim2real_episode_duration_s",0.))>0.:
+            phi=jnp.where(done&~(success&is_full_task_stage(stage)),0.,self.potential(s,stage))
+        else:
+            phi=jnp.where(done,0.,self.potential(s,stage))
         shaping=self.r["potential_scale"]*(self.settings["gamma"]*phi-oldphi)
         reward+=shaping
         metrics["reward_shaping"]=shaping
@@ -1505,6 +1647,9 @@ class TwoArmJuggling:
         metrics["episode_handoffs_max"]=metrics["episode_handoffs_sum"]
         metrics["projection_sum"]=projection;metrics["clearance_min"]=gap
         # Reset after computing terminal potential/reward; never shape across reset.
-        s=jax.lax.cond(done,lambda _:self.reset(s.lane,stage),lambda _:s,operand=None)
+        if self.sim2real_enabled:
+            s=jax.lax.cond(done,lambda _:self.reset(s.lane,stage,key=reset_key,warm_w=s.dr_warm_w,dr_scale=s.dr_scale),lambda _:s,operand=None)
+        else:
+            s=jax.lax.cond(done,lambda _:self.reset(s.lane,stage),lambda _:s,operand=None)
         obs,critic=self.observe(s)
         return s,obs,critic,reward,done,metrics

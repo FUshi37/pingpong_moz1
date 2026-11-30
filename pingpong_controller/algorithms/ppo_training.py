@@ -41,6 +41,9 @@ def make_rollout(env, config, *, actor_mean_transform=None, actor_log_std_transf
         last=value_fn(params,critic)
         reward_scale=config.get('reward_scale',1.)
         learning_rewards=rewards if reward_scale==1. else rewards*reward_scale
+        if config.get("task",{}).get("sim2real_enabled",False) and float(config["task"].get("sim2real_episode_duration_s",0.))>0.:
+            truncated=dones&(metrics["successes"]>0.5)&(stage>=11)
+            learning_rewards=learning_rewards+jnp.where(truncated,config["gamma"]*values,0.)
         advantages,returns=compute_gae(learning_rewards,dones|~valid,values,last,config["gamma"],config["gae_lambda"])
         # One normalization over the actual complete rollout, not per minibatch.
         count=jnp.maximum(jnp.sum(valid),1)

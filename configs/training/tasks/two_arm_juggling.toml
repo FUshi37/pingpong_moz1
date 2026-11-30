@@ -174,6 +174,24 @@ air_reset_height_m = 1.425
 ball_floor_m = 0.8
 ball_ceiling_m = 2.0
 ball_xy_limit_m = 1.2
+# Real-robot Sim2Real adaptation (P_warm + physical/mocap DR). Off by default so
+# nominal/legacy configs and tests remain bit-for-bit unchanged.
+sim2real_enabled = false
+sim2real_curriculum = "none"
+sim2real_start_stage = 0
+sim2real_warm_w = 0.0
+sim2real_dr_scale = 0.0
+sim2real_episode_duration_s = 0.0
+sim2real_ball_spawn_xy_jitter_m = 0.006
+sim2real_max_horizontal_gravity_m_s2 = 0.22
+sim2real_contact_damp_range = [0.21, 0.36]
+sim2real_ball_bias_xy_m = 0.004
+sim2real_ball_bias_z_range_m = [-0.016, 0.004]
+sim2real_mocap_noise_std_m = [0.0006, 0.0006, 0.0008]
+sim2real_max_hidden_lag_steps = 4
+sim2real_rmp_kp_half_range = 0.10
+sim2real_rmp_kd_half_range = 0.10
+sim2real_rmp_hold_probability = 0.01
 
 [training.reward]
 passing_region_reference = "site"
