@@ -101,7 +101,7 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
     _box(
         0.25, 1.65, 9.5, 1.55, "#FDF3E7", "#B86B00",
         "200 Hz History-Adaptive DR-RL 7-DoF Controller (RL-Hist)",
-        "C3: Residual joint action $\\Delta q_{\\mathrm{RL}}$ atop nominal 7-DoF IK prior\n"
+        "C3: Structured strike+wrist residual $(\\Delta n, \\Delta v_z, \\Delta p, \\Delta q_{5,6})$ via 7-DoF IK\n"
         "     3-bounce departure/landing residual history $\\Rightarrow$ online bias ID",
         title_col="#9C5600",
     )

@@ -617,9 +617,19 @@ class Mobile7DoFRLenv:
         cmd_vz = jnp.where(can_replan, new_vz, st.cmd_vz_arm)
         cmd_vout = jnp.where(can_replan, new_vout, st.cmd_vout_body)
 
-        # 3. Apply smooth 14 ms low-pass filtered structured strike-space + wrist-servo RL residual
-        #    action = [dn_x, dn_y, dvz, dpx, dpy, dq5, dq6] routed through exact 7-DoF DLS-IK + PD lead!
-        act_filt = jnp.float32(0.65) * st.prev_action + jnp.float32(0.35) * action
+        # 3. Apply smooth, zero-derivative-kick structured strike-space + wrist-servo RL residual!
+        #    Strike-space residuals a[0:5] = [dn_x, dn_y, dvz, dpx, dpy] use 60 ms smoothing (alpha=0.08)
+        #    and freeze during the final 45 ms pre-impact (matching nominal HitCommand -> zero tau_pd kick!).
+        #    Wrist residuals a[5:7] = [dq5, dq6] use 14 ms smoothing (alpha=0.35) added AFTER q_ik_lead.
+        alpha_vec = jnp.array([0.08, 0.08, 0.08, 0.08, 0.08, 0.35, 0.35], dtype=jnp.float32)
+        act_cand = (1.0 - alpha_vec) * st.prev_action + alpha_vec * action
+        # Freeze strike-space channels [0:5] in the final 45 ms before contact to prevent IK velocity chatter
+        freeze_strike = (ttg_prev <= 0.045) & (ttg_prev >= -0.040)
+        act_filt = jnp.where(
+            freeze_strike,
+            jnp.concatenate([st.prev_action[:5], act_cand[5:]], axis=0),
+            act_cand,
+        )
         eff_a = self.act_scale * act_filt
         cmd_p_mod = jnp.array(
             [

@@ -253,7 +253,13 @@ class DeployableRL7DoFController:
             t_now=t_now,
         )
         raw_act = self._infer_actor_mean(obs)
-        self.act_filt = (1.0 - ACT_FILTER_ALPHA) * self.act_filt + ACT_FILTER_ALPHA * raw_act
+        alpha_vec = np.array([0.08, 0.08, 0.08, 0.08, 0.08, 0.35, 0.35], dtype=np.float64)
+        act_cand = (1.0 - alpha_vec) * self.act_filt + alpha_vec * raw_act
+        ttg = cmd.t_hit - t_now
+        if -0.040 <= ttg <= 0.045:
+            self.act_filt = np.concatenate([self.act_filt[:5], act_cand[5:]])
+        else:
+            self.act_filt = act_cand
         eff_a = self.act_scale * self.act_filt
 
         # Structured strike-space + wrist-servo residual routed through exact 7-DoF DLS-IK (matches rl_low_level_env.py!)
