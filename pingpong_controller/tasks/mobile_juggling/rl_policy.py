@@ -254,5 +254,37 @@ class DeployableRL7DoFController:
         )
         raw_act = self._infer_actor_mean(obs)
         self.act_filt = (1.0 - ACT_FILTER_ALPHA) * self.act_filt + ACT_FILTER_ALPHA * raw_act
-        q_ik_lead = self.ik.step(q_arm_meas, cmd, t_now, float(obs_ball_v[2]))
-        return np.clip(q_ik_lead + self.act_scale * self.act_filt, self.qmin, self.qmax)
+        eff_a = self.act_scale * self.act_filt
+
+        # Structured strike-space + wrist-servo residual routed through exact 7-DoF DLS-IK (matches rl_low_level_env.py!)
+        acfg = self.cfg.arm
+        p_mod = np.array(
+            [
+                float(np.clip(cmd.p_hit_body[0] + eff_a[3], acfg.x_min_m, acfg.x_max_m)),
+                float(np.clip(cmd.p_hit_body[1] + eff_a[4], acfg.y_min_m, acfg.y_max_m)),
+                float(cmd.p_hit_body[2]),
+            ],
+            dtype=np.float64,
+        )
+        n_raw = np.array([cmd.n_nom_body[0] + eff_a[0], cmd.n_nom_body[1] + eff_a[1], cmd.n_nom_body[2]], dtype=np.float64)
+        n_mod = n_raw / max(float(np.linalg.norm(n_raw)), 1e-9)
+        max_mod_t = math.radians(12.0)
+        t_mod = math.acos(float(np.clip(n_mod[2], -1.0, 1.0)))
+        if t_mod > max_mod_t:
+            h_mod = max(math.hypot(n_mod[0], n_mod[1]), 1e-9)
+            n_mod = np.array([n_mod[0] / h_mod * math.sin(max_mod_t), n_mod[1] / h_mod * math.sin(max_mod_t), math.cos(max_mod_t)], dtype=np.float64)
+        vz_mod = float(np.clip(cmd.vz_nom_arm + eff_a[2], 0.0, acfg.arm_vz_max_m_s))
+
+        cmd_mod = HitCommand(
+            p_hit_body=p_mod,
+            t_hit=cmd.t_hit,
+            p_next_world_xy=cmd.p_next_world_xy,
+            p_next_body_xy=cmd.p_next_body_xy,
+            target_flight_time_s=cmd.target_flight_time_s,
+            n_nom_world=cmd.n_nom_world,
+            n_nom_body=n_mod,
+            vz_nom_arm=vz_mod,
+        )
+        q_ik_lead = self.ik.step(q_arm_meas, cmd_mod, t_now, float(obs_ball_v[2]))
+        wrist_res = np.array([0.0, 0.0, 0.0, 0.0, 0.0, eff_a[5], eff_a[6]], dtype=np.float64)
+        return np.clip(q_ik_lead + wrist_res, self.qmin, self.qmax)

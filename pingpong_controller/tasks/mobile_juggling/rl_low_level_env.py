@@ -165,8 +165,9 @@ class Mobile7DoFRLenv:
             self.chain, np.asarray(cfg.arm.right_prepare_rad), np.deg2rad(cfg.arm.vmax_deg_s)
         )
 
-        # Residual joint-space action scale (generous wrist authority for +/-3.5 deg bias + timing!)
-        self.act_scale = jnp.array([0.10, 0.10, 0.12, 0.14, 0.20, 0.22, 0.22], dtype=jnp.float32)
+        # Structured 7-D action scale: [dn_x, dn_y, dvz, dpx, dpy, dq_wrist5, dq_wrist6]
+        # Maps unknown mounting bias (+/-3.2 deg), restitution, lag & sway cleanly through exact 7-DoF IK!
+        self.act_scale = jnp.array([0.11, 0.11, 0.45, 0.040, 0.040, 0.08, 0.08], dtype=jnp.float32)
 
         self.base_q = jnp.asarray(self.ids["base_q"])
         self.base_dq = jnp.asarray(self.ids["base_dq"])
@@ -616,16 +617,39 @@ class Mobile7DoFRLenv:
         cmd_vz = jnp.where(can_replan, new_vz, st.cmd_vz_arm)
         cmd_vout = jnp.where(can_replan, new_vout, st.cmd_vout_body)
 
-        # 3. Compute nominal 7-DoF IK prior + PD lead, then add low-pass filtered RL residual correction!
-        p_des, v_des, n_des = self._compute_strike_setpoint(cmd_p, cmd_t, cmd_n, cmd_vz, t_now)
+        # 3. Apply smooth 14 ms low-pass filtered structured strike-space + wrist-servo RL residual
+        #    action = [dn_x, dn_y, dvz, dpx, dpy, dq5, dq6] routed through exact 7-DoF DLS-IK + PD lead!
+        act_filt = jnp.float32(0.65) * st.prev_action + jnp.float32(0.35) * action
+        eff_a = self.act_scale * act_filt
+        cmd_p_mod = jnp.array(
+            [
+                jnp.clip(cmd_p[0] + eff_a[3], self.cfg.arm.x_min_m, self.cfg.arm.x_max_m),
+                jnp.clip(cmd_p[1] + eff_a[4], self.cfg.arm.y_min_m, self.cfg.arm.y_max_m),
+                cmd_p[2],
+            ],
+            dtype=jnp.float32,
+        )
+        n_raw = jnp.array([cmd_n[0] + eff_a[0], cmd_n[1] + eff_a[1], cmd_n[2]], dtype=jnp.float32)
+        n_mod = n_raw / jnp.maximum(jnp.linalg.norm(n_raw), 1e-6)
+        # Safety cap modified tilt <= 12 deg
+        max_mod_t = jnp.float32(math.radians(12.0))
+        t_mod = jnp.arccos(jnp.clip(n_mod[2], -1.0, 1.0))
+        h_mod = jnp.maximum(jnp.hypot(n_mod[0], n_mod[1]), 1e-6)
+        n_mod = jnp.where(
+            t_mod > max_mod_t,
+            jnp.array([n_mod[0] / h_mod * jnp.sin(max_mod_t), n_mod[1] / h_mod * jnp.sin(max_mod_t), jnp.cos(max_mod_t)], dtype=jnp.float32),
+            n_mod,
+        )
+        vz_mod = jnp.clip(cmd_vz + eff_a[2], 0.0, self.cfg.arm.arm_vz_max_m_s)
+
+        p_des, v_des, n_des = self._compute_strike_setpoint(cmd_p_mod, cmd_t, n_mod, vz_mod, t_now)
         q_ik_next = self.ik_jax(st.q_ik_ref, p_des, n_des, v_des, self.cfg.arm.control_dt_s)
         dq_dot = (q_ik_next - st.q_ik_ref) / dt_ctrl
         dq_filt = 0.65 * st.dq_ik_filt + 0.35 * dq_dot
         q_ik_lead = jnp.clip(q_ik_next + self.tau_pd * dq_filt, self.qmin, self.qmax)
 
-        # Smooth 14 ms low-pass filtered residual joint-space RL command (matches rl_policy.py!)
-        act_filt = jnp.float32(0.65) * st.prev_action + jnp.float32(0.35) * action
-        q_cmd = jnp.clip(q_ik_lead + self.act_scale * act_filt, self.qmin, self.qmax)
+        wrist_res = jnp.array([0.0, 0.0, 0.0, 0.0, 0.0, eff_a[5], eff_a[6]], dtype=jnp.float32)
+        q_cmd = jnp.clip(q_ik_lead + wrist_res, self.qmin, self.qmax)
         ctrl_ring = jnp.concatenate([st.ctrl_ring[1:], q_cmd[None, :]], axis=0)
         q_exec = ctrl_ring[2 - st.dr.lag_steps]
 
