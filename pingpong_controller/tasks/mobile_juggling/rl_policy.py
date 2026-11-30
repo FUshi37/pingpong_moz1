@@ -203,14 +203,16 @@ class DeployableRL7DoFController:
         self.hit_count += 1
 
     def update_post_impact_departure(self, *, step_idx: int, obs_ball_v: np.ndarray) -> None:
-        """35 ms after impact, record observed departure velocity residual into latest history slot."""
+        """35 ms after impact, record gravity-compensated departure velocity residual into latest history slot."""
         if self.pending_dep_check and (step_idx - self.hit_tick) >= 7:
+            dt_dep = (step_idx - self.hit_tick) * self.cfg.arm.control_dt_s
+            g_comp_z = self.cfg.ball.gravity_m_s2 * dt_dep
             ch, sh = math.cos(self.hit_base_psi), math.sin(self.hit_base_psi)
             obs_vout_body = np.array(
                 [
                     ch * float(obs_ball_v[0]) + sh * float(obs_ball_v[1]),
                     -sh * float(obs_ball_v[0]) + ch * float(obs_ball_v[1]),
-                    float(obs_ball_v[2]),
+                    float(obs_ball_v[2]) + g_comp_z,
                 ],
                 dtype=np.float64,
             )

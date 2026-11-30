@@ -267,8 +267,13 @@ def main() -> None:
             )
             # Track best checkpoint once at full DR & full moving-base envelope
             if (args.mode == "no_dr" or dr_s >= 0.999) and mv_s >= 0.999 and m_cpu["episodes"] >= 50:
-                # Combined score: high survival + low landing error
-                score = 100.0 * m_cpu["survival_rate"] - 2.5 * m_cpu["land_err_cm"] + 0.05 * m_cpu["ep_return"]
+                # Combined score: high survival + low landing error + faithful bounce period (~15 hits in 8s)
+                score = (
+                    100.0 * m_cpu["survival_rate"]
+                    - 4.5 * m_cpu["land_err_cm"]
+                    - 2.0 * abs(m_cpu["ep_hits"] - 15.0)
+                    + 0.04 * m_cpu["ep_return"]
+                )
                 if score > best_score:
                     best_score = score
                     save_numpy_checkpoint(
