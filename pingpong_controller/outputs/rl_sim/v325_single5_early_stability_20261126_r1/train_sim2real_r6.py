@@ -153,10 +153,30 @@ def build_train_functions(stack, env, args, plan):
     captured["max_log_std"] = plan["ppo"]["max_log_std"]
     captured["update_epochs"] = plan["ppo"]["update_epochs"]
     captured["minibatch_size"] = plan["ppo"]["minibatch_size"]
-    captured["actor_anchor_kl_coef"] = plan["ppo"]["actor_anchor_kl_coef"]
-    captured["actor_anchor_replay_obs"] = None
-    captured["actor_anchor_replay_kl_coef"] = 0.0
-    captured["actor_anchor_replay_max_kl"] = 0.0
+    captured["actor_anchor_kl_coef"] = float(plan["ppo"].get("actor_anchor_kl_coef", 0.0))
+    replay_obs_path = plan["ppo"].get("actor_anchor_replay_obs_path")
+    if replay_obs_path:
+        rp = Path(replay_obs_path)
+        if not rp.is_absolute():
+            rp = REPO / rp
+        replay_np = np.load(rp).astype(np.float32)
+        assert replay_np.ndim == 2 and replay_np.shape[1] == env.obs_dim and np.all(np.isfinite(replay_np)), (
+            f"Invalid actor_anchor_replay_obs shape={replay_np.shape} from {rp}"
+        )
+        captured["actor_anchor_replay_obs"] = jnp.asarray(replay_np, dtype=jnp.float32)
+        effective["actor_anchor_replay_obs_path"] = str(replay_obs_path)
+        effective["actor_anchor_replay_obs_sha256"] = sha256_file(rp)
+        effective["actor_anchor_replay_obs_rows"] = int(replay_np.shape[0])
+        print(
+            f"[s2r_r6] Loaded actor_anchor_replay_obs {rp.name}: shape={replay_np.shape} "
+            f"(coef={float(plan['ppo'].get('actor_anchor_replay_kl_coef', 0.0)):.4f}, "
+            f"max_kl={float(plan['ppo'].get('actor_anchor_replay_max_kl', 0.0)):.4f})",
+            flush=True,
+        )
+    else:
+        captured["actor_anchor_replay_obs"] = None
+    captured["actor_anchor_replay_kl_coef"] = float(plan["ppo"].get("actor_anchor_replay_kl_coef", 0.0))
+    captured["actor_anchor_replay_max_kl"] = float(plan["ppo"].get("actor_anchor_replay_max_kl", 0.0))
     captured["counterfactual_replay_obs"] = None
     captured["counterfactual_replay_actions"] = None
     captured["counterfactual_supervision_coef"] = 0.0
@@ -253,7 +273,12 @@ def main():
                 new_s = str(REPO / str(v).replace("/home/yangzhe/Project/pingpong_controller/", ""))
                 stack.parent["args"][k] = Path(new_s) if isinstance(v, Path) else new_s
         stack.cfg = configure_s2r_r6_cfg(
-            stack.cfg, pose_deg=pose_deg, max_speed_m_s=max_speed, force_limit_n=force_limit_n, s2r_cfg=s2r_cfg
+            stack.cfg,
+            pose_deg=pose_deg,
+            max_speed_m_s=max_speed,
+            force_limit_n=force_limit_n,
+            startup_ramp_s=float(plan["wind_domain"].get("startup_ramp_s", 1.0)),
+            s2r_cfg=s2r_cfg,
         )
         args = argparse.Namespace(**stack.parent["args"])
         n_envs = int(plan.get("n_envs", 4096))
@@ -266,11 +291,15 @@ def main():
         args.wind_training_mix = stack.wind_training_mix
 
     install_high_wind_pose_mode(pose_deg)
+    diag_boost = bool(plan["wind_domain"].get("hard_diagonal_peak_boost", False))
+    hard_diag_mode = plan["wind_domain"].get("hard_diagonal_mode", None)
     native = stack.env_class(stack.xml, n_envs=n_envs, cfg=stack.cfg)
     wind_env = S2RR6WindSamplingEnv(
         CaptureEnv(ActualContactEnv(native, balanced=False), enabled=False),
         half_angle_deg=float(plan["wind_domain"]["x_axis_half_angle_deg"]),
         init_max_speed=active_speed,
+        hard_diagonal_peak_boost=diag_boost,
+        hard_diagonal_mode=hard_diag_mode,
     )
     real_twin_np = wind_env.real_twin_np
 
@@ -291,7 +320,12 @@ def main():
 
     rehearsal_cfg = plan["stratified_rehearsal"]
     onset_cfg = plan["onset"]
-    reh_mask = s2r_r6_rehearsal_mask(n_envs, fraction=float(rehearsal_cfg["fraction"]))
+    reh_mask = s2r_r6_rehearsal_mask(
+        n_envs,
+        fraction=float(rehearsal_cfg["fraction"]),
+        hard_diagonal_peak_boost=diag_boost,
+        hard_diagonal_mode=hard_diag_mode,
+    )
     env.inner = StratifiedWideOnsetEnv(env.inner.inner, rehearsal_mask=reh_mask, onset_cfg=onset_cfg, enabled=True)
     env = HighWindFeatureEnv(env, obs_wind_max_m_s=obs_wind_max)
     env = Sim2RealR6PhysicsAndObsEnv(
@@ -311,6 +345,8 @@ def main():
         seconds=float(rehearsal_cfg["seconds"]),
         stagger_min_steps=int(rehearsal_cfg["stagger_min_steps"]),
         stagger_seed=int(rehearsal_cfg["stagger_seed"]),
+        hard_diagonal_peak_boost=diag_boost,
+        hard_diagonal_mode=hard_diag_mode,
     )
     assert (env.obs_dim, env.critic_obs_dim, env.act_dim, env.max_steps) == (120, 453, 7, 240000)
 
@@ -347,7 +383,26 @@ def main():
     )
 
     initial_learner_params = jax.tree.map(jnp.array, learner.params)
-    stack.single_actor_anchor_params = initial_learner_params
+    anchor_ckpt_rel = plan["ppo"].get("actor_anchor_reference_checkpoint")
+    if anchor_ckpt_rel:
+        anchor_path = Path(anchor_ckpt_rel)
+        if not anchor_path.is_absolute():
+            anchor_path = REPO / anchor_path
+        with anchor_path.open("rb") as f:
+            a_saved = pickle.load(f)
+        assert_supported_actor(a_saved["params"])
+        a_obs_max = float(a_saved.get("obs_wind_max_m_s", obs_wind_max))
+        a_params = jax.tree.map(jnp.asarray, a_saved["params"])
+        a_params = rescale_actor_wind_inputs(a_params, old_max_m_s=a_obs_max, new_max_m_s=obs_wind_max)
+        a_params = {**a_params, "log_std": jnp.full_like(a_params["log_std"], target_log_std)}
+        stack.single_actor_anchor_params = jax.tree.map(jnp.array, a_params)
+        print(
+            f"[s2r_r6] Loaded separate actor_anchor_reference_checkpoint {anchor_path.name} "
+            f"(u{int(a_saved.get('actual_updates', 0))}, obs_max={a_obs_max}->{obs_wind_max} m/s)",
+            flush=True,
+        )
+    else:
+        stack.single_actor_anchor_params = initial_learner_params
     stack.bootstrap_stage_anchor = initial_learner_params
 
     init_rng, reset_key = jax.random.split(jax.random.PRNGKey(plan["seed"] + 7447))
@@ -426,6 +481,10 @@ def main():
     periodic_every = int(ret_cfg.get("periodic_every_updates", 8))
     cleanup_every_saves = int(ret_cfg.get("cleanup_every_saves", 5))
     retention = BestAndLatestRetention(opts.output, cleanup_every=cleanup_every_saves)
+    guard_cfg = plan.get("collapse_guard", {})
+    guard_enabled = bool(guard_cfg.get("enabled", False))
+    guard_bad_streak = 0
+    guard_triggered = False
     startup_tracker = S2RR6StartupProgress(
         seconds=float(rehearsal_cfg["seconds"]),
         capacity=int(rehearsal_cfg["metric_capacity"]),
@@ -544,6 +603,22 @@ def main():
                 obs_rmse = math.sqrt(max(float(np.mean(metrics["observed_force/error_sq_m2_s2"])), 0.0))
                 req_tilt_max = float(np.max(metrics.get("wind/required_tilt_deg", np.zeros(1))))
                 tilt_p95 = float(np.percentile(metrics["s2r/tilt_deg"], 95))
+                rz_near_pct = float(np.mean(metrics.get("s2r/racket_z_near_bound", np.zeros(1))) * 100.0)
+                ubrk_pct = float(np.mean(metrics.get("s2r/upper_z_brake_active", np.zeros(1))) * 100.0)
+                ubrk_rate = float(np.mean(metrics.get("reward/s2r_upper_z_brake", np.zeros(1))) * 200.0)
+                bap_pct = float(np.mean(metrics.get("s2r/ball_apex_guard_active", np.zeros(1))) * 100.0)
+                bap_rate = float(np.mean(metrics.get("reward/s2r_ball_apex_guard", np.zeros(1))) * 200.0)
+                da_p95 = float(np.percentile(metrics.get("s2r/act_diff_rms", np.zeros(1)), 95))
+                smth_rate = float(np.mean(metrics.get("reward/s2r_action_smooth", np.zeros(1))) * 200.0)
+                hws_rate = float(np.mean(metrics.get("reward/s2r_high_wind_survival", np.zeros(1))) * 200.0)
+                live_m = np.asarray(metrics["terminated"]) < 0.5
+                wspd_m = np.asarray(metrics["wind/speed_m_s"])
+                wmode_m = np.asarray(metrics["wind/mode"])
+                rtot_m = np.asarray(metrics["reward/total"])
+                w_hi_mask = live_m & (wmode_m > 0.5) & (wspd_m >= 2.0)
+                cln_mask = live_m & (wmode_m < 0.5)
+                rw_rate = float(np.mean(rtot_m[w_hi_mask]) * 200.0) if np.any(w_hi_mask) else 0.0
+                rc_rate = float(np.mean(rtot_m[cln_mask]) * 200.0) if np.any(cln_mask) else 0.0
 
                 status = dict(
                     update=completed,
@@ -559,6 +634,16 @@ def main():
                     obs_wind_rmse_m_s=obs_rmse,
                     required_tilt_max_deg=req_tilt_max,
                     tilt_p95_deg=tilt_p95,
+                    racket_z_near_bound_pct=rz_near_pct,
+                    upper_z_brake_active_pct=ubrk_pct,
+                    upper_z_brake_reward_per_s=ubrk_rate,
+                    ball_apex_guard_active_pct=bap_pct,
+                    ball_apex_guard_reward_per_s=bap_rate,
+                    act_diff_rms_p95=da_p95,
+                    action_smooth_reward_per_s=smth_rate,
+                    high_wind_survival_reward_per_s=hws_rate,
+                    high_wind_live_reward_per_s=rw_rate,
+                    clean_live_reward_per_s=rc_rate,
                     update_wall_s=upd_sec,
                     reh_terms=int(np.sum(np.asarray(reh_metrics["terminated"]) > 0.5)),
                     long_terms=int(np.sum(np.asarray(long_metrics["terminated"]) > 0.5)),
@@ -580,10 +665,14 @@ def main():
                 run.log(flat, step=completed)
 
                 w_tag = "CRIT-WU" if in_warmup else f"W={active_speed:.1f}m/s"
+                rkl_str = f" rKL={loss.get('actor_anchor_replay_kl', 0.0):.4f}" if plan["ppo"].get("actor_anchor_replay_kl_coef", 0.0) > 0.0 else ""
+                bap_str = f" bAp={bap_pct:4.1f}%({bap_rate:+.1f}/s)" if float(s2r_cfg.get("ball_apex_guard_rate_per_s", 0.0)) > 0.0 else ""
+                da_str = f" da95={da_p95:.2f}({smth_rate:+.1f}/s)" if (float(s2r_cfg.get("action_smooth_rate_per_s", 0.0)) >= 1.0 or float(s2r_cfg.get("action_smooth_rate_wind_per_s", 0.0)) > 0.0) else ""
+                hws_str = f" rW={rw_rate:+.0f}/s(rC={rc_rate:+.0f})" if float(s2r_cfg.get("high_wind_survival_bonus_per_s", 0.0)) > 0.0 else ""
                 print(
                     f"u{completed:05d} | {upd_sec:5.1f}s | {w_tag:8s} | EV={float(explained):.4f} | "
-                    f"kl={loss['learning_stability/sampled_max_step_kl']:.5f}(s={loss['learning_stability/step_scale']:.2f}) | "
-                    f"wRMSE={obs_rmse:.2f} tilt95={tilt_p95:4.1f}d | "
+                    f"kl={loss['learning_stability/sampled_max_step_kl']:.5f}(s={loss['learning_stability/step_scale']:.2f}){rkl_str} | "
+                    f"wRMSE={obs_rmse:.2f} tilt95={tilt_p95:4.1f}d rzN={rz_near_pct:4.1f}% ubrk={ubrk_pct:4.1f}%({ubrk_rate:+.1f}/s){bap_str}{da_str}{hws_str} | "
                     f"reh25(n={startup_summary['n']:4d} surv={startup_summary['survival']*100:5.1f}%[str={startup_summary['strict_survival']*100:4.1f}%] "
                     f"twin={startup_summary['real_twin_survival']*100:5.1f}% "
                     f"clnP={startup_summary['clean_phys_survival']*100:5.1f}% "
@@ -652,10 +741,38 @@ def main():
                     checkpoint("periodic")
                 if completed % 32 == 0:
                     recovery()
+
+                # Automatic collapse circuit-breaker: halt cleanly before wasting GPU on early-death collapse
+                if guard_enabled and not in_warmup and stage_updates >= int(guard_cfg.get("min_stage_updates", 15)):
+                    bad_terms = status["reh_terms"] > int(guard_cfg.get("max_reh_terms", 100))
+                    bad_ev = float(explained) < float(guard_cfg.get("min_ev", 0.88))
+                    bad_surv = (
+                        startup_summary["n"] >= int(guard_cfg.get("min_rehearsal_n", 512))
+                        and (
+                            clean_s < float(guard_cfg.get("min_clean_phys", 0.90))
+                            or twin_s < float(guard_cfg.get("min_real_twin", 0.80))
+                        )
+                    )
+                    if bad_terms or bad_ev or bad_surv:
+                        guard_bad_streak += 1
+                        if guard_bad_streak >= int(guard_cfg.get("max_bad_streak", 8)):
+                            guard_triggered = True
+                            print(
+                                f"  !!! [COLLAPSE GUARD TRIGGERED at u{completed:05d}] "
+                                f"streak={guard_bad_streak} | EV={float(explained):.4f} "
+                                f"clnP={clean_s*100:.1f}% twin={twin_s*100:.1f}% reh_terms={status['reh_terms']} "
+                                f"-> Stopping cleanly to protect GPU & best checkpoints! !!!",
+                                flush=True,
+                            )
+                            break
+                    else:
+                        guard_bad_streak = 0
+
                 gc.collect()
                 ctypes.CDLL(None).malloc_trim(0)
 
-        checkpoint("interrupted" if (stopped[0] or (opts.output / "STOP").exists()) else "bounded_final")
+        end_kind = "collapse_guard" if guard_triggered else ("interrupted" if (stopped[0] or (opts.output / "STOP").exists()) else "bounded_final")
+        checkpoint(end_kind)
         retention.prune()
         recovery()
         normal_completion = True

@@ -1,0 +1,192 @@
+{
+  "task": "V325 Sim2Real + High-Wind v9 (`s2r_r6_v9`) resuming from v8b best_pareto_w32_u00010082.pkl (already ALL=91.0%, RealTwin=100%, CleanDR=100% strict, pure -X=100%, pure +X=91.7%, sec0/sec1/sec3=90% at W=3.2 m/s) to climb W=3.2 -> 3.4 -> 3.7 -> 4.0 m/s: eliminates the sole verified W=3.2 bottleneck (sec2 +X/-Y steady-state & onset rZ_hi=1.150m ceiling: 7/7 sec2 deaths in u10082 and 9/9 in u10337) by (1) tightening wind-only static upper-Z cushion (racket_z_margin_high_wind_m: 1.132->1.120m @ 20/s, clean untouched at 1.140m @ 6/s) and strengthening wind-only upper_z_brake (preview=160ms, reserve=20mm, rate=9.0/s, onset_boost=2.5) now safely protected against ball_too_high by our proven ballistic apex ceiling guardrail (z_pred > 1.462m @ 18/s) + u8491 clean startup replay KL anchor (coef=0.06, rKL~0.04), and (2) reallocating 10% hard lanes to diagonal_high_band_v9 (70% sec2 / 20% sec1 / 10% sec3 in [0.88..1.00]*W) with real-mocap [0.22,0.25,0.25]mm noise and wind_dr=0.50",
+  "revision": "v325_s2r_high_wind_r6_v9_sec2_rz_cushion_w32_4p0ms_pose15_20261130",
+  "parent_checkpoint": "pingpong_controller/outputs/rl_sim/fplc_wind_early_20261130_s2r_r6_v8b/best_pareto_w32_u00010082.pkl",
+  "seed": 2026113029,
+  "n_envs": 4096,
+  "n_steps": 128,
+  "allowed_gpu_uuids": [
+    "GPU-3b3e4ba6-dd29-09fe-ba9b-d8da127b3415",
+    "GPU-c1f60ed6-d54e-3759-983a-6be6c87fc0b4"
+  ],
+  "wandb": {
+    "entity": "fushi37",
+    "project": "pingpong-mjx"
+  },
+  "pose": {
+    "limit_deg": 15.0
+  },
+  "observation": {
+    "actor": 120,
+    "critic": 453,
+    "obs_wind_max_m_s": 4.5,
+    "parent_obs_wind_max_m_s": 4.5,
+    "deadband_m_s": 1.25,
+    "activation_width_m_s": 0.35,
+    "runtime": "single5_highwind120_4p5ms_v1"
+  },
+  "wind_domain": {
+    "max_speed_m_s": 4.0,
+    "force_limit_n": 0.025,
+    "ball_mass_kg": 0.004,
+    "wind_y_nonpositive": true,
+    "x_axis_half_angle_deg": 45.0,
+    "startup_ramp_s": 1.0,
+    "hard_diagonal_peak_boost": false,
+    "hard_diagonal_mode": "diagonal_high_band_v9",
+    "mix": "20% Clean (10% RealRobotTwin + 10% CleanDR), 60% Constant X-cone (25% active peak + 25% 4-band + 10% diagonal_high_band_v9 [0.88..1.00]*W on 70% sec2 / 20% sec1 / 10% sec3), 20% Dynamic (10% Slow OU + 10% Gust)"
+  },
+  "sim2real": {
+    "dr_scale": 0.65,
+    "nominal_clean_fraction": 0.15,
+    "wind_dr_fraction": 0.50,
+    "max_horizontal_gravity_m_s2": 0.22,
+    "ball_spawn_xy_jitter_m": 0.006,
+    "mocap_noise_std_m": [0.00022, 0.00025, 0.00025],
+    "rmp_kp_half_range": 0.10,
+    "rmp_kd_half_range": 0.10,
+    "dr_rmp_target_update_hold_probability": 0.01,
+    "action_smooth_deadband": 0.06,
+    "action_smooth_scale": 0.08,
+    "action_smooth_rate_per_s": 0.5,
+    "racket_z_margin_low_m": 1.005,
+    "racket_z_margin_high_m": 1.140,
+    "racket_z_margin_high_wind_m": 1.120,
+    "racket_z_margin_scale_m": 0.006,
+    "racket_z_margin_rate_per_s": 6.0,
+    "racket_z_margin_rate_wind_per_s": 20.0,
+    "upper_z_brake_rate_per_s": 9.0,
+    "upper_z_brake_upper_m": 1.150,
+    "upper_z_brake_reserve_m": 0.020,
+    "upper_z_brake_preview_s": 0.160,
+    "upper_z_brake_vel_scale_m_s": 0.10,
+    "upper_z_brake_onset_boost": 2.5,
+    "upper_z_brake_squared_cap": 4.0,
+    "upper_z_brake_wind_only": true,
+    "ball_apex_guard_rate_per_s": 18.0,
+    "ball_apex_guard_start_m": 1.462,
+    "ball_apex_guard_scale_m": 0.012,
+    "ball_apex_guard_drag_per_m": 0.13545,
+    "ball_apex_guard_huber_cap": 8.0
+  },
+  "wind_curriculum": {
+    "speeds_m_s": [3.2, 3.4, 3.7, 4.0],
+    "min_stage_updates": 24,
+    "min_rehearsal_n": 1280,
+    "promote_twin_min": 0.92,
+    "promote_clean_min": 0.95,
+    "promote_peak_min": 0.85,
+    "promote_dyn_min": 0.83,
+    "promote_streak": 2
+  },
+  "collapse_guard": {
+    "enabled": true,
+    "min_stage_updates": 80,
+    "min_rehearsal_n": 1800,
+    "min_clean_phys": 0.90,
+    "min_real_twin": 0.80,
+    "max_reh_terms": 100,
+    "min_ev": 0.88,
+    "max_bad_streak": 8
+  },
+  "ppo": {
+    "learning_rate": 2.0e-05,
+    "actor_anchor_kl_coef": 0.0,
+    "actor_anchor_reference_checkpoint": "pingpong_controller/outputs/rl_sim/fplc_wind_early_20261129_s2r_r6_v4/best_pareto_w28_u00008491.pkl",
+    "actor_anchor_replay_obs_path": "pingpong_controller/outputs/rl_sim/v325_single5_early_stability_20261126_r1/clean_startup_replay_obs_u8491.npy",
+    "actor_anchor_replay_kl_coef": 0.06,
+    "actor_anchor_replay_max_kl": 0.0,
+    "clip_range": 0.15,
+    "target_kl": 0.018,
+    "gamma": 0.9995,
+    "gae_lambda": 0.99,
+    "vf_coef": 0.10,
+    "ent_coef": 0.0005,
+    "max_grad_norm": 0.5,
+    "min_log_std": -4.017383521085972,
+    "max_log_std": -4.017383521085972,
+    "update_epochs": 4,
+    "minibatch_size": 65536,
+    "time_limit_bootstrap": true
+  },
+  "feature_optimizer": {
+    "warmup_accepted_minibatches": 0,
+    "feature_rows": [118, 119],
+    "feature_row_learning_rate_multiplier": 1.0,
+    "feature_only_warmup": false,
+    "actor_moments_restart_at_unfreeze": false,
+    "critic_moments_retained": false,
+    "global_adam_step_preserved": true,
+    "independent_actor_critic_clipping": true,
+    "permanent_wind_rows_only": false,
+    "reset_all_moments_on_start": true
+  },
+  "learning_stability": {
+    "critic_warmup_start_t": "auto",
+    "critic_only_minibatches": 128,
+    "maximum_sampled_cohort_step_kl": 0.0058,
+    "kl_sigma": 0.018,
+    "step_observations": 4096,
+    "groups": "calm,preonset_or_weak,negativeX,positiveX",
+    "no_teacher_or_BC": true
+  },
+  "reward_revision": {
+    "revision": "original_R10_native_reward_plus_calm_precision_and_failure_reserve",
+    "goal_reward_enabled": false,
+    "targeted_reward_enabled": true,
+    "targeted_variant": "calm_precision",
+    "failure_reserve": 5.0,
+    "weak_calm_release_floor": {
+      "enabled": true,
+      "weight": 12.0
+    }
+  },
+  "stratified_rehearsal": {
+    "enabled": true,
+    "fraction": 0.65,
+    "seconds": 25.0,
+    "stagger_min_steps": 512,
+    "stagger_seed": 2026113031,
+    "metric_capacity": 2048
+  },
+  "onset": {
+    "mode": "stratified_wide",
+    "confirmed_hits": 5,
+    "control_dt_s": 0.005,
+    "ramp_s": 1.0,
+    "early_prob": 0.45,
+    "long_mid_prob": 0.35,
+    "delay_steps_min": 5,
+    "delay_steps_max": 100,
+    "mid_delay_steps_min": 500,
+    "mid_delay_steps_max": 2000,
+    "late_delay_steps_min": 2000,
+    "late_delay_steps_max": 15000,
+    "salt": 2026113029
+  },
+  "checkpoint_retention": {
+    "periodic_every_updates": 8,
+    "cleanup_every_saves": 5
+  },
+  "early_stability_reward": {
+    "enabled": true,
+    "full_weight_until_hit": 15,
+    "taper_zero_at_hit": 25,
+    "dense_zero_at_hit": 20,
+    "center_deadzone_m": 0.004,
+    "center_scale_m": 0.004,
+    "center_weight": 8.0,
+    "hit_vxy_deadzone_m_s": 0.04,
+    "hit_vxy_wind_allowance_m_s": 0.025,
+    "hit_vxy_scale_m_s": 0.025,
+    "hit_vxy_weight": 6.0,
+    "step_vxy_deadzone_m_s": 0.06,
+    "step_vxy_wind_allowance_m_s": 0.05,
+    "step_vxy_scale_m_s": 0.04,
+    "step_vxy_rate_per_s": 12.0,
+    "vxy_wind_suppression_m_s": 1.6,
+    "apex_deadzone_m": 0.008,
+    "apex_scale_m": 0.01,
+    "apex_weight": 6.0
+  }
+}

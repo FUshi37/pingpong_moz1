@@ -49,6 +49,14 @@ from fixed_plane_wind_direction_domain import constrain_wind
 
 S2R_R6_METRIC_FIELDS = (
     "reward/s2r_action_smooth",
+    "reward/s2r_racket_z_margin",
+    "reward/s2r_upper_z_brake",
+    "reward/s2r_ball_apex_guard",
+    "reward/s2r_high_wind_survival",
+    "s2r/act_diff_rms",
+    "s2r/racket_z_near_bound",
+    "s2r/upper_z_brake_active",
+    "s2r/ball_apex_guard_active",
     "s2r/real_twin_lane",
     "s2r/tilt_deg",
     "s2r/gravity_ay",
@@ -64,6 +72,7 @@ def configure_s2r_r6_cfg(
     pose_deg: float = 15.0,
     max_speed_m_s: float = 4.0,
     force_limit_n: float = 0.025,
+    startup_ramp_s: float = 1.0,
     s2r_cfg: dict | None = None,
 ):
     """Apply `r6` pose/wind ceilings together with `u7447`-calibrated spawn/RMP hold config."""
@@ -74,6 +83,7 @@ def configure_s2r_r6_cfg(
         max_speed_m_s=max_speed_m_s,
         force_limit_n=force_limit_n,
     )
+    hw_cfg = replace(hw_cfg, wind_config=replace(hw_cfg.wind_config, startup_ramp_s=float(startup_ramp_s)))
     return replace(
         hw_cfg,
         ball_spawn_xy_jitter=float(s2r_cfg.get("ball_spawn_xy_jitter_m", 0.006)),
@@ -86,6 +96,16 @@ def configure_s2r_r6_cfg(
 # Stratified Layout (20% Clean [10% RealTwin + 10% CleanDR] + 60% Constant + 20% Dynamic)
 # ---------------------------------------------------------------------------
 
+def resolve_hard_diagonal_mode(hard_diagonal_peak_boost: bool = False, hard_diagonal_mode: str | None = None) -> str:
+    if hard_diagonal_mode is not None:
+        mode = str(hard_diagonal_mode)
+    else:
+        mode = "diagonal_peak" if hard_diagonal_peak_boost else "axis_bin3"
+    if mode not in ("axis_bin3", "diagonal_peak", "diagonal_high_band", "diagonal_high_band_v5", "diagonal_high_band_v7", "diagonal_high_band_v9", "diagonal_high_band_v10", "diagonal_high_band_v12"):
+        raise ValueError(f"Unsupported hard_diagonal_mode: {mode}")
+    return mode
+
+
 def s2r_r6_layout(
     n_envs: int,
     *,
@@ -93,8 +113,11 @@ def s2r_r6_layout(
     clean_other_frac: float = 0.10,
     dyn_frac: float = 0.20,
     peak_frac: float = 0.25,
+    hard_diagonal_peak_boost: bool = False,
+    hard_diagonal_mode: str | None = None,
 ):
     """Return (mode, real_twin, sector, bins, axis, hard) arrays of length n_envs."""
+    hmode = resolve_hard_diagonal_mode(hard_diagonal_peak_boost, hard_diagonal_mode)
     twin_n = round(real_twin_frac * n_envs)
     clean_other_n = round(clean_other_frac * n_envs)
     dyn_n = round(dyn_frac * n_envs)
@@ -130,20 +153,70 @@ def s2r_r6_layout(
     p += peak_n
 
     rem = n_envs - p
-    representative = (rem * 3 // 4) // 16 * 16
+    if hmode == "diagonal_high_band_v12":
+        # v12: keep 1/3 (~11%) on 4-band low/mid retention and put 2/3 (~24%) on the [-45..-18]deg high-wind onset frontier
+        representative = (rem // 3) // 16 * 16
+    else:
+        representative = (rem * 3 // 4) // 16 * 16
     slots = np.arange(representative)
     sector[p : p + representative] = slots % 4
     bins[p : p + representative] = (slots // 4) % 4
     hard_start = p + representative
-    sector[hard_start:] = np.where(np.arange(n_envs - hard_start) % 2 == 0, 0, 3)
-    bins[hard_start:] = 3
+    if hmode == "diagonal_peak":
+        # Legacy v2: 50% +X/-Y diagonal (sector 2), 25% -X/-Y (sector 1), 25% -X axis (sector 0) at peak speed
+        hard_pattern = np.array([2, 2, 1, 0], dtype=np.int32)
+        sector[hard_start:] = hard_pattern[np.arange(n_envs - hard_start) % 4]
+        bins[hard_start:] = 4
+    elif hmode == "diagonal_high_band":
+        # v4 surgical diagonal focus: 50% sec2 (+X/-Y), 30% sec1 (-X/-Y), 20% sec3 in [0.88..1.00]*active_max_speed
+        hard_pattern = np.array([2, 2, 2, 2, 2, 1, 1, 1, 3, 3], dtype=np.int32)
+        sector[hard_start:] = hard_pattern[np.arange(n_envs - hard_start) % len(hard_pattern)]
+        bins[hard_start:] = 3
+    elif hmode == "diagonal_high_band_v5":
+        # v5 balanced diagonal focus: 40% sec2 (+X/-Y), 40% sec1 (-X/-Y), 20% sec3 in [0.88..1.00]*active_max_speed
+        hard_pattern = np.array([2, 2, 1, 1, 3], dtype=np.int32)
+        sector[hard_start:] = hard_pattern[np.arange(n_envs - hard_start) % len(hard_pattern)]
+        bins[hard_start:] = 3
+    elif hmode == "diagonal_high_band_v7":
+        # v7 sec1/sec2 surgical focus: 50% sec1 (-X/-Y), 40% sec2 (+X/-Y), 10% sec3 in [0.88..1.00]*active_max_speed
+        hard_pattern = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 3], dtype=np.int32)
+        sector[hard_start:] = hard_pattern[np.arange(n_envs - hard_start) % len(hard_pattern)]
+        bins[hard_start:] = 3
+    elif hmode == "diagonal_high_band_v9":
+        # v9 W>=3.2 sec2 surgical focus: 70% sec2 (+X/-Y), 20% sec1 (-X/-Y), 10% sec3 in [0.88..1.00]*active_max_speed
+        hard_pattern = np.array([2, 2, 2, 2, 2, 2, 2, 1, 1, 3], dtype=np.int32)
+        sector[hard_start:] = hard_pattern[np.arange(n_envs - hard_start) % len(hard_pattern)]
+        bins[hard_start:] = 3
+    elif hmode == "diagonal_high_band_v10":
+        # v10 +X/-Y full-quadrant focus: 50% sec2 (+X/-Y), 30% sec3 (+X/-Y), 20% sec1 (-X/-Y) in [0.88..1.00]*W
+        hard_pattern = np.array([2, 2, 2, 2, 2, 3, 3, 3, 1, 1], dtype=np.int32)
+        sector[hard_start:] = hard_pattern[np.arange(n_envs - hard_start) % len(hard_pattern)]
+        bins[hard_start:] = 3
+    elif hmode == "diagonal_high_band_v12":
+        # v12 heavy frontier focus (~24% total envs): 70% [-45..-18]deg cliff (tagged sec2), 20% sec1, 10% sec3 in [0.90..1.00]*W
+        hard_pattern = np.array([2, 2, 2, 2, 2, 2, 2, 1, 1, 3], dtype=np.int32)
+        sector[hard_start:] = hard_pattern[np.arange(n_envs - hard_start) % len(hard_pattern)]
+        bins[hard_start:] = 3
+    else:
+        sector[hard_start:] = np.where(np.arange(n_envs - hard_start) % 2 == 0, 0, 3)
+        bins[hard_start:] = 3
     hard[hard_start:] = True
     return mode, real_twin, sector, bins, axis, hard
 
 
-def s2r_r6_rehearsal_mask(n_envs: int, fraction: float = 0.65) -> np.ndarray:
+def s2r_r6_rehearsal_mask(
+    n_envs: int,
+    fraction: float = 0.65,
+    *,
+    hard_diagonal_peak_boost: bool = False,
+    hard_diagonal_mode: str | None = None,
+) -> np.ndarray:
     """Stratified 65% rehearsal mask preserving exact proportion inside every layout cell."""
-    mode, real_twin, sector, bins, axis, hard = s2r_r6_layout(n_envs)
+    mode, real_twin, sector, bins, axis, hard = s2r_r6_layout(
+        n_envs,
+        hard_diagonal_peak_boost=hard_diagonal_peak_boost,
+        hard_diagonal_mode=hard_diagonal_mode,
+    )
     groups = {}
     for lane in range(n_envs):
         key = (int(mode[lane]), bool(real_twin[lane]), int(sector[lane]), int(bins[lane]), int(axis[lane]), bool(hard[lane]))
@@ -183,11 +256,21 @@ class S2RR6WindState(S2RR6WindStateBase):
 class S2RR6WindSamplingEnv:
     """Dynamic `active_max_speed` wind sampling preserving dedicated 10% RealRobotTwin lanes."""
 
-    def __init__(self, inner, *, half_angle_deg: float = 45.0, init_max_speed: float = 2.2):
+    def __init__(
+        self,
+        inner,
+        *,
+        half_angle_deg: float = 45.0,
+        init_max_speed: float = 2.2,
+        hard_diagonal_peak_boost: bool = False,
+        hard_diagonal_mode: str | None = None,
+    ):
         self.inner = inner
         self.half_angle_deg = float(half_angle_deg)
         self.init_max_speed = float(init_max_speed)
-        self.layout = s2r_r6_layout(inner.n_envs)
+        self.hard_diagonal_mode = resolve_hard_diagonal_mode(hard_diagonal_peak_boost, hard_diagonal_mode)
+        self.hard_diagonal_peak_boost = self.hard_diagonal_mode == "diagonal_peak"
+        self.layout = s2r_r6_layout(inner.n_envs, hard_diagonal_mode=self.hard_diagonal_mode)
         self.lane_mode = jnp.asarray(self.layout[0], dtype=jnp.int32)
         self.real_twin_np = self.layout[1]
         self.real_twin = jnp.asarray(self.real_twin_np, dtype=jnp.bool_)
@@ -208,10 +291,21 @@ class S2RR6WindSamplingEnv:
         low = jnp.minimum(self.bins, 3).astype(jnp.float32) * band_w
         high = low + band_w
         rad = jnp.where(self.bins == 4, active_max_speed, jnp.sqrt(low * low + u[:, 0] * (high * high - low * low)))
+        if self.hard_diagonal_mode in ("diagonal_high_band", "diagonal_high_band_v5", "diagonal_high_band_v7", "diagonal_high_band_v9", "diagonal_high_band_v10"):
+            # Smooth [0.88..1.00]*active_max_speed band across bottleneck diagonal sectors (sec2/sec3/sec1)
+            rad = jnp.where(self.hard, active_max_speed * (0.88 + 0.12 * u[:, 0]), rad)
+        elif self.hard_diagonal_mode == "diagonal_high_band_v12":
+            # Straddle exact survival frontier [0.90..1.00]*active_max_speed across [-45..-18]deg cliff + sec1/sec3
+            rad = jnp.where(self.hard, active_max_speed * (0.90 + 0.10 * u[:, 0]), rad)
         offset = (self.sector % 2 + u[:, 1]) * (width / 2.0)
         angle = jnp.where(self.sector < 2, -math.pi + offset, -width + offset)
-        hard_ang = jnp.where(self.sector < 2, -math.pi + u[:, 1] * width / 4.0, -u[:, 1] * width / 4.0)
-        angle = jnp.where(self.hard, hard_ang, angle)
+        if self.hard_diagonal_mode == "diagonal_high_band_v12":
+            # Cover full broken [-45..-18]deg cliff seamlessly on hard sector-2 slots
+            cliff_ang = -width + u[:, 1] * (27.0 * math.pi / 180.0)
+            angle = jnp.where(self.hard & (self.sector == 2), cliff_ang, angle)
+        if self.hard_diagonal_mode == "axis_bin3":
+            hard_ang = jnp.where(self.sector < 2, -math.pi + u[:, 1] * width / 4.0, -u[:, 1] * width / 4.0)
+            angle = jnp.where(self.hard, hard_ang, angle)
         angle = jnp.where(self.axis == 0, -math.pi, jnp.where(self.axis == 1, 0.0, angle))
         const_bg = jnp.stack([rad * jnp.cos(angle), jnp.minimum(rad * jnp.sin(angle), 0.0), jnp.zeros_like(rad)], axis=-1)
 
@@ -356,6 +450,9 @@ class Sim2RealR6PhysicsAndObsEnv:
         self.pair_id = 0
         if hasattr(inner, "ball_racket_pair_ids") and len(inner.ball_racket_pair_ids) > 0:
             self.pair_id = int(inner.ball_racket_pair_ids[0])
+        self.racket_site_id = int(getattr(inner, "racket_site_id", 0))
+        self.ball_qadr = int(getattr(inner, "ball_qadr", 0))
+        self.ball_vadr = int(getattr(inner, "ball_vadr", 0))
         self.nominal_rmp_kp = getattr(inner, "recovered_rmp_jnt_kp", None)
         self.nominal_rmp_kd = getattr(inner, "recovered_rmp_jnt_kd", None)
 
@@ -547,21 +644,151 @@ class Sim2RealR6PhysicsAndObsEnv:
         ring72 = jnp.concatenate([state.obs_ring_72_112[:, 1:, :], n72[:, None, :]], axis=1)
         obs = self._assemble_obs(clean_obs, ring28, ring72, state.lag_steps)
 
-        # Gentle action-rate deadband smoothing only (ZERO calm-tilt cap so +/-15 deg wind tilt is unrestricted)
+        # Action-rate smoothing: keep Clean untouched (zero conflict with u8491 clean anchor), while optionally
+        # applying a stronger high-deadband wind-only 100 Hz chatter damper above `action_smooth_deadband_wind`.
         live = metrics["terminated"] < 0.5
         has_prev = after_core.step_count > 1
         act_diff_rms = jnp.sqrt(jnp.mean((action - state.prev_action) ** 2, axis=-1) + 1e-12)
-        act_dead = float(self.s2r_cfg.get("action_smooth_deadband", 0.06))
-        act_scale = float(self.s2r_cfg.get("action_smooth_scale", 0.08))
-        act_rate = float(self.s2r_cfg.get("action_smooth_rate_per_s", 0.5))
-        act_exc = jnp.maximum(act_diff_rms - act_dead, 0.0) / act_scale
-        r_smooth = jnp.where(live & has_prev, -act_rate * self.dt * jnp.minimum(_huber(act_exc), 6.0), 0.0)
+        act_dead_c = float(self.s2r_cfg.get("action_smooth_deadband", 0.06))
+        act_scale_c = float(self.s2r_cfg.get("action_smooth_scale", 0.08))
+        act_rate_c = float(self.s2r_cfg.get("action_smooth_rate_per_s", 0.5))
+        act_cap = float(self.s2r_cfg.get("action_smooth_huber_cap", 6.0))
+        act_exc_c = jnp.maximum(act_diff_rms - act_dead_c, 0.0) / act_scale_c
+        r_smooth = jnp.where(live & has_prev, -act_rate_c * self.dt * jnp.minimum(_huber(act_exc_c), act_cap), 0.0)
+        act_rate_w = float(self.s2r_cfg.get("action_smooth_rate_wind_per_s", 0.0))
+        if act_rate_w > 0.0:
+            act_dead_w = float(self.s2r_cfg.get("action_smooth_deadband_wind", 0.25))
+            act_scale_w = max(float(self.s2r_cfg.get("action_smooth_scale_wind", 0.15)), 1e-4)
+            act_cap_w = float(self.s2r_cfg.get("action_smooth_huber_cap_wind", 12.0))
+            in_wind = (state.core.wind_mode > 0) & (state.core.wind_startup_hit_count >= 5)
+            act_exc_w = jnp.maximum(act_diff_rms - act_dead_w, 0.0) / act_scale_w
+            r_smooth = r_smooth + jnp.where(
+                live & has_prev & in_wind,
+                -act_rate_w * self.dt * jnp.minimum(_huber(act_exc_w), act_cap_w),
+                0.0,
+            )
+
+        # Smooth racket_z positional guardrail: preserves zero false penalty on clean RealExact [1.005, 1.140],
+        # while optionally using a tighter wind-only upper backstop (e.g. 1.132 m @ 12/s).
+        racket_z = after_core.data.site_xpos[:, self.racket_site_id, 2]
+        rz_rate_clean = float(self.s2r_cfg.get("racket_z_margin_rate_per_s", 0.0))
+        rz_rate_wind = float(self.s2r_cfg.get("racket_z_margin_rate_wind_per_s", rz_rate_clean))
+        rz_rate = jnp.where(self.is_wind_lane, rz_rate_wind, rz_rate_clean)
+        rz_low = float(self.s2r_cfg.get("racket_z_margin_low_m", 1.018))
+        rz_high_clean = float(self.s2r_cfg.get("racket_z_margin_high_m", 1.132))
+        rz_high_wind = float(self.s2r_cfg.get("racket_z_margin_high_wind_m", rz_high_clean))
+        rz_high = jnp.where(self.is_wind_lane, rz_high_wind, rz_high_clean)
+        rz_scale = max(float(self.s2r_cfg.get("racket_z_margin_scale_m", 0.008)), 1e-4)
+        rz_exc = jnp.maximum(rz_low - racket_z, 0.0) + jnp.maximum(racket_z - rz_high, 0.0)
+        rz_near = (rz_exc > 0.0).astype(jnp.float32)
+        r_rz = jnp.where(
+            live & (rz_rate > 0.0),
+            -rz_rate * self.dt * jnp.minimum(_huber(rz_exc / rz_scale), 8.0),
+            0.0,
+        )
+
+        # Symmetric predictive upper-Z velocity braking guardrail (mirror of fixed_plane_wind_lower_guard.py):
+        # Balances lower_stop_guard's asymmetric upward bias at wind onset (hits 5-8) without touching clean/RealTwin.
+        ub_rate = float(self.s2r_cfg.get("upper_z_brake_rate_per_s", 0.0))
+        if ub_rate > 0.0:
+            from fixed_plane_wind_pose import shelter_gain
+
+            ub_upper = float(self.s2r_cfg.get("upper_z_brake_upper_m", 1.150))
+            ub_reserve = float(self.s2r_cfg.get("upper_z_brake_reserve_m", 0.025))
+            ub_preview = max(float(self.s2r_cfg.get("upper_z_brake_preview_s", 0.200)), 1e-3)
+            ub_vscale = max(float(self.s2r_cfg.get("upper_z_brake_vel_scale_m_s", 0.10)), 1e-3)
+            ub_onset_boost = float(self.s2r_cfg.get("upper_z_brake_onset_boost", 2.0))
+            ub_sq_cap = float(self.s2r_cfg.get("upper_z_brake_squared_cap", 4.0))
+            ub_wind_only = bool(self.s2r_cfg.get("upper_z_brake_wind_only", True))
+            racket_vz = after_core.prev_racket_vel[:, 2]
+            safe_upward = jnp.maximum(ub_upper - racket_z - ub_reserve, 0.0) / ub_preview
+            up_excess = jnp.maximum(racket_vz - safe_upward, 0.0) / ub_vscale
+            confirmed_hits = state.core.wind_startup_hit_count
+            onset = 1.0 + ub_onset_boost * jnp.exp(-jnp.maximum(confirmed_hits.astype(jnp.float32) - 5.0, 0.0) / 3.0)
+            if ub_wind_only:
+                ub_gain = shelter_gain(state.core, self.dt, xp=jnp) * (state.core.wind_mode > 0)
+                ub_active = live & (confirmed_hits >= 5) & (ub_gain > 0.0)
+            else:
+                ub_gain = jnp.ones_like(racket_z)
+                ub_active = live & (confirmed_hits >= 5)
+            r_upper_brake = -ub_gain * jnp.where(
+                ub_active,
+                ub_rate * self.dt * onset * jnp.minimum(up_excess ** 2, ub_sq_cap),
+                0.0,
+            )
+            ub_flag = (ub_active & (up_excess > 0.0)).astype(jnp.float32)
+        else:
+            r_upper_brake = jnp.zeros_like(racket_z)
+            ub_flag = jnp.zeros_like(racket_z)
+
+        # Ballistic predicted-apex ceiling guardrail (eliminates hit 2-3 ball_too_high > 1.500m cliff):
+        # Exact quadratic-drag ascending apex z_pred = z + ln(1 + k_d * max(vz,0)^2 / g) / (2 * k_d).
+        # Zero penalty on healthy 1.400..1.455m juggling; immediate dense brake right after an over-pumped strike!
+        ba_rate = float(self.s2r_cfg.get("ball_apex_guard_rate_per_s", 0.0))
+        if ba_rate > 0.0:
+            ba_start = float(self.s2r_cfg.get("ball_apex_guard_start_m", 1.462))
+            ba_scale = max(float(self.s2r_cfg.get("ball_apex_guard_scale_m", 0.012)), 1e-4)
+            ba_kd = float(self.s2r_cfg.get("ball_apex_guard_drag_per_m", 0.13545))
+            ba_cap = float(self.s2r_cfg.get("ball_apex_guard_huber_cap", 8.0))
+            ball_z = after_core.data.qpos[:, self.ball_qadr + 2]
+            ball_vz = jnp.maximum(after_core.data.qvel[:, self.ball_vadr + 2], 0.0)
+            g_z = jnp.maximum(-state.gravity_xyz[:, 2], 8.0)
+            z_pred = ball_z + jnp.log1p(ba_kd * (ball_vz ** 2) / g_z) / (2.0 * ba_kd)
+            ba_exc = jnp.maximum(z_pred - ba_start, 0.0) / ba_scale
+            ba_active = live & (after_core.hit_count >= 1) & (z_pred > ba_start)
+            r_ball_apex = jnp.where(
+                ba_active,
+                -ba_rate * self.dt * jnp.minimum(_huber(ba_exc), ba_cap),
+                0.0,
+            )
+            ba_flag = ba_active.astype(jnp.float32)
+        else:
+            r_ball_apex = jnp.zeros_like(racket_z)
+            ba_flag = jnp.zeros_like(racket_z)
+
+        # High-wind positive survival floor (eliminates W >= 3.0 m/s Bellman suicide trap where frozen
+        # 1.6 m/s precision costs drove reward/total to -75..-88/s -> V_survive = -880 < -505 = V_die).
+        # Identically zero on Clean/RealTwin and wind <= start_m_s (1.6 m/s); scales smoothly up to
+        # W=4.0 m/s, gated on live + dynamics/recent + shelter_gain and weighted by racket_z margin.
+        hw_surv_rate = float(self.s2r_cfg.get("high_wind_survival_bonus_per_s", 0.0))
+        if hw_surv_rate > 0.0:
+            from fixed_plane_wind_pose import shelter_gain
+
+            hw_start = float(self.s2r_cfg.get("high_wind_survival_start_m_s", 1.6))
+            hw_span = max(float(self.s2r_cfg.get("high_wind_survival_span_m_s", 1.6)), 1e-3)
+            hw_max_mult = float(self.s2r_cfg.get("high_wind_survival_max_mult", 1.5))
+            hw_z_margin = max(float(self.s2r_cfg.get("high_wind_survival_z_margin_m", 0.030)), 1e-3)
+            hw_upper_margin = max(float(self.s2r_cfg.get("high_wind_survival_upper_margin_m", hw_z_margin)), 1e-3)
+            hw_upper_preview = max(float(self.s2r_cfg.get("high_wind_survival_upper_preview_s", 0.0)), 0.0)
+            hw_wind_spd = metrics["wind/speed_m_s"]
+            hw_w = jnp.clip((hw_wind_spd - hw_start) / hw_span, 0.0, hw_max_mult)
+            hw_gain = shelter_gain(state.core, self.dt, xp=jnp) * (state.core.wind_mode > 0)
+            hw_recent = metrics.get("dynamics/recent", jnp.ones_like(racket_z)) > 0.5
+            hw_z_pred_hi = racket_z + hw_upper_preview * jnp.maximum(after_core.prev_racket_vel[:, 2], 0.0)
+            hw_margin_lo = jnp.clip((racket_z - 1.000) / hw_z_margin, 0.0, 1.0)
+            hw_margin_hi = jnp.clip((1.150 - hw_z_pred_hi) / hw_upper_margin, 0.0, 1.0)
+            hw_margin = jnp.minimum(hw_margin_lo, hw_margin_hi)
+            r_hw_surv = jnp.where(
+                live & hw_recent & (hw_gain > 0.0) & (hw_w > 0.0),
+                hw_surv_rate * self.dt * hw_gain * hw_w * hw_margin,
+                0.0,
+            )
+        else:
+            r_hw_surv = jnp.zeros_like(racket_z)
 
         tilt_deg = jnp.hypot(metrics["diagnostic/racket_roll_deg"], metrics["diagnostic/racket_pitch_deg"])
-        reward = reward + r_smooth
+        reward = reward + r_smooth + r_rz + r_upper_brake + r_ball_apex + r_hw_surv
         metrics = {
             **metrics,
             "reward/s2r_action_smooth": r_smooth,
+            "reward/s2r_racket_z_margin": r_rz,
+            "reward/s2r_upper_z_brake": r_upper_brake,
+            "reward/s2r_ball_apex_guard": r_ball_apex,
+            "reward/s2r_high_wind_survival": r_hw_surv,
+            "s2r/act_diff_rms": jnp.where(live & has_prev, act_diff_rms, 0.0),
+            "s2r/racket_z_near_bound": rz_near,
+            "s2r/upper_z_brake_active": ub_flag,
+            "s2r/ball_apex_guard_active": ba_flag,
             "reward/total": reward,
             "s2r/real_twin_lane": self.real_twin.astype(jnp.float32),
             "s2r/tilt_deg": tilt_deg,
@@ -625,11 +852,15 @@ class HighWindEarlyStabilityRewardEnv:
         wind_frac = jnp.clip(wind_spd / 1.6, 0.0, 1.0)
         vxy_supp = float(cfg.get("vxy_wind_suppression_m_s", 1.6))
         calm_vxy_wt = jnp.clip(1.0 - wind_spd / vxy_supp, 0.0, 1.0) if vxy_supp > 0 else 1.0
+        center_supp = float(cfg.get("center_wind_suppression_m_s", 0.0))
+        calm_center_wt = jnp.clip(1.0 - wind_spd / center_supp, 0.0, 1.0) if center_supp > 0 else 1.0
+        apex_supp = float(cfg.get("apex_wind_suppression_m_s", 0.0))
+        calm_apex_wt = jnp.clip(1.0 - wind_spd / apex_supp, 0.0, 1.0) if apex_supp > 0 else 1.0
 
         hit_evt = metrics["hit_event_count"]
         center_m = metrics["hit_contact_center_dist_sum"] / jnp.maximum(hit_evt, 1.0)
         c_exc = jnp.maximum(center_m - float(cfg.get("center_deadzone_m", 0.004)), 0.0) / float(cfg.get("center_scale_m", 0.004))
-        r_center = jnp.where(live, -float(cfg.get("center_weight", 8.0)) * w_early * hit_evt * jnp.minimum(_huber(c_exc), 6.0), 0.0)
+        r_center = jnp.where(live, -float(cfg.get("center_weight", 8.0)) * calm_center_wt * w_early * hit_evt * jnp.minimum(_huber(c_exc), 6.0), 0.0)
 
         hit_vxy = jnp.sqrt(jnp.maximum(metrics["hit_racket_vxy_sq_sum"], 0.0) / jnp.maximum(hit_evt, 1.0))
         v_dead = float(cfg.get("hit_vxy_deadzone_m_s", 0.04)) + float(cfg.get("hit_vxy_wind_allowance_m_s", 0.025)) * wind_frac
@@ -645,7 +876,7 @@ class HighWindEarlyStabilityRewardEnv:
         apex_evt = metrics["wind_height/apex_events"]
         apex_m = metrics["wind_height/apex_sum_m"] / jnp.maximum(apex_evt, 1.0)
         a_exc = jnp.maximum(jnp.abs(apex_m - 1.425) - float(cfg.get("apex_deadzone_m", 0.008)), 0.0) / float(cfg.get("apex_scale_m", 0.01))
-        r_apex = jnp.where(live, -float(cfg.get("apex_weight", 6.0)) * w_post5 * apex_evt * jnp.minimum(_huber(a_exc), 6.0), 0.0)
+        r_apex = jnp.where(live, -float(cfg.get("apex_weight", 6.0)) * calm_apex_wt * w_post5 * apex_evt * jnp.minimum(_huber(a_exc), 6.0), 0.0)
 
         r_total = r_center + r_hit_vxy + r_step_vxy + r_apex
         reward = reward + r_total
@@ -666,14 +897,20 @@ class HighWindEarlyStabilityRewardEnv:
 
 class S2RR6RehearsalEnv:
     def __init__(self, inner, *, fraction: float = 0.65, seconds: float = 25.0,
-                 stagger_min_steps: int = 512, stagger_seed: int = 2026112866):
+                 stagger_min_steps: int = 512, stagger_seed: int = 2026112866,
+                 hard_diagonal_peak_boost: bool = False, hard_diagonal_mode: str | None = None):
         from stratified_rehearsal import _RehearsalStateWrapper, initial_staggered_cutoffs
 
         self._wrap_cls = _RehearsalStateWrapper
         self.inner = inner
         self.seconds = float(seconds)
         self.cutoff_steps = int(round(seconds / inner.dt))
-        self.role_np = s2r_r6_rehearsal_mask(inner.n_envs, fraction=fraction)
+        self.role_np = s2r_r6_rehearsal_mask(
+            inner.n_envs,
+            fraction=fraction,
+            hard_diagonal_peak_boost=hard_diagonal_peak_boost,
+            hard_diagonal_mode=hard_diagonal_mode,
+        )
         self.role = jnp.asarray(self.role_np, dtype=jnp.bool_)
         self.n_rehearsal = int(self.role_np.sum())
         self.n_long = int((~self.role_np).sum())
