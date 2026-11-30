@@ -1,0 +1,4804 @@
+{
+  "checkpoint": "pingpong_controller/outputs/rl_sim/fplc_wind_early_20261130_s2r_r6_v12/best_pareto_w32_u00010564.pkl",
+  "checkpoint_meta": {
+    "schema": "v325_s2r_high_wind_r6_v1",
+    "mode": "direct",
+    "initial_single_actor_digest": "25b3168c4221275a0b3835c6ac8847323d123f8d875a189c3f7c38af5299685a",
+    "source_sha256": "01dfb610a666a4084903ae73b60fa7221497300cd30169d2b3dc59d743438fd7",
+    "plan_sha256": "aa05743d3c2c4de0fc2ce352d7085aeb95ca15a68ca4a1795ec84fe82f8bd509",
+    "step": 8428453888,
+    "actual_updates": 10564,
+    "stage": 16,
+    "active_max_speed_m_s": 3.2,
+    "pose_limit_deg": 15.0,
+    "obs_wind_max_m_s": 4.5,
+    "s2r_dr_scale": 0.65,
+    "BC": 0,
+    "last_summary": {
+      "update": 10564,
+      "true_step": 8428453888,
+      "opt_t": 644380,
+      "actor_t": 9344,
+      "active_max_speed_m_s": 3.2,
+      "stage_idx": 0,
+      "stage_updates": 296,
+      "in_critic_warmup": 0,
+      "explained_variance": 0.9874154925346375,
+      "return_variance": 190601.875,
+      "obs_wind_rmse_m_s": 0.35920578663164404,
+      "required_tilt_max_deg": 5.87191104888916,
+      "tilt_p95_deg": 8.429603576660156,
+      "racket_z_near_bound_pct": 1.4337539672851562,
+      "upper_z_brake_active_pct": 15.488815307617188,
+      "upper_z_brake_reward_per_s": -2.9740560054779053,
+      "ball_apex_guard_active_pct": 1.0305404663085938,
+      "ball_apex_guard_reward_per_s": -0.0748555064201355,
+      "act_diff_rms_p95": 1.0920376777648926,
+      "action_smooth_reward_per_s": -1.1582119464874268,
+      "high_wind_survival_reward_per_s": 40.905208587646484,
+      "high_wind_live_reward_per_s": 55.760711669921875,
+      "clean_live_reward_per_s": 58.73844528198242,
+      "update_wall_s": 13.874374955019448,
+      "reh_terms": 18,
+      "long_terms": 0,
+      "action_feedback_sensitivity_mse": 0.0,
+      "action_feedback_sensitivity_regularization": 0.0,
+      "actor_anchor_current_kl": 7.447354316711426,
+      "actor_anchor_kl": 7.447354316711426,
+      "actor_anchor_regularization": 0.0024968364741653204,
+      "actor_anchor_replay_candidate_kl": 0.0,
+      "actor_anchor_replay_guard_triggered": 0.0,
+      "actor_anchor_replay_kl": 0.027742628008127213,
+      "actor_anchor_replay_no_safe_step": 0.0,
+      "actor_anchor_replay_post_kl": 0.0,
+      "actor_anchor_replay_projection_scale": 1.0,
+      "actor_anchor_replay_projection_triggered": 0.0,
+      "approx_kl": 0.004138914868235588,
+      "clip_frac": 0.09275436401367188,
+      "cmdp/cost_value_loss": 0.0,
+      "counterfactual_supervision_mse": 0.0,
+      "counterfactual_supervision_regularization": 0.0,
+      "entropy": -16.47325897216797,
+      "explained_var": 0.9874154925346375,
+      "failure_focus_balanced_mass_applied": 0.0,
+      "failure_focus_fraction": 0.0,
+      "fourth_good_focus_fraction": 0.0,
+      "fourth_good_mass_applied": 0.0,
+      "fourth_weak_focus_fraction": 0.0,
+      "fourth_weak_mass_applied": 0.0,
+      "grad_norm": 622.1520385742188,
+      "hard_lane_focus_advantage_abs_fraction": 0.0,
+      "hard_lane_focus_fraction": 0.0,
+      "hard_lane_focus_mean_condition_count": 0.0,
+      "hard_lane_focus_weight": 1.0,
+      "learning_stability/candidate_sampled_max_kl": 0.004752714186906815,
+      "learning_stability/observations": 4096.0,
+      "learning_stability/sampled_max_step_kl": 0.004752741195261478,
+      "learning_stability/step_scale": 1.0,
+      "loss": 118.52306365966797,
+      "noise_invariance_mse": 0.0,
+      "noise_invariance_regularization": 0.0,
+      "outcome_focus_sample_weight_mean": 1.0,
+      "policy_loss": 0.00018744524277281016,
+      "ppo_candidate_exact_kl": 0.00358766783028841,
+      "ppo_candidates_rejected": 0.0,
+      "ppo_epochs_applied": 4.0,
+      "ppo_exact_kl": 0.00399390421807766,
+      "ppo_kl_guard_triggered": 0.0,
+      "ppo_minibatches_applied": 32.0,
+      "ppo_pre_rollback_exact_kl": 0.003993913996964693,
+      "ppo_safe_step_scale": 1.0,
+      "ppo_update_rolled_back": 0.0,
+      "reset_family_group_weight": 1.0,
+      "reset_family_main_weight": 1.0,
+      "reset_family_mass_applied": 0.0,
+      "reset_family_min_actor_mass": 0.0,
+      "reset_family_raw_fraction": 0.0,
+      "reset_family_weighted_fraction": 0.0,
+      "residual_abs_max": 0.0,
+      "residual_regularization": 0.0,
+      "residual_rms": 0.0,
+      "success_focus_balanced_mass_applied": 0.0,
+      "success_focus_fraction": 0.0,
+      "teacher_distill_mse": 0.0,
+      "teacher_distill_regularization": 0.0,
+      "teacher_target_clip_fraction": 0.0,
+      "value_loss": 1185.121337890625,
+      "startup_rehearsal": {
+        "n": 2048,
+        "survival": 0.85888671875,
+        "strict_survival": 0.82275390625,
+        "mean_seconds": 22.246228009142214,
+        "mean_hits": 42.962890625,
+        "completed_episodes": 27862,
+        "real_twin_n": 178,
+        "real_twin_survival": 0.9943820224719101,
+        "clean_n": 364,
+        "clean_phys_survival": 0.9917582417582418,
+        "peak_n": 625,
+        "peak_survival": 0.7952,
+        "negx_peak_n": 253,
+        "negx_peak_survival": 0.9683794466403162,
+        "dir08_n": 89,
+        "dir08_survival": 0.9550561797752809,
+        "dyn_n": 421,
+        "dyn_survival": 0.8764845605700713,
+        "fail_count": 289
+      },
+      "early_hit_quality": {
+        "h1_5_n": 8511,
+        "h1_5_center_rms_mm": 7.179504667454094,
+        "h1_5_vxy_rms_m_s": 0.04890306853924706,
+        "h1_5_clean_n": 1539,
+        "h1_5_clean_center_rms_mm": 7.420974261246798,
+        "h1_5_clean_vxy_rms_m_s": 0.05119409568265636,
+        "h6_15_n": 14027,
+        "h6_15_center_rms_mm": 13.973419133237673,
+        "h6_15_vxy_rms_m_s": 0.09702361607825252,
+        "h6_15_clean_n": 2508,
+        "h6_15_clean_center_rms_mm": 7.8181184646936694,
+        "h6_15_clean_vxy_rms_m_s": 0.05802759787105746,
+        "h16_30_n": 19568,
+        "h16_30_center_rms_mm": 12.517285184770852,
+        "h16_30_vxy_rms_m_s": 0.12391560889782881,
+        "h16_30_clean_n": 3944,
+        "h16_30_clean_center_rms_mm": 6.408457825545333,
+        "h16_30_clean_vxy_rms_m_s": 0.056198678367149715
+      },
+      "wall_seconds": 4531.161241748021
+    },
+    "requires_actor_runtime": "single5_highwind120_4p5ms_v1",
+    "native_actor_obs_dim": 120,
+    "single_actor_input_dim": 120,
+    "simulation_only": false,
+    "final1200s99accepted": false,
+    "opt_t": 644380,
+    "actor_t": 9344,
+    "sha256": "b99698187792468499493e3220c18111ac741d36319e7d7e46de8aee8eeeac63",
+    "bytes": 4542792
+  },
+  "numpy_jax_parity": {
+    "n_samples": 256,
+    "max_obs120_abs_diff": 4.798173904418945e-06,
+    "max_action_abs_diff": 8.344650268554688e-07,
+    "mean_action_abs_diff": 1.4930017755432345e-07,
+    "passed": true
+  },
+  "wall_s": 521.7,
+  "results": [
+    {
+      "regime": "RealExact_0w",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 111.2,
+      "center_rms_mm": 10.1,
+      "apex_mean_m": 1.414,
+      "in_band_pct": 96.1,
+      "wrmse_m_s": 0.013,
+      "tilt_p95_deg": 6.3,
+      "tilt_max_deg": 8.34,
+      "pitch_p50_deg": 0.36,
+      "abs_pitch_p95_deg": 5.5,
+      "rx_cm": [
+        -7.1,
+        2.2
+      ],
+      "ry_cm": [
+        -49.3,
+        -39.2
+      ],
+      "rz_cm": [
+        100.7,
+        112.9
+      ],
+      "max_act": 1.146,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealHard_0w",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 109.0,
+      "center_rms_mm": 10.3,
+      "apex_mean_m": 1.414,
+      "in_band_pct": 95.3,
+      "wrmse_m_s": 0.186,
+      "tilt_p95_deg": 6.3,
+      "tilt_max_deg": 8.64,
+      "pitch_p50_deg": 0.32,
+      "abs_pitch_p95_deg": 5.46,
+      "rx_cm": [
+        -7.8,
+        3.1
+      ],
+      "ry_cm": [
+        -49.2,
+        -38.2
+      ],
+      "rz_cm": [
+        100.6,
+        113.6
+      ],
+      "max_act": 1.158,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealSoft_0w",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 81.6,
+      "center_rms_mm": 8.8,
+      "apex_mean_m": 1.408,
+      "in_band_pct": 89.9,
+      "wrmse_m_s": 0.014,
+      "tilt_p95_deg": 6.07,
+      "tilt_max_deg": 8.23,
+      "pitch_p50_deg": 0.42,
+      "abs_pitch_p95_deg": 5.25,
+      "rx_cm": [
+        -7.7,
+        3.4
+      ],
+      "ry_cm": [
+        -49.2,
+        -39.6
+      ],
+      "rz_cm": [
+        100.5,
+        113.2
+      ],
+      "max_act": 1.172,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "P_cold_0w",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 117.9,
+      "center_rms_mm": 3.9,
+      "apex_mean_m": 1.42,
+      "in_band_pct": 97.3,
+      "wrmse_m_s": 0.002,
+      "tilt_p95_deg": 7.53,
+      "tilt_max_deg": 8.35,
+      "pitch_p50_deg": 0.18,
+      "abs_pitch_p95_deg": 5.79,
+      "rx_cm": [
+        -5.8,
+        1.0
+      ],
+      "ry_cm": [
+        -50.8,
+        -41.0
+      ],
+      "rz_cm": [
+        101.1,
+        112.2
+      ],
+      "max_act": 1.066,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealExact_PosX_1p6",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 113.5,
+      "center_rms_mm": 9.3,
+      "apex_mean_m": 1.414,
+      "in_band_pct": 93.4,
+      "wrmse_m_s": 0.074,
+      "tilt_p95_deg": 7.4,
+      "tilt_max_deg": 9.24,
+      "pitch_p50_deg": 2.04,
+      "abs_pitch_p95_deg": 6.97,
+      "rx_cm": [
+        -5.3,
+        5.2
+      ],
+      "ry_cm": [
+        -50.0,
+        -41.1
+      ],
+      "rz_cm": [
+        100.7,
+        113.1
+      ],
+      "max_act": 1.143,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealExact_PosX_2p4",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 114.6,
+      "center_rms_mm": 10.2,
+      "apex_mean_m": 1.414,
+      "in_band_pct": 91.6,
+      "wrmse_m_s": 0.045,
+      "tilt_p95_deg": 8.51,
+      "tilt_max_deg": 10.53,
+      "pitch_p50_deg": 3.72,
+      "abs_pitch_p95_deg": 8.37,
+      "rx_cm": [
+        -5.4,
+        8.0
+      ],
+      "ry_cm": [
+        -50.9,
+        -42.0
+      ],
+      "rz_cm": [
+        100.6,
+        113.5
+      ],
+      "max_act": 1.127,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealExact_PosX_2p8",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 114.9,
+      "center_rms_mm": 10.9,
+      "apex_mean_m": 1.413,
+      "in_band_pct": 89.2,
+      "wrmse_m_s": 0.044,
+      "tilt_p95_deg": 9.17,
+      "tilt_max_deg": 10.84,
+      "pitch_p50_deg": 4.74,
+      "abs_pitch_p95_deg": 9.1,
+      "rx_cm": [
+        -4.7,
+        9.2
+      ],
+      "ry_cm": [
+        -51.1,
+        -42.4
+      ],
+      "rz_cm": [
+        100.7,
+        114.1
+      ],
+      "max_act": 1.132,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealExact_NegX_2p8",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 109.5,
+      "center_rms_mm": 22.7,
+      "apex_mean_m": 1.408,
+      "in_band_pct": 84.9,
+      "wrmse_m_s": 0.043,
+      "tilt_p95_deg": 6.04,
+      "tilt_max_deg": 8.1,
+      "pitch_p50_deg": -3.38,
+      "abs_pitch_p95_deg": 5.83,
+      "rx_cm": [
+        -10.6,
+        1.6
+      ],
+      "ry_cm": [
+        -49.2,
+        -36.2
+      ],
+      "rz_cm": [
+        100.4,
+        112.9
+      ],
+      "max_act": 1.126,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealExact_W24_Dyn",
+      "n_envs": 32,
+      "phys_20s": 53.12,
+      "phys_60s": 15.62,
+      "strict_60s": 15.62,
+      "mean_dur_s": 28.6,
+      "mean_hits": 49.8,
+      "center_rms_mm": 17.7,
+      "apex_mean_m": 1.411,
+      "in_band_pct": 87.3,
+      "wrmse_m_s": 0.511,
+      "tilt_p95_deg": 7.5,
+      "tilt_max_deg": 17.66,
+      "pitch_p50_deg": 0.42,
+      "abs_pitch_p95_deg": 6.45,
+      "rx_cm": [
+        -20.5,
+        15.2
+      ],
+      "ry_cm": [
+        -59.8,
+        -33.5
+      ],
+      "rz_cm": [
+        100.0,
+        115.2
+      ],
+      "max_act": 1.216,
+      "fails": {
+        "rz": 13,
+        "rec": 8,
+        "low": 0,
+        "high": 2,
+        "oob": 4
+      }
+    },
+    {
+      "regime": "RealExact_W28_Dyn",
+      "n_envs": 32,
+      "phys_20s": 40.62,
+      "phys_60s": 6.25,
+      "strict_60s": 6.25,
+      "mean_dur_s": 23.84,
+      "mean_hits": 41.1,
+      "center_rms_mm": 19.2,
+      "apex_mean_m": 1.41,
+      "in_band_pct": 86.7,
+      "wrmse_m_s": 0.486,
+      "tilt_p95_deg": 7.88,
+      "tilt_max_deg": 15.27,
+      "pitch_p50_deg": 0.67,
+      "abs_pitch_p95_deg": 6.99,
+      "rx_cm": [
+        -17.8,
+        12.4
+      ],
+      "ry_cm": [
+        -60.2,
+        -32.6
+      ],
+      "rz_cm": [
+        100.7,
+        115.2
+      ],
+      "max_act": 1.198,
+      "fails": {
+        "rz": 15,
+        "rec": 7,
+        "low": 0,
+        "high": 2,
+        "oob": 6
+      }
+    },
+    {
+      "regime": "RealTwin_PosX_3p2",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 111.6,
+      "center_rms_mm": 12.4,
+      "apex_mean_m": 1.41,
+      "in_band_pct": 82.4,
+      "wrmse_m_s": 0.045,
+      "tilt_p95_deg": 9.82,
+      "tilt_max_deg": 11.18,
+      "pitch_p50_deg": 5.86,
+      "abs_pitch_p95_deg": 9.78,
+      "rx_cm": [
+        -3.4,
+        9.5
+      ],
+      "ry_cm": [
+        -51.1,
+        -43.3
+      ],
+      "rz_cm": [
+        100.8,
+        114.0
+      ],
+      "max_act": 1.102,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealTwin_NegX_3p2",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 113.3,
+      "center_rms_mm": 25.4,
+      "apex_mean_m": 1.406,
+      "in_band_pct": 83.7,
+      "wrmse_m_s": 0.045,
+      "tilt_p95_deg": 6.55,
+      "tilt_max_deg": 8.78,
+      "pitch_p50_deg": -4.4,
+      "abs_pitch_p95_deg": 6.44,
+      "rx_cm": [
+        -10.2,
+        1.7
+      ],
+      "ry_cm": [
+        -49.2,
+        -37.0
+      ],
+      "rz_cm": [
+        100.5,
+        112.6
+      ],
+      "max_act": 1.122,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "RealTwin_W32_Dyn",
+      "n_envs": 32,
+      "phys_20s": 43.75,
+      "phys_60s": 3.12,
+      "strict_60s": 3.12,
+      "mean_dur_s": 21.26,
+      "mean_hits": 37.4,
+      "center_rms_mm": 17.7,
+      "apex_mean_m": 1.409,
+      "in_band_pct": 87.0,
+      "wrmse_m_s": 0.46,
+      "tilt_p95_deg": 7.99,
+      "tilt_max_deg": 14.33,
+      "pitch_p50_deg": 0.56,
+      "abs_pitch_p95_deg": 7.03,
+      "rx_cm": [
+        -21.4,
+        14.2
+      ],
+      "ry_cm": [
+        -59.0,
+        -29.6
+      ],
+      "rz_cm": [
+        100.8,
+        115.1
+      ],
+      "max_act": 1.183,
+      "fails": {
+        "rz": 17,
+        "rec": 6,
+        "low": 0,
+        "high": 2,
+        "oob": 6
+      }
+    },
+    {
+      "regime": "CleanPW_PosX_2p4",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 119.9,
+      "center_rms_mm": 3.3,
+      "apex_mean_m": 1.417,
+      "in_band_pct": 96.5,
+      "wrmse_m_s": 0.028,
+      "tilt_p95_deg": 9.06,
+      "tilt_max_deg": 9.79,
+      "pitch_p50_deg": 3.53,
+      "abs_pitch_p95_deg": 8.23,
+      "rx_cm": [
+        -4.5,
+        1.9
+      ],
+      "ry_cm": [
+        -51.3,
+        -43.1
+      ],
+      "rz_cm": [
+        101.5,
+        112.3
+      ],
+      "max_act": 1.064,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_NegX_2p4",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 117.0,
+      "center_rms_mm": 8.7,
+      "apex_mean_m": 1.424,
+      "in_band_pct": 96.2,
+      "wrmse_m_s": 0.028,
+      "tilt_p95_deg": 6.54,
+      "tilt_max_deg": 7.8,
+      "pitch_p50_deg": -3.06,
+      "abs_pitch_p95_deg": 5.52,
+      "rx_cm": [
+        -7.7,
+        1.0
+      ],
+      "ry_cm": [
+        -51.3,
+        -39.4
+      ],
+      "rz_cm": [
+        101.4,
+        112.2
+      ],
+      "max_act": 1.072,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_PosX_2p8",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 120.9,
+      "center_rms_mm": 2.7,
+      "apex_mean_m": 1.418,
+      "in_band_pct": 96.7,
+      "wrmse_m_s": 0.032,
+      "tilt_p95_deg": 9.52,
+      "tilt_max_deg": 10.54,
+      "pitch_p50_deg": 4.61,
+      "abs_pitch_p95_deg": 9.01,
+      "rx_cm": [
+        -4.1,
+        3.2
+      ],
+      "ry_cm": [
+        -51.2,
+        -44.1
+      ],
+      "rz_cm": [
+        101.4,
+        112.3
+      ],
+      "max_act": 1.076,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_NegX_2p8",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 116.0,
+      "center_rms_mm": 8.3,
+      "apex_mean_m": 1.427,
+      "in_band_pct": 94.0,
+      "wrmse_m_s": 0.032,
+      "tilt_p95_deg": 6.56,
+      "tilt_max_deg": 7.8,
+      "pitch_p50_deg": -3.96,
+      "abs_pitch_p95_deg": 6.08,
+      "rx_cm": [
+        -8.5,
+        1.3
+      ],
+      "ry_cm": [
+        -51.0,
+        -39.0
+      ],
+      "rz_cm": [
+        101.4,
+        112.3
+      ],
+      "max_act": 1.067,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_ConePosX_2p8",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 121.6,
+      "center_rms_mm": 12.6,
+      "apex_mean_m": 1.42,
+      "in_band_pct": 96.5,
+      "wrmse_m_s": 0.032,
+      "tilt_p95_deg": 10.51,
+      "tilt_max_deg": 12.7,
+      "pitch_p50_deg": 4.35,
+      "abs_pitch_p95_deg": 9.18,
+      "rx_cm": [
+        -9.9,
+        2.7
+      ],
+      "ry_cm": [
+        -56.1,
+        -44.4
+      ],
+      "rz_cm": [
+        101.5,
+        114.3
+      ],
+      "max_act": 1.061,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_ConeNegX_2p8",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 118.9,
+      "center_rms_mm": 11.7,
+      "apex_mean_m": 1.424,
+      "in_band_pct": 93.7,
+      "wrmse_m_s": 0.032,
+      "tilt_p95_deg": 8.43,
+      "tilt_max_deg": 10.52,
+      "pitch_p50_deg": -3.05,
+      "abs_pitch_p95_deg": 5.61,
+      "rx_cm": [
+        -10.5,
+        0.9
+      ],
+      "ry_cm": [
+        -54.9,
+        -39.2
+      ],
+      "rz_cm": [
+        101.3,
+        113.3
+      ],
+      "max_act": 1.064,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_PosX_3p2",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 120.9,
+      "center_rms_mm": 4.6,
+      "apex_mean_m": 1.42,
+      "in_band_pct": 96.5,
+      "wrmse_m_s": 0.037,
+      "tilt_p95_deg": 10.16,
+      "tilt_max_deg": 10.96,
+      "pitch_p50_deg": 5.8,
+      "abs_pitch_p95_deg": 9.83,
+      "rx_cm": [
+        -3.7,
+        5.3
+      ],
+      "ry_cm": [
+        -51.1,
+        -44.7
+      ],
+      "rz_cm": [
+        101.5,
+        113.2
+      ],
+      "max_act": 1.085,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_NegX_3p2",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 116.0,
+      "center_rms_mm": 9.9,
+      "apex_mean_m": 1.431,
+      "in_band_pct": 88.9,
+      "wrmse_m_s": 0.037,
+      "tilt_p95_deg": 6.82,
+      "tilt_max_deg": 8.5,
+      "pitch_p50_deg": -4.87,
+      "abs_pitch_p95_deg": 6.68,
+      "rx_cm": [
+        -11.3,
+        2.0
+      ],
+      "ry_cm": [
+        -51.1,
+        -39.4
+      ],
+      "rz_cm": [
+        101.4,
+        112.2
+      ],
+      "max_act": 1.068,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_ConePosX_3p2",
+      "n_envs": 32,
+      "phys_20s": 84.38,
+      "phys_60s": 84.38,
+      "strict_60s": 84.38,
+      "mean_dur_s": 51.17,
+      "mean_hits": 104.5,
+      "center_rms_mm": 12.3,
+      "apex_mean_m": 1.422,
+      "in_band_pct": 95.4,
+      "wrmse_m_s": 0.039,
+      "tilt_p95_deg": 10.9,
+      "tilt_max_deg": 12.93,
+      "pitch_p50_deg": 5.53,
+      "abs_pitch_p95_deg": 9.81,
+      "rx_cm": [
+        -11.7,
+        5.2
+      ],
+      "ry_cm": [
+        -61.1,
+        -44.7
+      ],
+      "rz_cm": [
+        101.4,
+        115.1
+      ],
+      "max_act": 1.079,
+      "fails": {
+        "rz": 4,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 1
+      }
+    },
+    {
+      "regime": "CleanPW_ConeNegX_3p2",
+      "n_envs": 32,
+      "phys_20s": 100.0,
+      "phys_60s": 100.0,
+      "strict_60s": 100.0,
+      "mean_dur_s": 60.0,
+      "mean_hits": 119.9,
+      "center_rms_mm": 11.5,
+      "apex_mean_m": 1.426,
+      "in_band_pct": 93.0,
+      "wrmse_m_s": 0.037,
+      "tilt_p95_deg": 9.32,
+      "tilt_max_deg": 11.7,
+      "pitch_p50_deg": -3.59,
+      "abs_pitch_p95_deg": 5.89,
+      "rx_cm": [
+        -12.6,
+        1.9
+      ],
+      "ry_cm": [
+        -56.1,
+        -40.0
+      ],
+      "rz_cm": [
+        101.3,
+        114.3
+      ],
+      "max_act": 1.07,
+      "fails": {
+        "rz": 0,
+        "rec": 0,
+        "low": 0,
+        "high": 0,
+        "oob": 0
+      }
+    },
+    {
+      "regime": "CleanPW_W32_Dyn",
+      "n_envs": 32,
+      "phys_20s": 56.25,
+      "phys_60s": 25.0,
+      "strict_60s": 25.0,
+      "mean_dur_s": 30.3,
+      "mean_hits": 59.1,
+      "center_rms_mm": 15.1,
+      "apex_mean_m": 1.419,
+      "in_band_pct": 87.5,
+      "wrmse_m_s": 0.271,
+      "tilt_p95_deg": 8.78,
+      "tilt_max_deg": 17.3,
+      "pitch_p50_deg": 0.7,
+      "abs_pitch_p95_deg": 6.94,
+      "rx_cm": [
+        -16.5,
+        11.4
+      ],
+      "ry_cm": [
+        -60.3,
+        -32.0
+      ],
+      "rz_cm": [
+        101.4,
+        115.2
+      ],
+      "max_act": 1.17,
+      "fails": {
+        "rz": 11,
+        "rec": 2,
+        "low": 0,
+        "high": 1,
+        "oob": 10
+      }
+    }
+  ],
+  "failures": [
+    {
+      "lane": 257,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 44.87,
+      "hits": 74,
+      "cause": "recontact",
+      "bpos": [
+        -0.043,
+        -0.424,
+        1.071
+      ],
+      "rpos": [
+        -0.015,
+        -0.416,
+        1.047
+      ],
+      "roll": 1.39,
+      "pitch": -3.13,
+      "est_w": [
+        -2.22,
+        -0.64
+      ],
+      "true_w": [
+        -1.49,
+        -0.17
+      ],
+      "rz_rng": [
+        1.013,
+        1.133
+      ],
+      "max_tilt": 9.64
+    },
+    {
+      "lane": 259,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 50.02,
+      "hits": 89,
+      "cause": "recontact",
+      "bpos": [
+        -0.043,
+        -0.384,
+        1.083
+      ],
+      "rpos": [
+        -0.043,
+        -0.4,
+        1.06
+      ],
+      "roll": 0.58,
+      "pitch": -4.75,
+      "est_w": [
+        -0.46,
+        -1.29
+      ],
+      "true_w": [
+        -1.42,
+        -0.5
+      ],
+      "rz_rng": [
+        1.013,
+        1.141
+      ],
+      "max_tilt": 9.76
+    },
+    {
+      "lane": 261,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 13.46,
+      "hits": 20,
+      "cause": "recontact",
+      "bpos": [
+        -0.138,
+        -0.391,
+        1.088
+      ],
+      "rpos": [
+        -0.117,
+        -0.416,
+        1.061
+      ],
+      "roll": 2.64,
+      "pitch": -11.76,
+      "est_w": [
+        -4.04,
+        -0.39
+      ],
+      "true_w": [
+        -1.27,
+        -0.8
+      ],
+      "rz_rng": [
+        1.011,
+        1.125
+      ],
+      "max_tilt": 12.05
+    },
+    {
+      "lane": 262,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 31.81,
+      "hits": 52,
+      "cause": "recontact",
+      "bpos": [
+        -0.151,
+        -0.441,
+        1.12
+      ],
+      "rpos": [
+        -0.138,
+        -0.472,
+        1.096
+      ],
+      "roll": 1.73,
+      "pitch": -4.79,
+      "est_w": [
+        -2.84,
+        -3.25
+      ],
+      "true_w": [
+        -1.17,
+        -0.94
+      ],
+      "rz_rng": [
+        1.009,
+        1.144
+      ],
+      "max_tilt": 11.75
+    },
+    {
+      "lane": 263,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 15.25,
+      "hits": 22,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.17,
+        -0.303,
+        0.997
+      ],
+      "rpos": [
+        -0.063,
+        -0.377,
+        1.029
+      ],
+      "roll": -0.98,
+      "pitch": -5.82,
+      "est_w": [
+        -0.59,
+        -0.42
+      ],
+      "true_w": [
+        -1.06,
+        -1.06
+      ],
+      "rz_rng": [
+        1.012,
+        1.148
+      ],
+      "max_tilt": 12.26
+    },
+    {
+      "lane": 264,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 3.83,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.034,
+        -0.613,
+        1.205
+      ],
+      "rpos": [
+        0.037,
+        -0.566,
+        1.15
+      ],
+      "roll": 2.42,
+      "pitch": 4.02,
+      "est_w": [
+        3.71,
+        -2.12
+      ],
+      "true_w": [
+        1.06,
+        -1.06
+      ],
+      "rz_rng": [
+        1.012,
+        1.15
+      ],
+      "max_tilt": 9.05
+    },
+    {
+      "lane": 265,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 3.33,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.018,
+        -0.605,
+        1.222
+      ],
+      "rpos": [
+        0.031,
+        -0.563,
+        1.152
+      ],
+      "roll": 2.78,
+      "pitch": 3.83,
+      "est_w": [
+        2.49,
+        -1.22
+      ],
+      "true_w": [
+        1.17,
+        -0.94
+      ],
+      "rz_rng": [
+        1.013,
+        1.152
+      ],
+      "max_tilt": 8.62
+    },
+    {
+      "lane": 266,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 49.8,
+      "hits": 85,
+      "cause": "recontact",
+      "bpos": [
+        -0.026,
+        -0.365,
+        1.122
+      ],
+      "rpos": [
+        -0.006,
+        -0.392,
+        1.1
+      ],
+      "roll": -0.39,
+      "pitch": 3.27,
+      "est_w": [
+        -0.79,
+        -0.26
+      ],
+      "true_w": [
+        1.27,
+        -0.8
+      ],
+      "rz_rng": [
+        1.01,
+        1.146
+      ],
+      "max_tilt": 11.38
+    },
+    {
+      "lane": 267,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 3.35,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.004,
+        -0.589,
+        1.259
+      ],
+      "rpos": [
+        0.013,
+        -0.56,
+        1.151
+      ],
+      "roll": 2.49,
+      "pitch": 3.74,
+      "est_w": [
+        1.75,
+        -2.7
+      ],
+      "true_w": [
+        1.35,
+        -0.65
+      ],
+      "rz_rng": [
+        1.014,
+        1.151
+      ],
+      "max_tilt": 8.38
+    },
+    {
+      "lane": 268,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 3.87,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.081,
+        -0.539,
+        1.256
+      ],
+      "rpos": [
+        0.079,
+        -0.515,
+        1.15
+      ],
+      "roll": 0.77,
+      "pitch": 5.33,
+      "est_w": [
+        2.36,
+        -0.39
+      ],
+      "true_w": [
+        1.42,
+        -0.5
+      ],
+      "rz_rng": [
+        1.009,
+        1.15
+      ],
+      "max_tilt": 9.75
+    },
+    {
+      "lane": 270,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 44.4,
+      "hits": 82,
+      "cause": "racket_z",
+      "bpos": [
+        0.058,
+        -0.58,
+        1.224
+      ],
+      "rpos": [
+        0.053,
+        -0.537,
+        1.15
+      ],
+      "roll": 1.44,
+      "pitch": 7.19,
+      "est_w": [
+        4.29,
+        -1.35
+      ],
+      "true_w": [
+        1.49,
+        -0.17
+      ],
+      "rz_rng": [
+        1.009,
+        1.15
+      ],
+      "max_tilt": 12.12
+    },
+    {
+      "lane": 271,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 43.56,
+      "hits": 76,
+      "cause": "racket_z",
+      "bpos": [
+        0.076,
+        -0.552,
+        1.272
+      ],
+      "rpos": [
+        0.073,
+        -0.51,
+        1.15
+      ],
+      "roll": 2.69,
+      "pitch": 7.45,
+      "est_w": [
+        4.07,
+        -0.6
+      ],
+      "true_w": [
+        1.5,
+        0.0
+      ],
+      "rz_rng": [
+        1.012,
+        1.15
+      ],
+      "max_tilt": 12.15
+    },
+    {
+      "lane": 272,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 21.4,
+      "hits": 39,
+      "cause": "racket_z",
+      "bpos": [
+        -0.041,
+        -0.653,
+        1.18
+      ],
+      "rpos": [
+        -0.071,
+        -0.597,
+        1.151
+      ],
+      "roll": 3.41,
+      "pitch": -2.62,
+      "est_w": [
+        -1.78,
+        -2.05
+      ],
+      "true_w": [
+        -0.36,
+        -0.0
+      ],
+      "rz_rng": [
+        1.014,
+        1.151
+      ],
+      "max_tilt": 14.18
+    },
+    {
+      "lane": 273,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 23.28,
+      "hits": 39,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.149,
+        -0.343,
+        0.996
+      ],
+      "rpos": [
+        -0.042,
+        -0.386,
+        1.047
+      ],
+      "roll": 2.8,
+      "pitch": -5.97,
+      "est_w": [
+        1.35,
+        -0.5
+      ],
+      "true_w": [
+        -0.36,
+        -0.04
+      ],
+      "rz_rng": [
+        1.013,
+        1.135
+      ],
+      "max_tilt": 9.92
+    },
+    {
+      "lane": 274,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 9.69,
+      "hits": 19,
+      "cause": "ball_high",
+      "bpos": [
+        -0.136,
+        -0.634,
+        1.501
+      ],
+      "rpos": [
+        -0.007,
+        -0.538,
+        1.101
+      ],
+      "roll": 4.13,
+      "pitch": -0.06,
+      "est_w": [
+        0.23,
+        -2.79
+      ],
+      "true_w": [
+        -0.35,
+        -0.08
+      ],
+      "rz_rng": [
+        1.009,
+        1.143
+      ],
+      "max_tilt": 9.23
+    },
+    {
+      "lane": 275,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 12.95,
+      "hits": 25,
+      "cause": "ball_high",
+      "bpos": [
+        0.013,
+        -0.57,
+        1.5
+      ],
+      "rpos": [
+        0.032,
+        -0.489,
+        1.108
+      ],
+      "roll": 9.28,
+      "pitch": 4.8,
+      "est_w": [
+        0.07,
+        -3.52
+      ],
+      "true_w": [
+        -0.34,
+        -0.12
+      ],
+      "rz_rng": [
+        1.008,
+        1.125
+      ],
+      "max_tilt": 10.45
+    },
+    {
+      "lane": 276,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 12.27,
+      "hits": 20,
+      "cause": "racket_z",
+      "bpos": [
+        -0.251,
+        -0.327,
+        1.293
+      ],
+      "rpos": [
+        -0.148,
+        -0.405,
+        1.0
+      ],
+      "roll": -1.9,
+      "pitch": -7.67,
+      "est_w": [
+        -0.22,
+        0.0
+      ],
+      "true_w": [
+        -0.32,
+        -0.16
+      ],
+      "rz_rng": [
+        1.0,
+        1.15
+      ],
+      "max_tilt": 12.46
+    },
+    {
+      "lane": 277,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 16.58,
+      "hits": 28,
+      "cause": "recontact",
+      "bpos": [
+        0.014,
+        -0.368,
+        1.066
+      ],
+      "rpos": [
+        0.009,
+        -0.384,
+        1.045
+      ],
+      "roll": -0.24,
+      "pitch": 0.52,
+      "est_w": [
+        -0.91,
+        0.0
+      ],
+      "true_w": [
+        -0.3,
+        -0.19
+      ],
+      "rz_rng": [
+        1.011,
+        1.135
+      ],
+      "max_tilt": 9.89
+    },
+    {
+      "lane": 278,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 10.54,
+      "hits": 21,
+      "cause": "racket_z",
+      "bpos": [
+        0.022,
+        -0.634,
+        1.218
+      ],
+      "rpos": [
+        0.012,
+        -0.591,
+        1.151
+      ],
+      "roll": 3.0,
+      "pitch": 0.11,
+      "est_w": [
+        0.28,
+        -2.89
+      ],
+      "true_w": [
+        -0.28,
+        -0.22
+      ],
+      "rz_rng": [
+        1.012,
+        1.151
+      ],
+      "max_tilt": 13.91
+    },
+    {
+      "lane": 279,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 9.05,
+      "hits": 18,
+      "cause": "racket_z",
+      "bpos": [
+        0.09,
+        -0.59,
+        1.195
+      ],
+      "rpos": [
+        0.092,
+        -0.544,
+        1.15
+      ],
+      "roll": 1.43,
+      "pitch": 3.09,
+      "est_w": [
+        2.08,
+        0.0
+      ],
+      "true_w": [
+        -0.25,
+        -0.25
+      ],
+      "rz_rng": [
+        1.01,
+        1.15
+      ],
+      "max_tilt": 14.79
+    },
+    {
+      "lane": 280,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 33.24,
+      "hits": 61,
+      "cause": "racket_z",
+      "bpos": [
+        -0.023,
+        -0.541,
+        1.181
+      ],
+      "rpos": [
+        -0.015,
+        -0.55,
+        1.151
+      ],
+      "roll": 2.8,
+      "pitch": 0.26,
+      "est_w": [
+        0.11,
+        0.0
+      ],
+      "true_w": [
+        0.25,
+        -0.25
+      ],
+      "rz_rng": [
+        1.011,
+        1.151
+      ],
+      "max_tilt": 11.67
+    },
+    {
+      "lane": 282,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 56.27,
+      "hits": 98,
+      "cause": "recontact",
+      "bpos": [
+        0.131,
+        -0.351,
+        1.103
+      ],
+      "rpos": [
+        0.109,
+        -0.335,
+        1.078
+      ],
+      "roll": -5.21,
+      "pitch": 7.82,
+      "est_w": [
+        3.61,
+        0.0
+      ],
+      "true_w": [
+        0.3,
+        -0.19
+      ],
+      "rz_rng": [
+        1.013,
+        1.139
+      ],
+      "max_tilt": 12.03
+    },
+    {
+      "lane": 283,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 20.32,
+      "hits": 35,
+      "cause": "recontact",
+      "bpos": [
+        -0.045,
+        -0.361,
+        1.082
+      ],
+      "rpos": [
+        0.006,
+        -0.377,
+        1.062
+      ],
+      "roll": -0.71,
+      "pitch": 1.45,
+      "est_w": [
+        0.93,
+        0.0
+      ],
+      "true_w": [
+        0.32,
+        -0.16
+      ],
+      "rz_rng": [
+        1.009,
+        1.137
+      ],
+      "max_tilt": 12.05
+    },
+    {
+      "lane": 284,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 25.54,
+      "hits": 47,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.079,
+        -0.704,
+        1.323
+      ],
+      "rpos": [
+        0.033,
+        -0.527,
+        1.134
+      ],
+      "roll": 3.72,
+      "pitch": 5.95,
+      "est_w": [
+        1.94,
+        -4.06
+      ],
+      "true_w": [
+        0.34,
+        -0.12
+      ],
+      "rz_rng": [
+        1.011,
+        1.15
+      ],
+      "max_tilt": 13.15
+    },
+    {
+      "lane": 285,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 27.9,
+      "hits": 50,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.355,
+        -0.546,
+        1.151
+      ],
+      "rpos": [
+        0.096,
+        -0.383,
+        1.138
+      ],
+      "roll": 1.09,
+      "pitch": 7.49,
+      "est_w": [
+        2.55,
+        0.0
+      ],
+      "true_w": [
+        0.35,
+        -0.08
+      ],
+      "rz_rng": [
+        1.008,
+        1.142
+      ],
+      "max_tilt": 17.66
+    },
+    {
+      "lane": 286,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 9.08,
+      "hits": 18,
+      "cause": "racket_z",
+      "bpos": [
+        -0.119,
+        -0.604,
+        1.296
+      ],
+      "rpos": [
+        -0.121,
+        -0.544,
+        1.15
+      ],
+      "roll": 8.68,
+      "pitch": -6.5,
+      "est_w": [
+        -1.79,
+        -2.86
+      ],
+      "true_w": [
+        0.36,
+        -0.04
+      ],
+      "rz_rng": [
+        1.009,
+        1.15
+      ],
+      "max_tilt": 12.32
+    },
+    {
+      "lane": 287,
+      "scen": "RealExact_W24_Dyn",
+      "sec": 19.46,
+      "hits": 37,
+      "cause": "racket_z",
+      "bpos": [
+        0.155,
+        -0.473,
+        1.278
+      ],
+      "rpos": [
+        0.116,
+        -0.453,
+        1.15
+      ],
+      "roll": 1.18,
+      "pitch": 9.56,
+      "est_w": [
+        3.53,
+        0.0
+      ],
+      "true_w": [
+        0.36,
+        0.0
+      ],
+      "rz_rng": [
+        1.009,
+        1.15
+      ],
+      "max_tilt": 12.37
+    },
+    {
+      "lane": 288,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 18.2,
+      "hits": 32,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.077,
+        -0.638,
+        0.987
+      ],
+      "rpos": [
+        -0.04,
+        -0.531,
+        1.138
+      ],
+      "roll": 3.2,
+      "pitch": -12.85,
+      "est_w": [
+        -2.71,
+        -0.69
+      ],
+      "true_w": [
+        -1.75,
+        -0.0
+      ],
+      "rz_rng": [
+        1.007,
+        1.142
+      ],
+      "max_tilt": 13.24
+    },
+    {
+      "lane": 289,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 49.26,
+      "hits": 83,
+      "cause": "recontact",
+      "bpos": [
+        -0.158,
+        -0.397,
+        1.068
+      ],
+      "rpos": [
+        -0.083,
+        -0.401,
+        1.035
+      ],
+      "roll": 4.05,
+      "pitch": -9.11,
+      "est_w": [
+        -4.3,
+        0.0
+      ],
+      "true_w": [
+        -1.74,
+        -0.2
+      ],
+      "rz_rng": [
+        1.012,
+        1.127
+      ],
+      "max_tilt": 9.97
+    },
+    {
+      "lane": 290,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 29.46,
+      "hits": 51,
+      "cause": "recontact",
+      "bpos": [
+        -0.039,
+        -0.387,
+        1.069
+      ],
+      "rpos": [
+        0.005,
+        -0.382,
+        1.045
+      ],
+      "roll": 1.47,
+      "pitch": -2.26,
+      "est_w": [
+        -2.94,
+        -2.08
+      ],
+      "true_w": [
+        -1.71,
+        -0.39
+      ],
+      "rz_rng": [
+        1.007,
+        1.133
+      ],
+      "max_tilt": 11.42
+    },
+    {
+      "lane": 291,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 17.55,
+      "hits": 29,
+      "cause": "recontact",
+      "bpos": [
+        -0.059,
+        -0.321,
+        1.082
+      ],
+      "rpos": [
+        -0.015,
+        -0.371,
+        1.062
+      ],
+      "roll": 0.74,
+      "pitch": -0.33,
+      "est_w": [
+        2.68,
+        0.0
+      ],
+      "true_w": [
+        -1.65,
+        -0.58
+      ],
+      "rz_rng": [
+        1.013,
+        1.136
+      ],
+      "max_tilt": 10.74
+    },
+    {
+      "lane": 292,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 17.27,
+      "hits": 22,
+      "cause": "recontact",
+      "bpos": [
+        -0.056,
+        -0.371,
+        1.079
+      ],
+      "rpos": [
+        -0.041,
+        -0.413,
+        1.06
+      ],
+      "roll": 3.04,
+      "pitch": -1.77,
+      "est_w": [
+        3.35,
+        -1.19
+      ],
+      "true_w": [
+        -1.58,
+        -0.76
+      ],
+      "rz_rng": [
+        1.011,
+        1.125
+      ],
+      "max_tilt": 10.99
+    },
+    {
+      "lane": 293,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 4.37,
+      "hits": 7,
+      "cause": "racket_z",
+      "bpos": [
+        -0.068,
+        -0.611,
+        1.224
+      ],
+      "rpos": [
+        -0.082,
+        -0.582,
+        1.15
+      ],
+      "roll": 4.4,
+      "pitch": -2.24,
+      "est_w": [
+        -1.26,
+        -2.73
+      ],
+      "true_w": [
+        -1.48,
+        -0.93
+      ],
+      "rz_rng": [
+        1.011,
+        1.15
+      ],
+      "max_tilt": 8.32
+    },
+    {
+      "lane": 294,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 13.26,
+      "hits": 20,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.085,
+        -0.3,
+        1.0
+      ],
+      "rpos": [
+        -0.061,
+        -0.418,
+        1.088
+      ],
+      "roll": 0.3,
+      "pitch": 0.09,
+      "est_w": [
+        -4.46,
+        -0.6
+      ],
+      "true_w": [
+        -1.37,
+        -1.09
+      ],
+      "rz_rng": [
+        1.012,
+        1.138
+      ],
+      "max_tilt": 15.27
+    },
+    {
+      "lane": 295,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 3.61,
+      "hits": 7,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.171,
+        -0.701,
+        1.377
+      ],
+      "rpos": [
+        -0.149,
+        -0.546,
+        1.085
+      ],
+      "roll": 6.98,
+      "pitch": -8.96,
+      "est_w": [
+        -2.76,
+        -3.56
+      ],
+      "true_w": [
+        -1.24,
+        -1.24
+      ],
+      "rz_rng": [
+        1.011,
+        1.149
+      ],
+      "max_tilt": 11.35
+    },
+    {
+      "lane": 296,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 6.54,
+      "hits": 10,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.052,
+        -0.289,
+        1.042
+      ],
+      "rpos": [
+        -0.004,
+        -0.381,
+        1.064
+      ],
+      "roll": 0.02,
+      "pitch": 2.32,
+      "est_w": [
+        0.31,
+        0.0
+      ],
+      "true_w": [
+        1.24,
+        -1.24
+      ],
+      "rz_rng": [
+        1.01,
+        1.149
+      ],
+      "max_tilt": 7.18
+    },
+    {
+      "lane": 297,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 3.83,
+      "hits": 7,
+      "cause": "racket_z",
+      "bpos": [
+        0.108,
+        -0.602,
+        1.213
+      ],
+      "rpos": [
+        0.091,
+        -0.539,
+        1.15
+      ],
+      "roll": 1.21,
+      "pitch": 5.69,
+      "est_w": [
+        3.31,
+        -2.18
+      ],
+      "true_w": [
+        1.37,
+        -1.09
+      ],
+      "rz_rng": [
+        1.01,
+        1.15
+      ],
+      "max_tilt": 10.44
+    },
+    {
+      "lane": 298,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 28.59,
+      "hits": 46,
+      "cause": "recontact",
+      "bpos": [
+        -0.124,
+        -0.409,
+        1.098
+      ],
+      "rpos": [
+        -0.071,
+        -0.446,
+        1.081
+      ],
+      "roll": 4.11,
+      "pitch": 1.92,
+      "est_w": [
+        0.0,
+        0.0
+      ],
+      "true_w": [
+        1.48,
+        -0.93
+      ],
+      "rz_rng": [
+        1.009,
+        1.148
+      ],
+      "max_tilt": 12.26
+    },
+    {
+      "lane": 299,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 3.81,
+      "hits": 9,
+      "cause": "racket_z",
+      "bpos": [
+        0.052,
+        -0.586,
+        1.207
+      ],
+      "rpos": [
+        0.057,
+        -0.543,
+        1.15
+      ],
+      "roll": 1.22,
+      "pitch": 6.59,
+      "est_w": [
+        3.01,
+        0.0
+      ],
+      "true_w": [
+        1.58,
+        -0.76
+      ],
+      "rz_rng": [
+        1.013,
+        1.15
+      ],
+      "max_tilt": 10.46
+    },
+    {
+      "lane": 300,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 3.83,
+      "hits": 9,
+      "cause": "racket_z",
+      "bpos": [
+        0.084,
+        -0.527,
+        1.232
+      ],
+      "rpos": [
+        0.081,
+        -0.501,
+        1.15
+      ],
+      "roll": 0.17,
+      "pitch": 7.05,
+      "est_w": [
+        3.75,
+        0.0
+      ],
+      "true_w": [
+        1.65,
+        -0.58
+      ],
+      "rz_rng": [
+        1.012,
+        1.15
+      ],
+      "max_tilt": 10.9
+    },
+    {
+      "lane": 301,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 42.48,
+      "hits": 74,
+      "cause": "ball_high",
+      "bpos": [
+        -0.021,
+        -0.534,
+        1.5
+      ],
+      "rpos": [
+        -0.011,
+        -0.498,
+        1.056
+      ],
+      "roll": 1.39,
+      "pitch": 0.31,
+      "est_w": [
+        1.74,
+        -1.63
+      ],
+      "true_w": [
+        1.71,
+        -0.39
+      ],
+      "rz_rng": [
+        1.012,
+        1.147
+      ],
+      "max_tilt": 12.0
+    },
+    {
+      "lane": 303,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 20.96,
+      "hits": 37,
+      "cause": "racket_z",
+      "bpos": [
+        0.017,
+        -0.621,
+        1.199
+      ],
+      "rpos": [
+        -0.005,
+        -0.577,
+        1.152
+      ],
+      "roll": 3.08,
+      "pitch": 4.73,
+      "est_w": [
+        3.7,
+        -2.56
+      ],
+      "true_w": [
+        1.75,
+        0.0
+      ],
+      "rz_rng": [
+        1.015,
+        1.152
+      ],
+      "max_tilt": 12.45
+    },
+    {
+      "lane": 304,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 12.15,
+      "hits": 22,
+      "cause": "racket_z",
+      "bpos": [
+        0.114,
+        -0.508,
+        1.226
+      ],
+      "rpos": [
+        0.115,
+        -0.48,
+        1.15
+      ],
+      "roll": 2.2,
+      "pitch": 5.22,
+      "est_w": [
+        -0.12,
+        0.0
+      ],
+      "true_w": [
+        -0.42,
+        -0.0
+      ],
+      "rz_rng": [
+        1.012,
+        1.15
+      ],
+      "max_tilt": 13.58
+    },
+    {
+      "lane": 305,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 17.36,
+      "hits": 28,
+      "cause": "recontact",
+      "bpos": [
+        -0.108,
+        -0.334,
+        1.1
+      ],
+      "rpos": [
+        -0.054,
+        -0.409,
+        1.085
+      ],
+      "roll": 1.45,
+      "pitch": -3.64,
+      "est_w": [
+        -4.02,
+        -2.03
+      ],
+      "true_w": [
+        -0.42,
+        -0.05
+      ],
+      "rz_rng": [
+        1.009,
+        1.15
+      ],
+      "max_tilt": 14.09
+    },
+    {
+      "lane": 306,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 46.16,
+      "hits": 81,
+      "cause": "racket_z",
+      "bpos": [
+        0.046,
+        -0.631,
+        1.215
+      ],
+      "rpos": [
+        0.036,
+        -0.576,
+        1.15
+      ],
+      "roll": 2.62,
+      "pitch": 1.15,
+      "est_w": [
+        -0.92,
+        -1.85
+      ],
+      "true_w": [
+        -0.41,
+        -0.09
+      ],
+      "rz_rng": [
+        1.009,
+        1.15
+      ],
+      "max_tilt": 14.33
+    },
+    {
+      "lane": 307,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 13.17,
+      "hits": 22,
+      "cause": "racket_z",
+      "bpos": [
+        -0.004,
+        -0.576,
+        1.223
+      ],
+      "rpos": [
+        -0.022,
+        -0.559,
+        1.15
+      ],
+      "roll": 3.99,
+      "pitch": 0.84,
+      "est_w": [
+        -0.24,
+        -1.03
+      ],
+      "true_w": [
+        -0.4,
+        -0.14
+      ],
+      "rz_rng": [
+        1.013,
+        1.15
+      ],
+      "max_tilt": 12.06
+    },
+    {
+      "lane": 308,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 13.67,
+      "hits": 24,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.038,
+        -0.671,
+        0.987
+      ],
+      "rpos": [
+        0.005,
+        -0.549,
+        1.142
+      ],
+      "roll": 5.11,
+      "pitch": 3.69,
+      "est_w": [
+        0.85,
+        -4.42
+      ],
+      "true_w": [
+        -0.38,
+        -0.18
+      ],
+      "rz_rng": [
+        1.011,
+        1.147
+      ],
+      "max_tilt": 10.75
+    },
+    {
+      "lane": 309,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 24.07,
+      "hits": 44,
+      "cause": "racket_z",
+      "bpos": [
+        0.082,
+        -0.562,
+        1.212
+      ],
+      "rpos": [
+        0.096,
+        -0.519,
+        1.151
+      ],
+      "roll": 2.4,
+      "pitch": 4.24,
+      "est_w": [
+        -1.49,
+        0.0
+      ],
+      "true_w": [
+        -0.36,
+        -0.22
+      ],
+      "rz_rng": [
+        1.011,
+        1.151
+      ],
+      "max_tilt": 14.01
+    },
+    {
+      "lane": 310,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 54.84,
+      "hits": 92,
+      "cause": "racket_z",
+      "bpos": [
+        -0.011,
+        -0.573,
+        1.18
+      ],
+      "rpos": [
+        -0.035,
+        -0.569,
+        1.152
+      ],
+      "roll": 2.62,
+      "pitch": -1.12,
+      "est_w": [
+        0.8,
+        0.0
+      ],
+      "true_w": [
+        -0.33,
+        -0.26
+      ],
+      "rz_rng": [
+        1.01,
+        1.152
+      ],
+      "max_tilt": 12.59
+    },
+    {
+      "lane": 311,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 20.43,
+      "hits": 36,
+      "cause": "racket_z",
+      "bpos": [
+        -0.043,
+        -0.642,
+        1.173
+      ],
+      "rpos": [
+        -0.065,
+        -0.602,
+        1.151
+      ],
+      "roll": 4.15,
+      "pitch": -4.03,
+      "est_w": [
+        -0.86,
+        -2.3
+      ],
+      "true_w": [
+        -0.3,
+        -0.3
+      ],
+      "rz_rng": [
+        1.01,
+        1.151
+      ],
+      "max_tilt": 13.26
+    },
+    {
+      "lane": 312,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 18.75,
+      "hits": 32,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.016,
+        -0.709,
+        1.177
+      ],
+      "rpos": [
+        -0.006,
+        -0.597,
+        1.15
+      ],
+      "roll": 4.08,
+      "pitch": -0.62,
+      "est_w": [
+        1.29,
+        -3.09
+      ],
+      "true_w": [
+        0.3,
+        -0.3
+      ],
+      "rz_rng": [
+        1.011,
+        1.15
+      ],
+      "max_tilt": 14.05
+    },
+    {
+      "lane": 313,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 29.22,
+      "hits": 54,
+      "cause": "racket_z",
+      "bpos": [
+        0.128,
+        -0.516,
+        1.267
+      ],
+      "rpos": [
+        0.121,
+        -0.475,
+        1.15
+      ],
+      "roll": 1.75,
+      "pitch": 8.56,
+      "est_w": [
+        3.37,
+        -0.24
+      ],
+      "true_w": [
+        0.33,
+        -0.26
+      ],
+      "rz_rng": [
+        1.011,
+        1.15
+      ],
+      "max_tilt": 13.2
+    },
+    {
+      "lane": 314,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 21.4,
+      "hits": 42,
+      "cause": "racket_z",
+      "bpos": [
+        -0.071,
+        -0.63,
+        1.222
+      ],
+      "rpos": [
+        -0.101,
+        -0.587,
+        1.15
+      ],
+      "roll": 5.43,
+      "pitch": -3.39,
+      "est_w": [
+        -0.61,
+        -2.06
+      ],
+      "true_w": [
+        0.36,
+        -0.22
+      ],
+      "rz_rng": [
+        1.01,
+        1.15
+      ],
+      "max_tilt": 12.18
+    },
+    {
+      "lane": 316,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 15.71,
+      "hits": 31,
+      "cause": "racket_z",
+      "bpos": [
+        0.037,
+        -0.559,
+        1.223
+      ],
+      "rpos": [
+        0.041,
+        -0.537,
+        1.151
+      ],
+      "roll": 3.1,
+      "pitch": 3.56,
+      "est_w": [
+        -0.7,
+        0.0
+      ],
+      "true_w": [
+        0.4,
+        -0.14
+      ],
+      "rz_rng": [
+        1.009,
+        1.151
+      ],
+      "max_tilt": 12.87
+    },
+    {
+      "lane": 317,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 19.62,
+      "hits": 36,
+      "cause": "ball_high",
+      "bpos": [
+        -0.065,
+        -0.542,
+        1.501
+      ],
+      "rpos": [
+        -0.035,
+        -0.532,
+        1.085
+      ],
+      "roll": 3.51,
+      "pitch": 0.07,
+      "est_w": [
+        0.56,
+        0.0
+      ],
+      "true_w": [
+        0.41,
+        -0.09
+      ],
+      "rz_rng": [
+        1.012,
+        1.139
+      ],
+      "max_tilt": 9.79
+    },
+    {
+      "lane": 318,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 18.66,
+      "hits": 31,
+      "cause": "recontact",
+      "bpos": [
+        0.01,
+        -0.324,
+        1.098
+      ],
+      "rpos": [
+        0.038,
+        -0.336,
+        1.077
+      ],
+      "roll": -1.65,
+      "pitch": 3.25,
+      "est_w": [
+        0.57,
+        -0.42
+      ],
+      "true_w": [
+        0.42,
+        -0.05
+      ],
+      "rz_rng": [
+        1.01,
+        1.138
+      ],
+      "max_tilt": 11.54
+    },
+    {
+      "lane": 319,
+      "scen": "RealExact_W28_Dyn",
+      "sec": 54.56,
+      "hits": 96,
+      "cause": "racket_z",
+      "bpos": [
+        -0.066,
+        -0.698,
+        1.093
+      ],
+      "rpos": [
+        -0.09,
+        -0.596,
+        1.151
+      ],
+      "roll": 7.63,
+      "pitch": -5.72,
+      "est_w": [
+        -0.81,
+        -2.92
+      ],
+      "true_w": [
+        0.42,
+        0.0
+      ],
+      "rz_rng": [
+        1.012,
+        1.151
+      ],
+      "max_tilt": 13.01
+    },
+    {
+      "lane": 384,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 7.98,
+      "hits": 12,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.053,
+        -0.706,
+        1.056
+      ],
+      "rpos": [
+        -0.042,
+        -0.516,
+        1.122
+      ],
+      "roll": 3.17,
+      "pitch": -8.27,
+      "est_w": [
+        -3.48,
+        -0.36
+      ],
+      "true_w": [
+        -2.0,
+        -0.0
+      ],
+      "rz_rng": [
+        1.011,
+        1.133
+      ],
+      "max_tilt": 9.83
+    },
+    {
+      "lane": 385,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 18.65,
+      "hits": 32,
+      "cause": "recontact",
+      "bpos": [
+        -0.057,
+        -0.434,
+        1.054
+      ],
+      "rpos": [
+        -0.042,
+        -0.431,
+        1.031
+      ],
+      "roll": 2.68,
+      "pitch": -7.89,
+      "est_w": [
+        -3.05,
+        0.0
+      ],
+      "true_w": [
+        -1.99,
+        -0.22
+      ],
+      "rz_rng": [
+        1.013,
+        1.125
+      ],
+      "max_tilt": 11.65
+    },
+    {
+      "lane": 386,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 20.11,
+      "hits": 33,
+      "cause": "recontact",
+      "bpos": [
+        -0.069,
+        -0.393,
+        1.088
+      ],
+      "rpos": [
+        -0.06,
+        -0.429,
+        1.065
+      ],
+      "roll": 1.66,
+      "pitch": -6.07,
+      "est_w": [
+        -2.38,
+        -0.14
+      ],
+      "true_w": [
+        -1.95,
+        -0.45
+      ],
+      "rz_rng": [
+        1.014,
+        1.132
+      ],
+      "max_tilt": 9.19
+    },
+    {
+      "lane": 387,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 5.24,
+      "hits": 8,
+      "cause": "recontact",
+      "bpos": [
+        -0.148,
+        -0.502,
+        1.062
+      ],
+      "rpos": [
+        -0.173,
+        -0.446,
+        1.045
+      ],
+      "roll": 0.35,
+      "pitch": -14.2,
+      "est_w": [
+        -3.27,
+        -1.21
+      ],
+      "true_w": [
+        -1.89,
+        -0.66
+      ],
+      "rz_rng": [
+        1.009,
+        1.125
+      ],
+      "max_tilt": 14.2
+    },
+    {
+      "lane": 388,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 4.27,
+      "hits": 7,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.305,
+        -0.597,
+        1.146
+      ],
+      "rpos": [
+        -0.214,
+        -0.511,
+        1.082
+      ],
+      "roll": 2.04,
+      "pitch": -12.95,
+      "est_w": [
+        -3.56,
+        -1.21
+      ],
+      "true_w": [
+        -1.8,
+        -0.87
+      ],
+      "rz_rng": [
+        1.015,
+        1.144
+      ],
+      "max_tilt": 13.11
+    },
+    {
+      "lane": 389,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 5.86,
+      "hits": 12,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.068,
+        -0.706,
+        1.252
+      ],
+      "rpos": [
+        -0.026,
+        -0.54,
+        1.139
+      ],
+      "roll": 4.33,
+      "pitch": -3.16,
+      "est_w": [
+        -3.21,
+        -2.02
+      ],
+      "true_w": [
+        -1.69,
+        -1.06
+      ],
+      "rz_rng": [
+        1.011,
+        1.143
+      ],
+      "max_tilt": 11.03
+    },
+    {
+      "lane": 390,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 31.85,
+      "hits": 48,
+      "cause": "racket_z",
+      "bpos": [
+        -0.013,
+        -0.582,
+        1.32
+      ],
+      "rpos": [
+        -0.018,
+        -0.518,
+        1.15
+      ],
+      "roll": 12.71,
+      "pitch": 3.66,
+      "est_w": [
+        -1.78,
+        -2.1
+      ],
+      "true_w": [
+        -1.56,
+        -1.25
+      ],
+      "rz_rng": [
+        1.008,
+        1.15
+      ],
+      "max_tilt": 13.6
+    },
+    {
+      "lane": 391,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 16.59,
+      "hits": 32,
+      "cause": "racket_z",
+      "bpos": [
+        -0.063,
+        -0.609,
+        1.217
+      ],
+      "rpos": [
+        -0.069,
+        -0.575,
+        1.15
+      ],
+      "roll": 5.88,
+      "pitch": -0.87,
+      "est_w": [
+        -0.62,
+        -2.91
+      ],
+      "true_w": [
+        -1.41,
+        -1.41
+      ],
+      "rz_rng": [
+        1.015,
+        1.15
+      ],
+      "max_tilt": 11.44
+    },
+    {
+      "lane": 392,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 27.19,
+      "hits": 41,
+      "cause": "racket_z",
+      "bpos": [
+        0.043,
+        -0.627,
+        1.212
+      ],
+      "rpos": [
+        0.042,
+        -0.568,
+        1.15
+      ],
+      "roll": 2.05,
+      "pitch": 5.29,
+      "est_w": [
+        1.82,
+        -1.67
+      ],
+      "true_w": [
+        1.41,
+        -1.41
+      ],
+      "rz_rng": [
+        1.014,
+        1.15
+      ],
+      "max_tilt": 12.29
+    },
+    {
+      "lane": 393,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 3.31,
+      "hits": 7,
+      "cause": "racket_z",
+      "bpos": [
+        0.017,
+        -0.639,
+        1.199
+      ],
+      "rpos": [
+        0.019,
+        -0.588,
+        1.151
+      ],
+      "roll": 2.42,
+      "pitch": 3.15,
+      "est_w": [
+        1.98,
+        -3.22
+      ],
+      "true_w": [
+        1.56,
+        -1.25
+      ],
+      "rz_rng": [
+        1.013,
+        1.151
+      ],
+      "max_tilt": 9.45
+    },
+    {
+      "lane": 394,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 4.33,
+      "hits": 10,
+      "cause": "racket_z",
+      "bpos": [
+        0.003,
+        -0.575,
+        1.254
+      ],
+      "rpos": [
+        0.024,
+        -0.543,
+        1.15
+      ],
+      "roll": 2.74,
+      "pitch": 6.61,
+      "est_w": [
+        2.44,
+        -1.69
+      ],
+      "true_w": [
+        1.69,
+        -1.06
+      ],
+      "rz_rng": [
+        1.015,
+        1.15
+      ],
+      "max_tilt": 10.39
+    },
+    {
+      "lane": 395,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 3.29,
+      "hits": 7,
+      "cause": "racket_z",
+      "bpos": [
+        0.108,
+        -0.64,
+        1.22
+      ],
+      "rpos": [
+        0.094,
+        -0.574,
+        1.15
+      ],
+      "roll": -0.69,
+      "pitch": 4.8,
+      "est_w": [
+        3.47,
+        -1.5
+      ],
+      "true_w": [
+        1.8,
+        -0.87
+      ],
+      "rz_rng": [
+        1.014,
+        1.15
+      ],
+      "max_tilt": 12.0
+    },
+    {
+      "lane": 396,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 3.78,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.027,
+        -0.63,
+        1.219
+      ],
+      "rpos": [
+        0.034,
+        -0.577,
+        1.151
+      ],
+      "roll": 2.03,
+      "pitch": 5.44,
+      "est_w": [
+        3.17,
+        -1.02
+      ],
+      "true_w": [
+        1.89,
+        -0.66
+      ],
+      "rz_rng": [
+        1.016,
+        1.151
+      ],
+      "max_tilt": 10.99
+    },
+    {
+      "lane": 397,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 48.06,
+      "hits": 82,
+      "cause": "racket_z",
+      "bpos": [
+        0.025,
+        -0.603,
+        1.223
+      ],
+      "rpos": [
+        0.02,
+        -0.565,
+        1.151
+      ],
+      "roll": 2.6,
+      "pitch": 6.41,
+      "est_w": [
+        2.65,
+        -1.8
+      ],
+      "true_w": [
+        1.95,
+        -0.45
+      ],
+      "rz_rng": [
+        1.015,
+        1.151
+      ],
+      "max_tilt": 12.61
+    },
+    {
+      "lane": 398,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 4.73,
+      "hits": 9,
+      "cause": "racket_z",
+      "bpos": [
+        0.102,
+        -0.591,
+        1.193
+      ],
+      "rpos": [
+        0.103,
+        -0.529,
+        1.15
+      ],
+      "roll": -0.61,
+      "pitch": 7.41,
+      "est_w": [
+        3.35,
+        -0.32
+      ],
+      "true_w": [
+        1.99,
+        -0.22
+      ],
+      "rz_rng": [
+        1.011,
+        1.15
+      ],
+      "max_tilt": 12.46
+    },
+    {
+      "lane": 399,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 14.52,
+      "hits": 28,
+      "cause": "racket_z",
+      "bpos": [
+        0.075,
+        -0.549,
+        1.245
+      ],
+      "rpos": [
+        0.066,
+        -0.51,
+        1.151
+      ],
+      "roll": 2.61,
+      "pitch": 7.78,
+      "est_w": [
+        3.03,
+        -1.41
+      ],
+      "true_w": [
+        2.0,
+        0.0
+      ],
+      "rz_rng": [
+        1.012,
+        1.151
+      ],
+      "max_tilt": 12.61
+    },
+    {
+      "lane": 400,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 37.84,
+      "hits": 68,
+      "cause": "racket_z",
+      "bpos": [
+        0.031,
+        -0.614,
+        1.182
+      ],
+      "rpos": [
+        0.02,
+        -0.573,
+        1.151
+      ],
+      "roll": 3.19,
+      "pitch": 1.18,
+      "est_w": [
+        -0.3,
+        0.0
+      ],
+      "true_w": [
+        -0.48,
+        -0.0
+      ],
+      "rz_rng": [
+        1.011,
+        1.151
+      ],
+      "max_tilt": 13.88
+    },
+    {
+      "lane": 401,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 49.28,
+      "hits": 90,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.134,
+        -0.289,
+        1.297
+      ],
+      "rpos": [
+        0.099,
+        -0.31,
+        1.063
+      ],
+      "roll": -1.1,
+      "pitch": 8.17,
+      "est_w": [
+        -0.31,
+        0.0
+      ],
+      "true_w": [
+        -0.48,
+        -0.05
+      ],
+      "rz_rng": [
+        1.011,
+        1.147
+      ],
+      "max_tilt": 12.01
+    },
+    {
+      "lane": 402,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 21.3,
+      "hits": 35,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.355,
+        -0.331,
+        1.144
+      ],
+      "rpos": [
+        0.142,
+        -0.296,
+        1.109
+      ],
+      "roll": -5.74,
+      "pitch": 9.19,
+      "est_w": [
+        -0.11,
+        0.0
+      ],
+      "true_w": [
+        -0.47,
+        -0.11
+      ],
+      "rz_rng": [
+        1.012,
+        1.148
+      ],
+      "max_tilt": 14.33
+    },
+    {
+      "lane": 403,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 6.76,
+      "hits": 11,
+      "cause": "recontact",
+      "bpos": [
+        -0.012,
+        -0.395,
+        1.052
+      ],
+      "rpos": [
+        0.01,
+        -0.383,
+        1.029
+      ],
+      "roll": -2.0,
+      "pitch": -1.08,
+      "est_w": [
+        -0.45,
+        0.0
+      ],
+      "true_w": [
+        -0.45,
+        -0.16
+      ],
+      "rz_rng": [
+        1.009,
+        1.128
+      ],
+      "max_tilt": 8.7
+    },
+    {
+      "lane": 404,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 24.71,
+      "hits": 44,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.001,
+        -0.289,
+        1.069
+      ],
+      "rpos": [
+        0.054,
+        -0.313,
+        1.036
+      ],
+      "roll": -1.57,
+      "pitch": 0.97,
+      "est_w": [
+        0.49,
+        0.0
+      ],
+      "true_w": [
+        -0.43,
+        -0.21
+      ],
+      "rz_rng": [
+        1.013,
+        1.146
+      ],
+      "max_tilt": 13.07
+    },
+    {
+      "lane": 405,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 33.73,
+      "hits": 59,
+      "cause": "racket_z",
+      "bpos": [
+        -0.007,
+        -0.695,
+        1.203
+      ],
+      "rpos": [
+        -0.081,
+        -0.59,
+        1.15
+      ],
+      "roll": 6.33,
+      "pitch": -4.74,
+      "est_w": [
+        -1.56,
+        -2.45
+      ],
+      "true_w": [
+        -0.41,
+        -0.26
+      ],
+      "rz_rng": [
+        1.011,
+        1.15
+      ],
+      "max_tilt": 13.48
+    },
+    {
+      "lane": 406,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 15.86,
+      "hits": 26,
+      "cause": "ball_high",
+      "bpos": [
+        0.004,
+        -0.459,
+        1.5
+      ],
+      "rpos": [
+        -0.006,
+        -0.434,
+        1.044
+      ],
+      "roll": 0.6,
+      "pitch": -0.01,
+      "est_w": [
+        -0.24,
+        0.0
+      ],
+      "true_w": [
+        -0.38,
+        -0.3
+      ],
+      "rz_rng": [
+        1.01,
+        1.139
+      ],
+      "max_tilt": 11.31
+    },
+    {
+      "lane": 408,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 16.25,
+      "hits": 29,
+      "cause": "racket_z",
+      "bpos": [
+        0.031,
+        -0.535,
+        1.244
+      ],
+      "rpos": [
+        0.048,
+        -0.523,
+        1.151
+      ],
+      "roll": 2.98,
+      "pitch": 4.6,
+      "est_w": [
+        1.65,
+        0.0
+      ],
+      "true_w": [
+        0.34,
+        -0.34
+      ],
+      "rz_rng": [
+        1.012,
+        1.151
+      ],
+      "max_tilt": 12.5
+    },
+    {
+      "lane": 409,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 5.46,
+      "hits": 12,
+      "cause": "racket_z",
+      "bpos": [
+        0.02,
+        -0.563,
+        1.214
+      ],
+      "rpos": [
+        0.037,
+        -0.534,
+        1.151
+      ],
+      "roll": 3.09,
+      "pitch": 5.55,
+      "est_w": [
+        2.3,
+        -1.15
+      ],
+      "true_w": [
+        0.38,
+        -0.3
+      ],
+      "rz_rng": [
+        1.012,
+        1.151
+      ],
+      "max_tilt": 11.93
+    },
+    {
+      "lane": 410,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 39.61,
+      "hits": 69,
+      "cause": "recontact",
+      "bpos": [
+        0.086,
+        -0.365,
+        1.101
+      ],
+      "rpos": [
+        0.091,
+        -0.347,
+        1.08
+      ],
+      "roll": -2.91,
+      "pitch": 6.3,
+      "est_w": [
+        0.19,
+        -0.39
+      ],
+      "true_w": [
+        0.41,
+        -0.26
+      ],
+      "rz_rng": [
+        1.008,
+        1.15
+      ],
+      "max_tilt": 13.87
+    },
+    {
+      "lane": 411,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 30.39,
+      "hits": 54,
+      "cause": "ball_high",
+      "bpos": [
+        -0.053,
+        -0.55,
+        1.502
+      ],
+      "rpos": [
+        -0.041,
+        -0.502,
+        1.073
+      ],
+      "roll": 6.13,
+      "pitch": -4.19,
+      "est_w": [
+        -0.92,
+        -2.03
+      ],
+      "true_w": [
+        0.43,
+        -0.21
+      ],
+      "rz_rng": [
+        1.011,
+        1.141
+      ],
+      "max_tilt": 10.32
+    },
+    {
+      "lane": 412,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 43.21,
+      "hits": 78,
+      "cause": "recontact",
+      "bpos": [
+        0.02,
+        -0.468,
+        1.108
+      ],
+      "rpos": [
+        0.032,
+        -0.449,
+        1.086
+      ],
+      "roll": 4.74,
+      "pitch": 3.95,
+      "est_w": [
+        0.89,
+        -1.26
+      ],
+      "true_w": [
+        0.45,
+        -0.16
+      ],
+      "rz_rng": [
+        1.012,
+        1.149
+      ],
+      "max_tilt": 12.93
+    },
+    {
+      "lane": 413,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 37.51,
+      "hits": 69,
+      "cause": "racket_z",
+      "bpos": [
+        -0.084,
+        -0.576,
+        1.282
+      ],
+      "rpos": [
+        -0.128,
+        -0.555,
+        1.151
+      ],
+      "roll": 7.57,
+      "pitch": -6.88,
+      "est_w": [
+        -1.35,
+        -1.99
+      ],
+      "true_w": [
+        0.47,
+        -0.11
+      ],
+      "rz_rng": [
+        1.01,
+        1.151
+      ],
+      "max_tilt": 12.68
+    },
+    {
+      "lane": 414,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 13.64,
+      "hits": 24,
+      "cause": "racket_z",
+      "bpos": [
+        -0.009,
+        -0.585,
+        1.172
+      ],
+      "rpos": [
+        -0.023,
+        -0.567,
+        1.15
+      ],
+      "roll": 2.97,
+      "pitch": 0.19,
+      "est_w": [
+        0.81,
+        0.0
+      ],
+      "true_w": [
+        0.48,
+        -0.05
+      ],
+      "rz_rng": [
+        1.013,
+        1.15
+      ],
+      "max_tilt": 12.2
+    },
+    {
+      "lane": 415,
+      "scen": "RealTwin_W32_Dyn",
+      "sec": 25.11,
+      "hits": 46,
+      "cause": "racket_z",
+      "bpos": [
+        0.008,
+        -0.553,
+        1.216
+      ],
+      "rpos": [
+        0.017,
+        -0.536,
+        1.15
+      ],
+      "roll": 3.61,
+      "pitch": 2.79,
+      "est_w": [
+        -0.23,
+        0.0
+      ],
+      "true_w": [
+        0.48,
+        0.0
+      ],
+      "rz_rng": [
+        1.012,
+        1.15
+      ],
+      "max_tilt": 12.28
+    },
+    {
+      "lane": 672,
+      "scen": "CleanPW_ConePosX_3p2",
+      "sec": 4.22,
+      "hits": 10,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.035,
+        -0.702,
+        1.217
+      ],
+      "rpos": [
+        -0.05,
+        -0.611,
+        1.147
+      ],
+      "roll": 3.9,
+      "pitch": 5.91,
+      "est_w": [
+        2.26,
+        -2.26
+      ],
+      "true_w": [
+        2.26,
+        -2.26
+      ],
+      "rz_rng": [
+        1.018,
+        1.147
+      ],
+      "max_tilt": 10.65
+    },
+    {
+      "lane": 673,
+      "scen": "CleanPW_ConePosX_3p2",
+      "sec": 3.31,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        -0.001,
+        -0.571,
+        1.252
+      ],
+      "rpos": [
+        0.001,
+        -0.554,
+        1.15
+      ],
+      "roll": 3.32,
+      "pitch": 4.84,
+      "est_w": [
+        2.32,
+        -2.21
+      ],
+      "true_w": [
+        2.32,
+        -2.2
+      ],
+      "rz_rng": [
+        1.016,
+        1.15
+      ],
+      "max_tilt": 9.62
+    },
+    {
+      "lane": 674,
+      "scen": "CleanPW_ConePosX_3p2",
+      "sec": 3.29,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.004,
+        -0.579,
+        1.204
+      ],
+      "rpos": [
+        0.002,
+        -0.557,
+        1.15
+      ],
+      "roll": 3.18,
+      "pitch": 5.62,
+      "est_w": [
+        2.38,
+        -2.15
+      ],
+      "true_w": [
+        2.37,
+        -2.15
+      ],
+      "rz_rng": [
+        1.018,
+        1.15
+      ],
+      "max_tilt": 9.88
+    },
+    {
+      "lane": 675,
+      "scen": "CleanPW_ConePosX_3p2",
+      "sec": 3.29,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.006,
+        -0.567,
+        1.236
+      ],
+      "rpos": [
+        0.007,
+        -0.551,
+        1.151
+      ],
+      "roll": 3.06,
+      "pitch": 5.61,
+      "est_w": [
+        2.43,
+        -2.08
+      ],
+      "true_w": [
+        2.43,
+        -2.08
+      ],
+      "rz_rng": [
+        1.02,
+        1.151
+      ],
+      "max_tilt": 9.63
+    },
+    {
+      "lane": 676,
+      "scen": "CleanPW_ConePosX_3p2",
+      "sec": 3.31,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.002,
+        -0.558,
+        1.263
+      ],
+      "rpos": [
+        0.007,
+        -0.544,
+        1.15
+      ],
+      "roll": 2.69,
+      "pitch": 5.63,
+      "est_w": [
+        2.44,
+        -1.99
+      ],
+      "true_w": [
+        2.48,
+        -2.02
+      ],
+      "rz_rng": [
+        1.016,
+        1.15
+      ],
+      "max_tilt": 9.62
+    },
+    {
+      "lane": 736,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 8.01,
+      "hits": 16,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.018,
+        -0.686,
+        1.0
+      ],
+      "rpos": [
+        -0.077,
+        -0.498,
+        1.112
+      ],
+      "roll": 2.74,
+      "pitch": -6.59,
+      "est_w": [
+        -3.72,
+        -0.34
+      ],
+      "true_w": [
+        -2.0,
+        -0.0
+      ],
+      "rz_rng": [
+        1.018,
+        1.123
+      ],
+      "max_tilt": 10.81
+    },
+    {
+      "lane": 737,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 17.99,
+      "hits": 33,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.134,
+        -0.631,
+        0.994
+      ],
+      "rpos": [
+        -0.006,
+        -0.517,
+        1.138
+      ],
+      "roll": 1.98,
+      "pitch": -17.19,
+      "est_w": [
+        -2.93,
+        -0.08
+      ],
+      "true_w": [
+        -1.99,
+        -0.22
+      ],
+      "rz_rng": [
+        1.018,
+        1.142
+      ],
+      "max_tilt": 17.3
+    },
+    {
+      "lane": 738,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 22.77,
+      "hits": 41,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.093,
+        -0.289,
+        1.144
+      ],
+      "rpos": [
+        -0.028,
+        -0.409,
+        1.061
+      ],
+      "roll": -0.77,
+      "pitch": -2.36,
+      "est_w": [
+        -1.29,
+        -0.14
+      ],
+      "true_w": [
+        -1.95,
+        -0.45
+      ],
+      "rz_rng": [
+        1.015,
+        1.142
+      ],
+      "max_tilt": 11.3
+    },
+    {
+      "lane": 740,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 9.25,
+      "hits": 17,
+      "cause": "recontact",
+      "bpos": [
+        -0.017,
+        -0.345,
+        1.139
+      ],
+      "rpos": [
+        0.008,
+        -0.412,
+        1.119
+      ],
+      "roll": 2.63,
+      "pitch": 1.77,
+      "est_w": [
+        -3.79,
+        -1.03
+      ],
+      "true_w": [
+        -1.8,
+        -0.87
+      ],
+      "rz_rng": [
+        1.019,
+        1.149
+      ],
+      "max_tilt": 11.46
+    },
+    {
+      "lane": 741,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 20.03,
+      "hits": 38,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.209,
+        -0.443,
+        0.991
+      ],
+      "rpos": [
+        0.07,
+        -0.463,
+        1.097
+      ],
+      "roll": -0.73,
+      "pitch": 2.61,
+      "est_w": [
+        0.08,
+        -2.01
+      ],
+      "true_w": [
+        -1.69,
+        -1.06
+      ],
+      "rz_rng": [
+        1.02,
+        1.145
+      ],
+      "max_tilt": 11.76
+    },
+    {
+      "lane": 742,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 32.19,
+      "hits": 64,
+      "cause": "racket_z",
+      "bpos": [
+        -0.058,
+        -0.635,
+        1.224
+      ],
+      "rpos": [
+        -0.063,
+        -0.571,
+        1.151
+      ],
+      "roll": 5.89,
+      "pitch": -2.68,
+      "est_w": [
+        -2.57,
+        -3.06
+      ],
+      "true_w": [
+        -1.56,
+        -1.25
+      ],
+      "rz_rng": [
+        1.018,
+        1.151
+      ],
+      "max_tilt": 12.35
+    },
+    {
+      "lane": 743,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 31.12,
+      "hits": 61,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.09,
+        -0.703,
+        1.129
+      ],
+      "rpos": [
+        -0.089,
+        -0.603,
+        1.148
+      ],
+      "roll": 6.03,
+      "pitch": 1.58,
+      "est_w": [
+        -0.4,
+        -4.48
+      ],
+      "true_w": [
+        -1.41,
+        -1.41
+      ],
+      "rz_rng": [
+        1.018,
+        1.148
+      ],
+      "max_tilt": 12.68
+    },
+    {
+      "lane": 744,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 53.34,
+      "hits": 103,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.252,
+        -0.29,
+        1.371
+      ],
+      "rpos": [
+        -0.089,
+        -0.354,
+        1.025
+      ],
+      "roll": 0.54,
+      "pitch": -1.58,
+      "est_w": [
+        1.53,
+        -1.19
+      ],
+      "true_w": [
+        1.41,
+        -1.41
+      ],
+      "rz_rng": [
+        1.019,
+        1.146
+      ],
+      "max_tilt": 14.14
+    },
+    {
+      "lane": 745,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 3.29,
+      "hits": 8,
+      "cause": "racket_z",
+      "bpos": [
+        0.025,
+        -0.567,
+        1.221
+      ],
+      "rpos": [
+        0.032,
+        -0.549,
+        1.151
+      ],
+      "roll": 2.14,
+      "pitch": 5.7,
+      "est_w": [
+        1.58,
+        -1.69
+      ],
+      "true_w": [
+        1.56,
+        -1.25
+      ],
+      "rz_rng": [
+        1.02,
+        1.151
+      ],
+      "max_tilt": 10.16
+    },
+    {
+      "lane": 746,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 11.65,
+      "hits": 21,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.024,
+        -0.701,
+        1.205
+      ],
+      "rpos": [
+        0.02,
+        -0.589,
+        1.141
+      ],
+      "roll": 3.11,
+      "pitch": 7.67,
+      "est_w": [
+        3.33,
+        -2.21
+      ],
+      "true_w": [
+        1.69,
+        -1.06
+      ],
+      "rz_rng": [
+        1.02,
+        1.147
+      ],
+      "max_tilt": 14.81
+    },
+    {
+      "lane": 747,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 4.16,
+      "hits": 8,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        -0.057,
+        -0.709,
+        1.162
+      ],
+      "rpos": [
+        -0.035,
+        -0.601,
+        1.129
+      ],
+      "roll": 3.44,
+      "pitch": 5.72,
+      "est_w": [
+        1.56,
+        -1.17
+      ],
+      "true_w": [
+        1.8,
+        -0.87
+      ],
+      "rz_rng": [
+        1.019,
+        1.148
+      ],
+      "max_tilt": 11.92
+    },
+    {
+      "lane": 748,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 11.84,
+      "hits": 25,
+      "cause": "racket_z",
+      "bpos": [
+        -0.015,
+        -0.558,
+        1.216
+      ],
+      "rpos": [
+        -0.021,
+        -0.552,
+        1.151
+      ],
+      "roll": 4.27,
+      "pitch": 6.31,
+      "est_w": [
+        2.58,
+        -1.75
+      ],
+      "true_w": [
+        1.89,
+        -0.66
+      ],
+      "rz_rng": [
+        1.022,
+        1.151
+      ],
+      "max_tilt": 12.55
+    },
+    {
+      "lane": 750,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 11.71,
+      "hits": 25,
+      "cause": "racket_z",
+      "bpos": [
+        0.025,
+        -0.538,
+        1.255
+      ],
+      "rpos": [
+        0.027,
+        -0.53,
+        1.15
+      ],
+      "roll": 2.37,
+      "pitch": 9.26,
+      "est_w": [
+        3.77,
+        -0.68
+      ],
+      "true_w": [
+        1.99,
+        -0.22
+      ],
+      "rz_rng": [
+        1.021,
+        1.15
+      ],
+      "max_tilt": 13.47
+    },
+    {
+      "lane": 752,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 25.39,
+      "hits": 50,
+      "cause": "racket_z",
+      "bpos": [
+        0.022,
+        -0.586,
+        1.237
+      ],
+      "rpos": [
+        0.018,
+        -0.559,
+        1.15
+      ],
+      "roll": 3.46,
+      "pitch": 2.24,
+      "est_w": [
+        0.46,
+        -1.41
+      ],
+      "true_w": [
+        -0.48,
+        -0.0
+      ],
+      "rz_rng": [
+        1.019,
+        1.15
+      ],
+      "max_tilt": 14.15
+    },
+    {
+      "lane": 753,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 6.58,
+      "hits": 14,
+      "cause": "ball_high",
+      "bpos": [
+        0.045,
+        -0.378,
+        1.502
+      ],
+      "rpos": [
+        0.058,
+        -0.361,
+        1.06
+      ],
+      "roll": -1.36,
+      "pitch": 1.55,
+      "est_w": [
+        -0.47,
+        -0.05
+      ],
+      "true_w": [
+        -0.48,
+        -0.05
+      ],
+      "rz_rng": [
+        1.021,
+        1.14
+      ],
+      "max_tilt": 9.97
+    },
+    {
+      "lane": 755,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 10.49,
+      "hits": 22,
+      "cause": "racket_z",
+      "bpos": [
+        -0.031,
+        -0.592,
+        1.228
+      ],
+      "rpos": [
+        -0.057,
+        -0.559,
+        1.151
+      ],
+      "roll": 6.37,
+      "pitch": -1.68,
+      "est_w": [
+        -0.5,
+        -0.45
+      ],
+      "true_w": [
+        -0.45,
+        -0.16
+      ],
+      "rz_rng": [
+        1.017,
+        1.151
+      ],
+      "max_tilt": 12.81
+    },
+    {
+      "lane": 756,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 12.0,
+      "hits": 24,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.019,
+        -0.289,
+        1.267
+      ],
+      "rpos": [
+        0.0,
+        -0.359,
+        1.041
+      ],
+      "roll": -4.56,
+      "pitch": 4.13,
+      "est_w": [
+        -0.43,
+        -0.21
+      ],
+      "true_w": [
+        -0.43,
+        -0.21
+      ],
+      "rz_rng": [
+        1.019,
+        1.147
+      ],
+      "max_tilt": 11.77
+    },
+    {
+      "lane": 757,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 26.28,
+      "hits": 50,
+      "cause": "other(xy_oob)",
+      "bpos": [
+        0.033,
+        -0.702,
+        1.222
+      ],
+      "rpos": [
+        -0.014,
+        -0.552,
+        1.104
+      ],
+      "roll": 2.36,
+      "pitch": 0.46,
+      "est_w": [
+        -0.42,
+        -0.26
+      ],
+      "true_w": [
+        -0.41,
+        -0.26
+      ],
+      "rz_rng": [
+        1.019,
+        1.149
+      ],
+      "max_tilt": 14.57
+    },
+    {
+      "lane": 759,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 43.73,
+      "hits": 86,
+      "cause": "racket_z",
+      "bpos": [
+        -0.023,
+        -0.59,
+        1.245
+      ],
+      "rpos": [
+        -0.044,
+        -0.576,
+        1.151
+      ],
+      "roll": 3.97,
+      "pitch": -0.58,
+      "est_w": [
+        -0.27,
+        -0.66
+      ],
+      "true_w": [
+        -0.34,
+        -0.34
+      ],
+      "rz_rng": [
+        1.016,
+        1.151
+      ],
+      "max_tilt": 13.01
+    },
+    {
+      "lane": 761,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 9.84,
+      "hits": 18,
+      "cause": "racket_z",
+      "bpos": [
+        -0.005,
+        -0.657,
+        1.232
+      ],
+      "rpos": [
+        -0.025,
+        -0.602,
+        1.151
+      ],
+      "roll": 2.39,
+      "pitch": -1.01,
+      "est_w": [
+        0.36,
+        -0.36
+      ],
+      "true_w": [
+        0.38,
+        -0.3
+      ],
+      "rz_rng": [
+        1.018,
+        1.151
+      ],
+      "max_tilt": 13.32
+    },
+    {
+      "lane": 762,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 55.24,
+      "hits": 108,
+      "cause": "racket_z",
+      "bpos": [
+        -0.007,
+        -0.579,
+        1.19
+      ],
+      "rpos": [
+        -0.016,
+        -0.557,
+        1.152
+      ],
+      "roll": 3.88,
+      "pitch": 1.82,
+      "est_w": [
+        0.4,
+        -0.25
+      ],
+      "true_w": [
+        0.41,
+        -0.26
+      ],
+      "rz_rng": [
+        1.014,
+        1.152
+      ],
+      "max_tilt": 13.58
+    },
+    {
+      "lane": 763,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 24.04,
+      "hits": 45,
+      "cause": "recontact",
+      "bpos": [
+        0.078,
+        -0.372,
+        1.128
+      ],
+      "rpos": [
+        0.091,
+        -0.347,
+        1.107
+      ],
+      "roll": -2.17,
+      "pitch": 7.49,
+      "est_w": [
+        0.47,
+        -0.22
+      ],
+      "true_w": [
+        0.43,
+        -0.21
+      ],
+      "rz_rng": [
+        1.015,
+        1.148
+      ],
+      "max_tilt": 14.46
+    },
+    {
+      "lane": 764,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 17.56,
+      "hits": 35,
+      "cause": "racket_z",
+      "bpos": [
+        -0.032,
+        -0.593,
+        1.206
+      ],
+      "rpos": [
+        -0.05,
+        -0.575,
+        1.15
+      ],
+      "roll": 4.49,
+      "pitch": -0.25,
+      "est_w": [
+        0.28,
+        -0.87
+      ],
+      "true_w": [
+        0.45,
+        -0.16
+      ],
+      "rz_rng": [
+        1.016,
+        1.15
+      ],
+      "max_tilt": 12.4
+    },
+    {
+      "lane": 766,
+      "scen": "CleanPW_W32_Dyn",
+      "sec": 21.15,
+      "hits": 43,
+      "cause": "racket_z",
+      "bpos": [
+        -0.091,
+        -0.581,
+        1.244
+      ],
+      "rpos": [
+        -0.118,
+        -0.552,
+        1.151
+      ],
+      "roll": 7.67,
+      "pitch": -6.61,
+      "est_w": [
+        -1.09,
+        -1.98
+      ],
+      "true_w": [
+        0.48,
+        -0.05
+      ],
+      "rz_rng": [
+        1.017,
+        1.151
+      ],
+      "max_tilt": 13.19
+    }
+  ]
+}

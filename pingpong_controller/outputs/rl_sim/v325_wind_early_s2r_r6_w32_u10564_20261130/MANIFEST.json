@@ -1,0 +1,142 @@
+{
+  "name": "V325 wind-early Sim2Real High-Wind s2r_r6_v12 W3.2 u10564 candidate",
+  "public_version": "V325-wind-early-s2r-r6-w32-u10564",
+  "saved_at": "2026-11-30T18:15:00+08:00",
+  "status": "Stage-3 W=3.2 m/s high-wind milestone (4.5 m/s unclipped wind obs + +/-15.0 deg pose authority): 100.0% strict 60s across ALL zero-wind S2R benchmarks (RealExact_0w, RealHard_0w, RealSoft_0w, P_cold_0w = 128/128), RealExact +X 1.6/2.4/2.8 & -X 2.8, RealTwin +X/-X 3.2 m/s, CleanPW 2.4/2.8/3.2 +X & -X, CleanPW Cone +/-X 2.8, and CleanPW Cone -X 3.2 (20/24 60s regimes at 100.0% strict); CleanPW Cone +X 3.2 = 84.4%; training-distribution 512x25s @ W=3.2 deterministic ALL = 94.7% (DR=OFF 98.3%, DR=ON 91.8%), RealTwin = 100.0%, ConstPEAK = 93.0%, Dynamic = 88.2% (DR=OFF 96.0%). Uses the exact same r6 contract as u7832 (obs_wind_max_m_s=4.5, RP_limit_deg=15.0); register as separate profile leaving u7447 and u7832 untouched.",
+  "actual_update": 10564,
+  "stage": 16,
+  "high_wind_curriculum_stage": {
+    "id": 0,
+    "active_max_speed_m_s": 3.2,
+    "dr_scale": 0.65,
+    "wind_dr_fraction": 0.50
+  },
+  "true_step": 8428453888,
+  "optimizer_steps": {
+    "opt_t": 644380,
+    "actor_t": 9344
+  },
+  "lineage": [
+    "V325 S15 u14400 (fd9def8f5fdb511e1543cbcca264e0021738ff07c6425e8d393cb1c240918e97)",
+    "V325 single5 u416 provisional baseline (97c89251fe8a54b193f7a9348799cf3fab58b487322a5cdfc27cc51fe2a49dce)",
+    "V325 wind-early r5_fast u6247 (e9591ce1eabb2100be31a4a73e58c8a1b2c4bc97c3100edfa5fdf49698ab9666)",
+    "V325 wind-early s2r_v2 S09 u7447 (a40da56cefb1cc6a8928a8199667cf1379a0bbdac9326949befd15a3bc089bcd)",
+    "V325 wind-early s2r_r6_fast W2.8 u7832 (cdb2967ec4b3706502d7417d27b11925709d216e49c746fd7c3922f72efdf99a)",
+    "V325 wind-early s2r_r6_v4 W2.8 best_pareto u8491 (clean startup replay anchor)",
+    "V325 wind-early s2r_r6_v8b W3.0 stage_graduated u9926",
+    "V325 wind-early s2r_r6_v11 W3.2 best_pareto u10268 (Bellman suicide trap fix)",
+    "V325 wind-early s2r_r6_v12 W3.2 best_pareto u10564 (b99698187792468499493e3220c18111ac741d36319e7d7e46de8aee8eeeac63)"
+  ],
+  "files": {
+    "model.pkl": {
+      "source": "pingpong_controller/outputs/rl_sim/fplc_wind_early_20261130_s2r_r6_v12/best_pareto_w32_u00010564.pkl",
+      "bytes": 4542792,
+      "sha256": "b99698187792468499493e3220c18111ac741d36319e7d7e46de8aee8eeeac63"
+    },
+    "evaluation_768x60s.json": {
+      "sha256": "1f2ed49bf2384b4c47e46b4634988f3f3abe3ef2468ee9eb0376c4ed47b96723"
+    },
+    "r6_numpy_inference.py": {
+      "description": "Standalone zero-JAX NumPy encoder + actor verified max_action_diff=8.35e-7 vs JAX high_wind_r6 (N=256, 0..4.5 m/s)"
+    },
+    "deployment_contract.json": {
+      "description": "Ready-to-register fplc_simcode12_model_contracts.json profile entry for fplc_gpu0_v325_wind_early_s2r_r6_w32_u10564"
+    },
+    "DEPLOYMENT_R6_GUIDE.md": {
+      "description": "Real-robot integration checklist, u7832 -> u10564 progression, and OptiTrack wind-feature noise notes"
+    }
+  },
+  "architecture": {
+    "actor_critic_action": [120, 453, 7],
+    "actor_layers": {
+      "l1": [120, 282],
+      "l2": [282, 282],
+      "l3": [282, 282],
+      "out": [282, 7]
+    },
+    "activation": "tanh (l1, l2, l3), linear (out)",
+    "requires_actor_runtime": "single5_highwind120_4p5ms_v1",
+    "obs_wind_max_m_s": 4.5,
+    "wind_feature_deadband_m_s": 1.25,
+    "wind_feature_activation_width_m_s": 0.35,
+    "residual_network": false,
+    "BC": 0,
+    "privileged_wind_in_actor": false,
+    "drop_in_compatible_with_u7832": true,
+    "drop_in_compatible_with_u7447": false,
+    "numpy_jax_parity": {
+      "n_samples": 256,
+      "max_obs120_abs_diff": 4.798e-06,
+      "max_action_abs_diff": 8.345e-07,
+      "mean_action_abs_diff": 1.493e-07
+    }
+  },
+  "control_and_physics": {
+    "control_dt_s": 0.005,
+    "simulation_dt_s": 0.001,
+    "ball_obs_hz": 90,
+    "ball_mass_kg": 0.004,
+    "RP_limit_deg": 15.0,
+    "workspace_xyz_m": {
+      "x": [-0.348, 0.348],
+      "y": [-0.7, -0.28],
+      "z": [1.0, 1.15]
+    },
+    "arm_vel_limit_deg_s": [210, 210, 240, 240, 300, 300, 300],
+    "trained_wind_domain": {
+      "active_max_speed_m_s": 3.2,
+      "obs_wind_max_m_s": 4.5,
+      "force_limit_n": 0.025,
+      "wind_y_nonpositive": true,
+      "x_axis_half_angle_deg": 45.0,
+      "onset_mode": "stratified_wide (post-hit-5 delays: 70% early 5..100, 25% mid 300..1000, 5% late 2000..15000 steps; 1.0s ramp)"
+    }
+  },
+  "reference_source_sha256": {
+    "pingpong_controller/tools/rl_sim/moz1_pd_1ms_v98.xml": "ace35229f4d643410a95481719c962e3b8ad172c2eba5901ee3d3e76e966ad8a",
+    "pingpong_controller/tools/rl_sim/fixed_plane_wind_history.py": "7db5cd69cd6238edc656a2e3be1d55eac646c0961a7020382d39affa3a2d3558",
+    "pingpong_controller/outputs/rl_sim/v325_single5_early_stability_20261126_r1/high_wind_r6.py": "2511a34d924e9d5d8abd5839e9e275f12a56669ae2b49ce7e83a4a98e6c39192",
+    "pingpong_controller/outputs/rl_sim/v325_single5_early_stability_20261126_r1/sim2real_r6.py": "a7f09923e6804f29bb3d5ed478a0604f42e5fd3fe919c1dfa73afe63bbd466d3",
+    "pingpong_controller/outputs/rl_sim/v325_single5_early_stability_20261126_r1/train_sim2real_r6.py": "290a22812f594094aefdf7679847505955a59f614eccea81bad8a5b4922cab75",
+    "pingpong_controller/outputs/rl_sim/v325_single5_early_stability_20261126_r1/TRAIN_PLAN_S2R_R6_V12.json": "aa05743d3c2c4de0fc2ce352d7085aeb95ca15a68ca4a1795ec84fe82f8bd509",
+    "pingpong_controller/outputs/rl_sim/v325_single5_early_stability_20261126_r1/clean_startup_replay_obs_u8491.npy": "020cf915792d066a3e39465d0836213ba135bfa297b71ffde131fb90557de5a6"
+  },
+  "evaluation_768x60s_summary": {
+    "RealExact_0w": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 10.1, "in_band_pct": 96.1},
+    "RealHard_0w": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 10.3, "in_band_pct": 95.3},
+    "RealSoft_0w": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 8.8, "in_band_pct": 89.9},
+    "P_cold_0w": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 3.9, "in_band_pct": 97.3},
+    "RealExact_PosX_1p6": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 9.3, "tilt_p95_deg": 7.4},
+    "RealExact_PosX_2p4": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 10.2, "tilt_p95_deg": 8.5},
+    "RealExact_PosX_2p8": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 10.9, "tilt_p95_deg": 9.2},
+    "RealExact_NegX_2p8": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 22.7, "tilt_p95_deg": 6.0},
+    "RealTwin_PosX_3p2": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 12.4, "tilt_p95_deg": 9.8},
+    "RealTwin_NegX_3p2": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 25.4, "tilt_p95_deg": 6.5},
+    "CleanPW_PosX_2p4": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 3.3, "tilt_p95_deg": 9.1},
+    "CleanPW_NegX_2p4": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 8.7, "tilt_p95_deg": 6.5},
+    "CleanPW_PosX_2p8": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 2.7, "tilt_p95_deg": 9.5},
+    "CleanPW_NegX_2p8": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 8.3, "tilt_p95_deg": 6.6},
+    "CleanPW_ConePosX_2p8": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 12.6, "tilt_p95_deg": 10.5},
+    "CleanPW_ConeNegX_2p8": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 11.7, "tilt_p95_deg": 8.4},
+    "CleanPW_PosX_3p2": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 4.6, "tilt_p95_deg": 10.2},
+    "CleanPW_NegX_3p2": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 9.9, "tilt_p95_deg": 6.8},
+    "CleanPW_ConePosX_3p2": {"phys_60s_pct": 84.4, "strict_60s_pct": 84.4, "center_rms_mm": 12.3, "tilt_p95_deg": 10.9},
+    "CleanPW_ConeNegX_3p2": {"phys_60s_pct": 100.0, "strict_60s_pct": 100.0, "center_rms_mm": 11.5, "tilt_p95_deg": 9.3},
+    "CleanPW_W32_Dyn_60s_stress": {"phys_60s_pct": 25.0, "strict_60s_pct": 25.0, "center_rms_mm": 15.1, "tilt_p95_deg": 8.8},
+    "RealTwin_W32_Dyn_60s_stress": {"phys_60s_pct": 3.1, "strict_60s_pct": 3.1, "center_rms_mm": 17.7, "tilt_p95_deg": 8.0}
+  },
+  "evaluation_512x25s_train_dist_w32_summary": {
+    "ALL_phys_pct": 94.7,
+    "ALL_strict_pct": 91.8,
+    "ALL_DR_OFF_pct": 98.3,
+    "ALL_DR_ON_pct": 91.8,
+    "RealTwin_pct": 100.0,
+    "CleanDR_pct": 98.0,
+    "ConstPEAK_pct": 93.0,
+    "ConstPEAK_DR_OFF_pct": 97.2,
+    "ConstPEAK_DR_ON_pct": 87.7,
+    "Dynamic_pct": 88.2,
+    "Dynamic_DR_OFF_pct": 96.0,
+    "Dynamic_DR_ON_pct": 80.8
+  }
+}
