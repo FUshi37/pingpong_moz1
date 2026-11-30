@@ -711,13 +711,19 @@ class Mobile7DoFRLenv:
         ee_p = d_next.site_xpos[self.ee_site]
         ecc = jnp.linalg.norm(true_bp[:2] - ee_p[:2])
 
-        # Landing reward paid on every bounce after Hit 1
+        # Landing reward: strictly normalized by flight duration and gated on commanded target_T
+        # (eliminates low micro-bouncing reward-hacking; rewards accurate landing at commanded T!)
+        dt_abs = jnp.abs(dt_err)
+        time_gate = jnp.exp(-jnp.square(dt_abs / 0.045))
+        t_norm = jnp.clip(dt_flight / 0.52, 0.3, 1.35)
         r_land = jnp.where(
             new_hit & has_prev_hit,
-            8.0 * jnp.exp(-jnp.square(land_err_norm / 0.045))
-            + 3.0 * jnp.exp(-jnp.square(dt_err / 0.040))
-            + 2.0 * jnp.exp(-jnp.square(ecc / 0.030))
-            - 20.0 * land_err_norm,
+            t_norm * (
+                11.0 * jnp.exp(-jnp.square(land_err_norm / 0.040)) * time_gate
+                + 2.5 * jnp.exp(-jnp.square(ecc / 0.030)) * time_gate
+            )
+            - 24.0 * land_err_norm
+            - 38.0 * dt_abs,
             0.0,
         )
         # First hit credit (centered clean strike)
@@ -753,11 +759,13 @@ class Mobile7DoFRLenv:
         obs_vout_body = jnp.array([c_h * ball_obs_v[0] + s_h * ball_obs_v[1], -s_h * ball_obs_v[0] + c_h * ball_obs_v[1], ball_obs_v[2]], dtype=jnp.float32)
         dep_err_true = true_vout_body - st.hit_cmd_vout_body
         dep_err_obs = obs_vout_body - st.hit_cmd_vout_body
+        xy_dep_err = jnp.linalg.norm(dep_err_true[:2])
+        vz_dep_err = jnp.abs(dep_err_true[2])
         r_dep = jnp.where(
             do_dep_check,
-            7.0 * jnp.exp(-jnp.sum(jnp.square(dep_err_true[:2])) / (0.16 ** 2))
-            + 4.0 * jnp.exp(-jnp.square(dep_err_true[2]) / (0.22 ** 2))
-            - 5.0 * jnp.linalg.norm(dep_err_true[:2]),
+            9.0 * jnp.exp(-jnp.square(xy_dep_err / 0.14)) * jnp.exp(-jnp.square(vz_dep_err / 0.20))
+            - 6.0 * xy_dep_err
+            - 11.0 * vz_dep_err,
             0.0,
         )
         # Shift history ring and push immediate departure residual 35ms after Hit k (adaptation starts immediately!)

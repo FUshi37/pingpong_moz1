@@ -753,10 +753,10 @@ class ContinuousTwoStepCoPlanner(UpperController):
       z[8]: ly   in [-0.565, -0.385] Hit-(k+1) body-frame Y pre-positioning [m]
     """
 
-    _Z_LO = np.array([0.00, 0.00, 0.00, -0.22, 0.65, 0.65, 0.44, -0.115, -0.565], dtype=np.float64)
-    _Z_HI = np.array([1.15, 1.15, 2.60, +0.22, 1.25, 1.25, 0.66, +0.115, -0.385], dtype=np.float64)
+    _Z_LO = np.array([0.00, 0.00, 0.00, -0.22, 0.65, 0.65, 0.42, -0.115, -0.565], dtype=np.float64)
+    _Z_HI = np.array([1.15, 1.15, 2.60, +0.22, 1.25, 1.25, 0.68, +0.115, -0.385], dtype=np.float64)
     _Z_NOM = np.array([1.00, 1.00, 0.00, 0.00, 1.05, 1.05, 0.52, 0.000, -0.475], dtype=np.float64)
-    _Z_STD0 = np.array([0.42, 0.42, 0.90, 0.10, 0.16, 0.16, 0.075, 0.065, 0.055], dtype=np.float64)
+    _Z_STD0 = np.array([0.42, 0.42, 0.90, 0.10, 0.16, 0.16, 0.065, 0.065, 0.055], dtype=np.float64)
 
     def __init__(
         self,
@@ -766,8 +766,8 @@ class ContinuousTwoStepCoPlanner(UpperController):
         use_robust_set: bool = True,
         use_two_step: bool = True,
         use_adaptive_T: bool = True,
-        n_samples: int = 128,
-        n_elites: int = 16,
+        n_samples: int = 160,
+        n_elites: int = 18,
         n_iters: int = 3,
     ) -> None:
         super().__init__()
@@ -867,8 +867,8 @@ class ContinuousTwoStepCoPlanner(UpperController):
             err_y = by - ref_y[None, :]
             dist_corr = np.hypot(err_x, err_y)
             err_psi = np.arctan2(np.sin(bpsi - ref_psi[None, :]), np.cos(bpsi - ref_psi[None, :]))
-            corr_viol = np.maximum(0.0, dist_corr - (corridor_w - 0.035))
-            corr_pen = 520.0 * np.max(corr_viol * corr_viol, axis=1) + 95.0 * np.mean(corr_viol * corr_viol, axis=1)
+            corr_viol = np.maximum(0.0, dist_corr - (corridor_w - 0.048))
+            corr_pen = 1150.0 * np.max(corr_viol * corr_viol, axis=1) + 180.0 * np.mean(corr_viol * corr_viol, axis=1)
 
             loco_cost = (
                 12.5 * np.mean(err_x * err_x + err_y * err_y, axis=1)
@@ -1006,12 +1006,14 @@ class ContinuousTwoStepCoPlanner(UpperController):
         if not self.use_adaptive_T:
             mu[6] = ball.nom_flight_time_s; std[6] = 0.0
 
-        # Anchor seeds in iteration 0 ensure zero basin-trapping on abrupt causal events
+        # Anchor seeds in iteration 0 ensure zero basin-trapping on abrupt causal events (short/nom/long T1)
         anchors = np.array([
             self._z_prev,
             self._Z_NOM,
-            [0.45, 0.45, 1.30, 0.00, 1.15, 1.15, 0.60, 0.00, -0.475],
-            [0.10, 0.10, 2.20, -0.10, 1.15, 1.15, 0.62, 0.00, -0.475],
+            [1.00, 1.00, 0.00, 0.00, 1.05, 1.05, 0.44, 0.00, -0.475],
+            [0.65, 0.65, 0.80, 0.00, 1.15, 1.15, 0.62, 0.00, -0.475],
+            [0.35, 0.35, 1.50, 0.00, 1.15, 1.15, 0.64, 0.00, -0.475],
+            [0.10, 0.10, 2.20, -0.10, 1.15, 1.15, 0.65, 0.00, -0.475],
         ], dtype=np.float64)
         if not self.use_adaptive_T:
             anchors[:, 6] = ball.nom_flight_time_s

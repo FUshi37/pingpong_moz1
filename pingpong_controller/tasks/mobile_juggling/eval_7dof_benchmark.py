@@ -82,7 +82,7 @@ def build_benchmark_scenarios() -> List[CorridorScenario]:
             name="Agile-Slalom",
             group="slalom",
             kind="agile_slalom",
-            params={"v_cmd": 0.46, "lat_amp_m": 0.54, "n_waves": 1.5, "yaw_amp_rad": 0.85, "duration_s": 3.4, "known_ahead": True},
+            params={"v_cmd": 0.40, "lat_amp_m": 0.48, "n_waves": 2.0, "yaw_amp_rad": 0.95, "duration_s": 3.2, "known_ahead": False},
             corridor_half_width_m=0.22,
             pre_juggle_s=2.0,
             settle_after_s=3.0,
@@ -444,6 +444,7 @@ def run_7dof_episode(
         "yaw_rmse_deg": math.sqrt(float(np.mean(yaw_err_sq))) if yaw_err_sq else 0.0,
         "max_corridor_err_m": float(max_corridor_err),
         "mean_land_err_cm": float(np.mean(bounce_land_errs_cm)) if bounce_land_errs_cm else float("nan"),
+        "mean_period_s": float(np.mean(np.diff(hit_times))) if len(hit_times) >= 2 else float("nan"),
         "bounce_land_errs_cm": [round(x, 3) for x in bounce_land_errs_cm],
         "solve_ms_median": float(np.median(solve_ms_list)),
         "solve_ms_p95": float(np.percentile(solve_ms_list, 95)),
@@ -468,6 +469,7 @@ def aggregate_records(records: List[Dict[str, Any]]) -> Dict[str, Any]:
     n_time = sum(1 for r in records if r["time_ok"])
     n_joint = sum(1 for r in records if r["joint_success"])
     land_vals = [r["mean_land_err_cm"] for r in records if math.isfinite(r["mean_land_err_cm"])]
+    per_vals = [r["mean_period_s"] for r in records if "mean_period_s" in r and math.isfinite(r["mean_period_s"])]
     return {
         "n": n,
         "joint_success_rate": n_joint / max(n, 1),
@@ -478,6 +480,7 @@ def aggregate_records(records: List[Dict[str, Any]]) -> Dict[str, Any]:
         "recovery_ok_rate": n_rec / max(n, 1),
         "time_ok_rate": n_time / max(n, 1),
         "hits_mean": float(np.mean([r["hits"] for r in records])),
+        "period_s_mean": float(np.mean(per_vals)) if per_vals else float("nan"),
         "pos_rmse_cm": float(np.mean([r["pos_rmse_m"] for r in records])) * 100.0,
         "yaw_rmse_deg": float(np.mean([r["yaw_rmse_deg"] for r in records])),
         "max_corridor_err_cm": float(np.mean([r["max_corridor_err_m"] for r in records])) * 100.0,
