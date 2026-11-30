@@ -1,0 +1,76 @@
+{
+  "schema": "two_arm_candidate_model_archive_v1",
+  "archive_date": "2026-11-30",
+  "release_id": "TWO-ARM-V2-P14-U33745-20261130-R1",
+  "name": "MOZ1 two-arm v2 p14 BEST u33745 (launch_1200s)",
+  "status": "experimental candidate; 63/64 (98.44%) deterministic 1200s under strict midline=0.0; hardware deployment not yet certified",
+  "run_id": "two_arm_v2_4096_p14_launch1200_p9_timely_nodrift",
+  "wandb_run": "fushi37/moz1-two-arm-juggling/m3rdj5o9",
+  "wandb_url": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/m3rdj5o9",
+  "policy_file": "policy.pkl",
+  "policy_sha256": "39f6a088d997a4d1382686489d8af43ccac507deea457feeca0179af6657828e",
+  "policy_size_bytes": 9037804,
+  "artifact_type": "warm_start + inference archive (learner params & Adam optimizer, sampled_policy_params, actor_loss_reference, rng, training_config, progress identity preserved; 4096-env runtime state & rolling window stripped for Git compatibility)",
+  "source_checkpoint": "runs/two_arm_v2_4096_p14_launch1200_p9_timely_nodrift/training/checkpoints/u00033745_000021.pkl",
+  "source_checkpoint_sha256": "f1e54ab7d5e88d3960bc135ec7ea9dc3f9a7b148e5cb71e70de08507cc18440d",
+  "progress_file": "progress.csv",
+  "progress_sha256": "3448f45d3447ce4edab03e22830ad0e53a964edff98eb50a3966bca51fbd6516",
+  "evaluation_file": "evaluation.json",
+  "evaluation_sha256": "034070f9a2e7f9199cd5f13375b411ce149b23cf05972336cb1b664e2ac35f26",
+  "video_file": "juggling.mp4",
+  "video_sha256": "af15957828983fe92acfb6de20620989360784f9ceb8a27a61b67aebf1b4081f",
+  "checkpoint_schema": "two-arm-mjx-full-v1",
+  "observation_schema": "two_arm_receiver_frame_v13",
+  "gate_rule_version": 12,
+  "global_update": 33745,
+  "stage_index_0_based": 12,
+  "stage_name": "launch_1200s",
+  "stage_update": 1870,
+  "env_steps": 32231767810,
+  "training_best_window_success_rate": 0.9559532002752925,
+  "training_gates_passed": "14/23",
+  "parent": {
+    "name": "p9 LAST u31875 (launch_300s)",
+    "checkpoint": "runs/two_arm_v2_4096_p9_launch300_to_1200/training/checkpoints/u00031875_000009.pkl",
+    "sha256": "952d70416d401bb454a8c7775c81587e572fcfd60926ece06e15b00d79333e3b",
+    "wandb_run": "fushi37/moz1-two-arm-juggling/j8xmc77a"
+  },
+  "deterministic_64lane_benchmark_strict_midline_0": {
+    "300s": {
+      "survived": "64/64",
+      "survived_rate": 1.0,
+      "handoffs": 34823,
+      "gates_passed": "16/23"
+    },
+    "1200s": {
+      "survived": "63/64",
+      "survived_rate": 0.984375,
+      "official_1200s_completed": 63,
+      "handoffs": 140134,
+      "gates_passed": "15/23",
+      "band_rl": 0.9999857544898987,
+      "band_lr": 1.0,
+      "r_ecc_mm": 1.7384296655654907,
+      "l_ecc_mm": 1.701572299003601,
+      "s_ecc_mm": 2.980132818222046,
+      "clearance_min_cm": 10.032477974891663,
+      "sole_failure": [
+        {
+          "lane": 17,
+          "t_s": 510.06,
+          "code": 5,
+          "handoffs": 931,
+          "pre_mid_r_cm": 0.02,
+          "pre_mid_l_cm": 3.05,
+          "pre_zmin_r_cm": 8.26,
+          "pre_zmin_l_cm": 13.99
+        }
+      ]
+    }
+  },
+  "notes": [
+    "Trained under strict control.midline_margin_m=0.0; sole deterministic failure in 140,134 handoffs was lane 17 at t=510.06s brushing midline by 0.02 cm while clearance_min=10.03 cm.",
+    "configs/training/versions/two_arm_v2.toml subsequently updated control.midline_margin_m=-0.025 (retaining independent 5 cm cross-arm clearance guard).",
+    "Video juggling.mp4 recorded deterministically (lane 0, 30 s, 50 fps, 47 handoffs, 0 failures, cl_min=13.04 cm) with midline_margin_m=-0.025."
+  ]
+}
