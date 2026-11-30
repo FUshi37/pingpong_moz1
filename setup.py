@@ -9,7 +9,10 @@ setup(
     package_data={
         package_name: [
             'models/*',
-            'output/*',
+            'outputs/vision_calib/*.json',
+            'training/*.sh',
+            'tools/rl_sim/*.xml',
+            'tools/rl_sim/*.yaml',
             'tools/rl_sim/meshes/*',
         ],
     },
@@ -23,7 +26,7 @@ setup(
     zip_safe=False,
     maintainer='jacky',
     maintainer_email='yjk2261123518@163.com',
-    description='TODO: Package description',
+    description='Moz1 ping-pong perception, simulation training and robot control',
     license='TODO: License declaration',
     extras_require={
         'test': [

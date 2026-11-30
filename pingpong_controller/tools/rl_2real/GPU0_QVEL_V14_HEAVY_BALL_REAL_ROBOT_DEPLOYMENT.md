@@ -209,7 +209,7 @@ cd /home/yangzhe/Project/pingpong_controller
 
 PYTHONPATH=/home/yangzhe/Project/pingpong_controller \
 /home/yangzhe/miniconda3/envs/pingpong/bin/python \
-  pingpong_controller/tools/rl_2real/mjx_policy_controller.py \
+  pingpong_controller/deployment/mjx_policy_controller.py \
   --checkpoint pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/mjx_curriculum_last.pkl \
   --robot-xml pingpong_controller/tools/rl_sim/moz1_pd.xml \
   --require-fk --steps 2 --ball-valid \
@@ -268,80 +268,9 @@ ros2 run pingpong_controller pingpong_node --ros-args \
 4. 没有额外 software delay、actuator filter、inverse MPC 或 servo planner；
 5. raw target 与 safe target 无持续饱和，实测 q/dq 无振荡或温升异常。
 
-## 7. 提交拆分（不包含 test 代码）
+## 7. 发布时的验证记录
 
-工作区含大量其他实验，禁止 `git add .`。本次按要求只提交训练/验证所需共享代码、
-最终模型、部署说明和关键结果，不提交任何 `test/` 文件，也不在本组命令中提交
-`rl_2real`/ROS runtime 修改。训练共享源文件同时包含这一实验周期内相邻的 qvel/GPU1
-profile；执行 7.1 前必须查看 cached diff。
-
-注意：仅提交模型不能让旧版实物控制器自动理解 `action_command_mode=velocity`。当前
-工作区中的 qvel runtime 适配仍是部署该 checkpoint 的必要条件，只是按本次范围不纳入
-下面两个 commit；后续若需要归档，应单独审核、单独提交。
-
-### 7.1 训练 companion stack
-
-```bash
-cd /home/yangzhe/Project/pingpong_controller
-git branch --show-current
-
-# 若此前执行过旧版指令，先把所有 test 文件从暂存区移出；不改工作区内容。
-git restore --staged -- test
-
-git add -- \
-  pingpong_controller/tools/rl_sim/mjx_juggle_env.py \
-  pingpong_controller/tools/rl_sim/train_juggle_mjx_curriculum.py \
-  pingpong_controller/tools/rl_sim/train_juggle_mjx_ppo.py \
-  pingpong_controller/tools/rl_sim/validate_juggle_mjx_ppo.py \
-  pingpong_controller/tools/rl_sim/run_with_host_memory_guard.sh \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/launch_formal_gpu0_v14_online.sh \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/launch_video_gpu0_v14_final.sh \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/PLATEAU_REWORK_REPORT.md
-
-git diff --cached --check
-git diff --cached --stat
-git diff --cached --name-only
-git diff --cached --name-only -- test
-git commit -m "sim: version GPU0 qvel v14 heavy-ball training stack"
-```
-
-### 7.2 模型与关键验证结果
-
-```bash
-cd /home/yangzhe/Project/pingpong_controller
-
-git add -- \
-  pingpong_controller/tools/rl_2real/GPU0_QVEL_V14_HEAVY_BALL_REAL_ROBOT_DEPLOYMENT.md \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/mjx_curriculum_last.pkl \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/final_promotion/heavy_3p7g_damp0p90.csv \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/final_video/README.md \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/final_video/gpu0_v14_final_heavy_3p7g_60hz.mp4 \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/final_video/action_plot.png \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/final_video/validation.csv
-
-sha256sum \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/mjx_curriculum_last.pkl \
-  pingpong_controller/outputs/rl_sim/record_new3_plateau_rework_20260812/formal_gpu0_v14_heavy_ball_conservative_n1024_s128_e4_online/final_video/gpu0_v14_final_heavy_3p7g_60hz.mp4
-
-git diff --cached --check
-git diff --cached --stat
-git diff --cached --name-only
-git diff --cached --name-only -- test
-git commit -m "model: release GPU0 qvel v14 heavy-ball checkpoint"
-git show --stat --oneline HEAD
-```
-
-两个 commit 完成并核对 staged 文件后再执行：
-
-```bash
-git push origin main
-```
-
-明确排除：全部 `test/`、本次范围外的 `rl_2real`/ROS runtime、`models/moz1_pd.xml`
-本地实验修改、标定 JSON、W&B cache、archive/best/interrupted checkpoint、大体积
-action/obs trace、GPU1 continuation、`__pycache__` 和其他未选输出。
-
-## 8. 当前验证状态
+以下为历史发布记录，不是当前工作树的测试结果。旧训练启动、重启与提交过程已清理，原始命令可从 Git 提交 `a1c25be` 中提取；模型、参数、部署契约和关键回放证据仍保留。
 
 - `best`/`last` 同种子 64-episode 固定重球配对已完成，发布选择为 `last`。
 - checkpoint SHA-256、最终视频 SHA-256 已复核。
@@ -352,5 +281,3 @@ action/obs trace、GPU1 continuation、`__pycache__` 和其他未选输出。
   API deprecation warning。
 - 部署/训练相关 Python `py_compile`、两个 launcher 的 `bash -n` 和目标文件
   `git diff --check` 均通过。
-- 未声称整个仓库 full pytest 通过；工作区包含大量其他未提交实验，完整回归应在两个
-  精确 commit 暂存并复核后另行运行。

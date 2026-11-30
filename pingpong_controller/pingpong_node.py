@@ -36,7 +36,7 @@ from nav_msgs.msg import Odometry
 
 from pingpong_controller.ball_detector import PingPongBallDetector
 from pingpong_controller.calibration_loader import load_calibration
-from pingpong_controller.rl_policy import (
+from pingpong_controller.deployment.rl_policy import (
     HEAD_JOINTS,
     LEFT_ARM_JOINTS,
     LEG_WAIST_JOINTS,
@@ -49,7 +49,7 @@ from pingpong_controller.rl_policy import (
     target_right_arm_q_rad,
 )
 from pingpong_controller.mjx_policy import MJXPolicyController
-from pingpong_controller.safety_limiter import RightArmCommandSafetyLimiter
+from pingpong_controller.control.safety_limiter import RightArmCommandSafetyLimiter
 
 
 @dataclass

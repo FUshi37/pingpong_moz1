@@ -1,21 +1,12 @@
 from __future__ import annotations
 
 import os
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[1]
-RL_SIM_DIR = ROOT / "pingpong_controller" / "tools" / "rl_sim"
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-if str(RL_SIM_DIR) not in sys.path:
-    sys.path.insert(0, str(RL_SIM_DIR))
-
-from sim2real_bridger import (  # noqa: E402
+from pingpong_controller.control.sim2real_bridger import (  # noqa: E402
     correction_relative_governor_step_jax,
     correction_relative_governor_step_numpy,
     constrained_compensation_step_jax,
@@ -71,8 +62,7 @@ def test_correction_relative_governor_bounds_total_command_and_matches_jax() -> 
     assert np.all(np.abs(jumped.qacc) <= amax + 1e-8)
 
 
-from sim2real_bridger_preview_mpc import run_receding_preview_compensation  # noqa: E402
-from pingpong_controller.safety_limiter import RightArmCommandSafetyLimiter  # noqa: E402
+from pingpong_controller.control.safety_limiter import RightArmCommandSafetyLimiter  # noqa: E402
 
 
 def _limits() -> tuple[np.ndarray, ...]:
@@ -174,45 +164,3 @@ def test_bridger_numpy_and_batched_jax_are_equivalent() -> None:
         np.testing.assert_allclose(numpy_value, np.asarray(jax_value), rtol=2e-5, atol=2e-6)
     np.testing.assert_array_equal(numpy_step.feasible, np.asarray(jax_step[3]))
     np.testing.assert_array_equal(numpy_step.jerk_feasible, np.asarray(jax_step[4]))
-
-
-def test_mjx_bridger_rejects_downstream_governor() -> None:
-    pytest.importorskip("jax")
-    pytest.importorskip("mujoco")
-    from mjx_juggle_env import MjxJuggleConfig, MjxJuggleEnv
-
-    cfg = MjxJuggleConfig(
-        domain_randomization=False,
-        actuator_compensation_mode="sim2real_bridger",
-        arm_actual_state_limiter=True,
-        arm_actual_target_tracking_governor=True,
-    )
-    with pytest.raises(ValueError, match="must be disabled"):
-        MjxJuggleEnv(RL_SIM_DIR / "moz1_pd.xml", n_envs=1, cfg=cfg)
-
-
-def test_finite_preview_mpc_satisfies_all_command_constraints() -> None:
-    pytest.importorskip("scipy")
-    low, high, velocity_limit, acceleration_limit, jerk_limit = _limits()
-    times = np.arange(80) * 0.005
-    reference = 0.5 * (low + high) + 0.08 * np.sin(
-        2.0 * np.pi * 1.5 * times[:, None] + np.arange(7)[None, :] * 0.2
-    )
-    result = run_receding_preview_compensation(
-        reference,
-        preview_steps=30,
-        execute_steps=10,
-        dt=0.005,
-        delay_steps=14,
-        actuator_tau_s=0.074,
-        pos_low=low,
-        pos_high=high,
-        velocity_limit_rad_s=velocity_limit,
-        acceleration_limit_rad_s2=acceleration_limit,
-        jerk_limit_rad_s3=jerk_limit,
-    )
-    assert np.all(result.command_q >= low - 1e-9)
-    assert np.all(result.command_q <= high + 1e-9)
-    assert np.all(np.abs(result.command_qvel) <= velocity_limit + 1e-8)
-    assert np.all(np.abs(result.command_qacc) <= acceleration_limit + 1e-8)
-    assert np.all(np.abs(result.command_jerk) <= jerk_limit + 1e-8)

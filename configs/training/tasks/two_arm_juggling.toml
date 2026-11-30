@@ -1,0 +1,453 @@
+name = "two-arm-juggling"
+task = "two_arm_juggling"
+backend = "mjx"
+xml = "pingpong_controller/tools/rl_sim/moz1_pd_1ms_v98.xml"
+
+[training]
+actor_branches = 1
+freeze_startup_branch_in_bridge = false
+freeze_startup_branch_in_full_task = false
+freeze_inactive_phase_branch = false
+passing_warm_start_log_std = 0.0
+startup_right_warm_start_log_std = 0.0
+startup_restore_reference_sha256 = ""
+critic_warmup_updates = 0
+critic_warmup_learning_rate = 0.0001
+critic_warmup_on_stage_change = false
+actor_std_transform = "shared"
+# Explicit per-run precision tuning; only affects phase-specific startup noise.
+actor_startup_std_scale = 1.0
+gamma = 0.9995
+gae_lambda = 0.995
+clip_range = 0.12
+target_kl = 0.0
+target_kl_backtracking_steps = 0
+reward_scale = 1.0
+vf_coef = 0.05
+entropy_coef = 0.0003
+initial_log_std = -0.5
+actor_mean_transform = "startup_tanh"
+actor_mean_linear_fraction = 0.8
+# Optional PPO mean regularization; trial runs declare their coefficient via CLI.
+actor_mean_bound_coef = 0.0
+startup_left_rest_loss_coef = 0.0
+startup_executed_action_loss_coef = 0.0
+startup_executed_action_loss_domain = "bounded"
+startup_right_orientation_loss_coef = 0.0
+startup_right_orientation_teacher_gain = 4.0
+startup_right_orientation_teacher_step = 0.1
+startup_anchor_kl_multiplier = 1.0
+phase_policy_anchor_kl_coef = 0.0
+startup_reference_replay_kl_coef = 0.0
+startup_reference_replay_stage = "launch_300s"
+startup_launch_reference_checkpoint = ""
+startup_launch_reference_sha256 = ""
+startup_launch_reference_mean_coef = 0.0
+startup_phase_teacher_mean_coef = 0.0
+startup_phase_teacher_scope = "first_flight"
+passing_reference_replay_mean_coef = 0.0
+passing_reference_replay_mean_bound = 0.0
+passing_reference_replay_stage = "launch_300s"
+passing_reference_replay_scope = "receiver"
+passing_reference_replay_samples = 512
+startup_left_reference_tracking = 0.0
+startup_left_teacher_damping = 0.0
+actor_startup_right_std_scale = 1.0
+startup_exploration_restart_scope = "phase"
+startup_left_initial_log_std_max = 0.0
+startup_policy_loss_fraction = 0.0
+startup_policy_loss_fraction_by_stage = []
+phase_policy_reference_mode = "retained"
+startup_reference_replay_mode = "rest_left"
+passing_anchor_scope = "joint"
+passing_idle_rest_loss_coef = 0.0
+passing_variance_loss_coef = 0.0
+passing_idle_rest_head_only = false
+passing_anchor_kl_multiplier = 1.0
+min_log_std = -5.0
+max_log_std = 0.0
+adam_beta1 = 0.9
+adam_beta2 = 0.999
+adam_epsilon = 0.00001
+wandb_project = "moz1-two-arm-juggling"
+
+[training.physics]
+dt = 0.001
+gravity = 9.81
+ball_radius = 0.02
+ball_mass = 0.004
+ball_drag = 0.0
+racket_radius = 0.075
+racket_half_thickness = 0.001
+collision_segments = 16
+solver_iterations = 100
+solver_ls_iterations = 50
+pair_solref = [0.006836, 0.228086]
+pair_solreffriction = [0.0, 0.0]
+pair_solimp = [0.04, 0.7, 0.014298, 0.04, 8.021856]
+pair_friction = [0.13268182450948787, 0.11820649851379933, 0.0001544955787453423, 0.00002013852101985789, 0.00002013852101985789]
+pair_condim = 3
+pair_margin = 0.0
+pair_gap = 0.0
+fixed_pose_degrees = [0.0, 60.0, -90.0, 30.0, 0.0, 0.0, 0.0, 40.0]
+
+[training.control]
+startup_orientation_limit_deg = 0.0
+startup_orientation_margin_deg = 0.1
+startup_orientation_cbf_gain_s = 20.0
+startup_orientation_projection_sweeps = 24
+startup_reference_z_min_m = 0.0
+startup_air_reference_z_min_m = 0.0
+startup_reference_z_max_m = 0.0
+startup_reference_z_margin_m = 0.0005
+startup_height_termination_enabled = false
+dt = 0.005
+pd_kp = [112320.0, 184320.0, 133650.0, 73200.0, 30420.0, 62100.0, 35100.0]
+pd_kd = [9048.0, 9604.8, 9570.0, 4071.6, 3712.0, 5000.0, 2030.0]
+damping_scale = [0.6084, 0.9984, 0.9984, 1.92, 0.58, 1.17, 0.78]
+armature_scale = [0.4524, 1.65, 0.92, 1.22, 0.58, 0.5336, 0.58]
+vmax_degrees = [210.0, 210.0, 240.0, 240.0, 300.0, 300.0, 300.0]
+velocity_tracking_margin = 1.05
+amax_degrees = [1300.0, 1300.0, 1800.0, 3000.0, 3000.0, 3000.0, 3000.0]
+jmax_degrees = [35000.0, 35000.0, 45000.0, 60000.0, 60000.0, 60000.0, 60000.0]
+rmp_kp = [400.0, 400.0, 400.0, 400.0, 400.0, 400.0, 400.0]
+rmp_kd = [40.0, 40.0, 36.8, 40.0, 40.0, 40.0, 40.0]
+rmp_angle_gap = 0.034906585
+rmp_acc_weight = 0.001
+rmp_velocity_feedforward = 0.5
+rmp_acceleration_feedforward = 0.0
+rmp_target_filter = 10
+rmp_output_filter = 35
+rmp_process_var = 50.0
+rmp_measure_var = 0.0001
+rmp_target_delay_ticks = 3
+rmp_output_delay_ticks = [18, 19, 19, 18, 18, 18, 18]
+rmp_jerk_limit = false
+reference_error_horizon_s = 10.0
+joint_margin_rad = 0.001
+projection_backtracks = 6
+clearance_failure_m = 0.05
+clearance_min_buffer_m = 0.04
+clearance_margin_m = 0.01
+clearance_stopping_s = 0.18
+workspace_xy_radius_m = 0.20
+workspace_z_min_m = 0.95
+workspace_z_max_m = 1.15
+midline_margin_m = 0.0
+workspace_projection_margin_m = 0.0
+workspace_projection_lookahead_s = 0.0
+
+[training.task]
+policy_interface = "receiver_canonical_v2"
+observation_position_scale_m = [0.25, 0.10, 0.40]
+observation_reference_scale_rad = 0.35
+mirror_racket_axis_signs = [1.0, -1.0, 1.0]
+observation_hz = 90.0
+observation_age_scale_s = 0.25
+observation_noise = 0.0
+critic_clock_scale_s = [310.8, 300.0, 0.8, 0.8]
+critic_remaining_scale_s = 10.0
+critic_command_history_steps = 12
+critic_delay_history_ticks = 20
+critic_ball_spin_scale_rad_s = 50.0
+critic_racket_velocity_scale_m_s = 1.0
+critic_racket_angular_scale_rad_s = 10.0
+critic_rmp_tick_scale_ticks = 100.0
+domain_randomization = false
+nominal_right_site_m = [-0.214135993948, -0.516600859837, 1.025]
+right_prepare_degrees = [5.22141042474, -41.5301600001, 26.14029510346, 84.89546271964, 49.10575224259, -17.99720536347, 9.56562586337]
+startup_right_prepare_degrees = []
+startup_prepare_autonomous_only = false
+mirror_joint_signs = [-1.0, 1.0, -1.0, -1.0, -1.0, 1.0, -1.0]
+apex_target_m = 1.425
+startup_apex_schedule_m = []
+right_passing_prepare_degrees = []
+apex_band_m = [1.40, 1.45]
+center_threshold_m = 0.0055
+stable_hits = 5
+startup_timeout_s = 10.0
+launch_stable_hold_s = 0.0
+handoff_timeout_s = 0.8
+contact_release_gap_m = 0.002
+minimum_flight_s = 0.04
+air_reset_height_m = 1.425
+ball_floor_m = 0.8
+ball_ceiling_m = 2.0
+ball_xy_limit_m = 1.2
+
+[training.reward]
+passing_region_reference = "site"
+passing_reference_hold_cost_per_s = 0.0
+passing_receiver_normal_hold_cost_per_s = 0.0
+prediction_kernel = "inverse_quadratic"
+handoff_per_s = 8.0
+handoff_final_per_s = 24.0
+handoff_height_per_s = 4.0
+passing_quiet_contact_bonus_per_s = 0.0
+passing_quiet_height_scale_m = 0.025
+handoff_apex_floor_enabled = false
+# Keep cold-start returns inside the auxiliary gradient's useful range;
+# the final main-quality height kernel remains 0.03 m and gates are unchanged.
+height_guidance_min_sigma_m = 0.10
+self_bounce_per_s = 2.0
+self_center_scale_m = 0.02
+self_contact_center_excess_cost = 0.0
+self_contact_center_metric = "native"
+self_contact_center_clock = "contact"
+self_contact_center_excess_radius_m = 0.0015
+self_contact_center_excess_scale_m = 0.02
+self_apex_event_gain = 0.0
+self_transition_apex_event_gain = 0.0
+self_apex_event_scale_m = 0.10
+self_transition_apex_event_scale_m = 0.10
+# Native contact centering and measured precision height receive independent
+# feedback, so a weak or eccentric flight cannot mask the other dimension.
+self_quality_weights = [0.75, 0.25]
+# Genuine completed self-flight time supplies catch credit at low launch height.
+self_sustain_per_s = 2.0
+self_height_per_s = 4.0
+self_height_scale_m = 0.15
+# Paid when preparation reaches five stable self apices; the full task retains
+# it once at the real startup-to-passing transition without ending the episode.
+# It exceeds the upper bound for farming guidance until the 10 s failure.
+self_preparation_success_bonus = 300.0
+self_preparation_precision_fraction = 0.0
+self_preparation_precision_scale_m = 0.003
+# Low startup transition bounces are allowed. Five stable apices are required
+# before passing; the first bounce has no separate high-apex bonus.
+self_preparation_launch_quality_bonus = 0.0
+self_preparation_launch_height_scale_m = 0.10
+potential_scale = 3.0
+launch_bonus = 0.5
+startup_cost_per_s = 1.25
+command_cost_per_s = 0.05
+delta_cost_per_s = 0.20
+projection_cost_per_s = 0.50
+region_cost_per_s = 1.0
+idle_cost_per_s = 1.0
+idle_joint_scale_rad = 0.35
+# Legacy behavior is exact until a run explicitly requests natural rest.
+startup_left_command_cost_per_s = 0.0
+startup_left_reference_cost_per_s = 0.0
+startup_left_motion_cost_per_s = 0.0
+startup_left_quiet_bonus = 0.0
+passing_outward_tilt_cost_per_s = 0.0
+passing_outward_travel_cost = 0.0
+wrist_midline_approach_cost_per_s = 0.0
+wrist_midline_lookahead_s = 0.0
+waiting_racket_motion_cost_per_s = 0.0
+waiting_racket_linear_scale_m_s = 0.15
+waiting_racket_angular_scale_rad_s = 1.0
+waiting_racket_pose_cost_per_s = 0.0
+passing_impact_hold_cost_per_s = 0.0
+passing_impact_hold_normal_deadband_deg = 2.0
+passing_impact_hold_normal_scale_deg = 10.0
+passing_impact_hold_xy_deadband_m = 0.005
+passing_impact_hold_xy_scale_m = 0.02
+passing_joint_readiness_cost_per_s = 0.0
+startup_right_stability_cost_per_s = 0.0
+startup_right_stability_linear_tail = false
+startup_right_angular_cost_per_s = 0.0
+startup_right_angular_deadband_rad_s = 0.1
+startup_right_angular_scale_rad_s = 0.35
+startup_right_flatness_cost_per_s = 0.0
+startup_right_horizontal_cost_per_s = 0.0
+startup_right_horizontal_deadband_m_s = 0.03
+startup_right_horizontal_scale_m_s = 0.075
+passing_ball_spin_cost_per_s = 0.0
+passing_ball_spin_deadband_rad_s = 10.0
+passing_ball_spin_scale_rad_s = 20.0
+startup_ball_spin_cost_per_s = 0.0
+startup_ball_spin_deadband_rad_s = 10.0
+startup_ball_spin_scale_rad_s = 20.0
+startup_xy_anchor_per_s = 0.0
+startup_xy_anchor_late_per_s = 0.0
+startup_reference_xy_cost_multiplier = 0.0
+startup_reference_z_cost_per_s = 0.0
+startup_prelaunch_reference_z_cost_per_s = 0.0
+startup_prelaunch_request_cost_per_s = 0.0
+startup_prelaunch_request_scale_m_s = 0.25
+startup_launch_velocity_per_s = 0.0
+startup_launch_velocity_target_m_s = 0.8
+startup_launch_velocity_window_s = 0.35
+startup_autonomous_xy_anchor_rates_per_s = []
+startup_early_racket_xy_cost_per_s = 0.0
+startup_early_ball_xy_cost_per_s = 0.0
+startup_early_ball_xy_deadband_m_s = 0.01
+startup_early_ball_xy_scale_m_s = 0.025
+startup_reference_z_deadband_m = 0.10
+startup_reference_z_scale_m = 0.04
+startup_height_barrier_per_s = 0.0
+startup_height_barrier_margin_m = 0.025
+startup_height_barrier_lookahead_s = 0.02
+passing_height_margin_cost_per_s = 0.0
+passing_height_margin_use_reference = false
+passing_height_margin_m = 0.025
+passing_height_margin_lookahead_s = 0.02
+startup_xy_anchor_early_hits = 2
+startup_xy_anchor_deadband_m = 0.002
+startup_xy_anchor_scale_m = 0.02
+passing_cycle_stability_cost_per_s = 0.0
+passing_cycle_angular_multiplier = 1.0
+passing_cycle_xy_deadband_m_s = 0.03
+passing_cycle_xy_scale_m_s = 0.075
+passing_cycle_angular_deadband_rad_s = 0.1
+passing_cycle_angular_scale_rad_s = 0.35
+passing_stability_start_handoffs = 2
+bootstrap_cycle_stability_start_handoffs = 0
+bootstrap_cycle_linear_tail_handoffs = 0
+passing_cycle_stability_shape = "linear_tail"
+passing_cycle_stability_baseline_per_s = 0.0
+idle_cost_mode = "joint_prepare"
+idle_angular_scale_rad_s = 6.8
+departure_velocity_scale_m_s = [0.75, 0.75, 1.5]
+# Zero retains the broad discovery scale; positive values derive passing XY
+# speed tolerance from this spatial capture radius and nominal flight time.
+passing_departure_xy_scale_m = 0.0
+self_departure_xy_scale_m = 0.0
+departure_minimum_rise_m = 0.01
+receiver_alignment_lead_s = 0.35
+# Passing lookahead is explicit per run; startup keeps its own horizon.
+passing_alignment_lead_s = 0.35
+passing_alignment_floor = 0.0
+receiver_intercept_scale_m = 0.05
+receiver_intercept_final_scale_m = 0.015
+flight_guidance_per_s = 4.0
+velocity_guidance_per_s = 6.0
+passing_velocity_centering = false
+passing_velocity_center_metric = "native"
+# Final-stage trial mode; the legacy velocity helper remains the default.
+final_departure_guidance = "velocity"
+final_departure_quality_weights = [0.4, 0.4, 0.2]
+final_first_departure_quality_weights = [0.4, 0.4, 0.2]
+final_departure_forward_fraction = 0.0
+final_first_departure_height_error_per_s = 0.0
+final_first_departure_height_error_scale_m = 0.10
+final_first_departure_height_error_cap = 9.0
+first_pass_trajectory_per_s = 0.0
+first_pass_trajectory_height_mode = "target"
+first_handoff_center_per_s = 0.0
+first_handoff_center_scale_m = 0.04
+final_departure_height_scale_m = 0.10
+final_departure_landing_scale_m = 0.075
+bootstrap_departure_landing_per_s = 0.0
+final_handoff_reward = "product"
+final_handoff_quality_weights = [0.2, 0.3, 0.2, 0.2, 0.1]
+# Guide the first real catch/release of precision air practice, using only
+# elapsed time measured at that catch; never fabricate a completed handoff.
+precision_air_initial_departure_guidance = false
+air_initial_departure_guidance = false
+self_velocity_guidance_per_s = 6.0
+self_departure_guidance = "velocity"
+self_departure_quality_weights = [0.4, 0.4, 0.2]
+self_departure_height_scale_m = 0.10
+self_departure_landing_scale_m = 0.075
+self_departure_face_floor = 0.0
+self_departure_lateral_error_per_s = 0.0
+self_departure_lateral_error_scope = "all"
+self_departure_lateral_error_scale_m = 0.15
+self_departure_lateral_error_cap = 25.0
+self_departure_height_error_per_s = 0.0
+self_departure_height_error_scale_m = 0.10
+self_departure_height_error_cap = 9.0
+self_interception_error_per_s = 0.0
+self_interception_error_scope = "all"
+first_pass_interception_cost_per_s = 0.0
+first_left_interception_x_cost_per_s = 0.0
+bootstrap_return_xy_error_per_s = 0.0
+bootstrap_return_xy_scale_m_s = 0.5
+bootstrap_return_progress_per_s = 0.0
+bootstrap_return_progress_direction_mode = "forward_only"
+bootstrap_second_return_progress_per_s = 0.0
+bootstrap_second_return_inward_y_margin_m = 0.0
+bootstrap_second_return_progress_height_scale_m = 0.1
+bootstrap_departure_spin_cost = 0.0
+bootstrap_return_progress_height_scale_m = 0.1
+bootstrap_return_progress_center_scale_m = 0.04
+bootstrap_receiving_normal_sigma_deg = 0.0
+bootstrap_receiving_normal_kernel = "gaussian"
+bootstrap_receiving_guidance_per_s = 0.0
+# Finite real-return credit bridges discovery without reducing motion costs.
+bootstrap_handoff_progress_per_s = 0.0
+bootstrap_handoff_progress_limit = 8
+# Zero retains time-only credit; positive values discount both native contacts.
+bootstrap_handoff_center_scale_m = 0.0
+first_pass_interception_deadband_m = 0.003
+first_pass_interception_scale_m = 0.02
+self_interception_error_scale_m = 0.10
+self_interception_error_cap = 25.0
+flight_target_scale_m = 0.40
+receiving_guidance_per_s = 2.0
+self_receiving_guidance_per_s = 8.0
+self_intercept_scale_m = 0.08
+self_ready_height_scale_m = 0.06
+# Normal, nominal-height XY interception, preparation height. XY recovery
+# follows the ball; the shared nominal-region cost remains a soft preference.
+self_recovery_weights = [0.2, 0.5, 0.3]
+startup_lift_progress_gain = 8.0
+startup_lift_progress_mode = "height_velocity"
+startup_preparation_fraction = 0.0
+startup_preparation_depth_m = 0.04
+startup_first_departure_gain = 0.0
+startup_first_departure_center_scale_m = 0.025
+clearance_cost_per_s = 4.0
+failure_cost = 20.0
+safety_failure_cost = 50.0
+self_failure_cost = 20.0
+self_safety_failure_cost = 50.0
+region_xy_cost_scale_m = 0.10
+region_z_cost_scale_m = 0.05
+# Each row: XY, receiving site Z, actual apex, contact eccentricity, readiness.
+kernel_early = [0.08, 0.08, 0.20, 0.03, 0.10]
+kernel_middle = [0.06, 0.06, 0.10, 0.02, 0.08]
+kernel_final = [0.04, 0.04, 0.03, 0.01, 0.06]
+# Zero retains the early kernel; a positive value sets only bridge apex quality.
+bridge_apex_quality_scale_m = 0.0
+# Actual passing apex only: bounded shortfall cost, zero above lower+margin.
+# Startup/self juggling and the synthetic initial air delivery are exempt.
+passing_apex_margin_cost = 0.0
+passing_apex_margin_m = 0.025
+
+[training.curriculum]
+# Optional fixed [current stage, retained stage, lane fraction] on-policy cohorts.
+# Primary gates exclude these lanes; they still contribute real PPO samples.
+rehearsal = []
+stage_names = ["one_round_trip", "air_2s", "air_5s", "air_10s", "air_30s", "air_60s", "air_120s", "air_300s", "self_air_stable", "launch_stable", "vertical_pass_bridge", "launch_300s"]
+# Activate lanes once across a deterministic time span at stage entry. Waiting
+# is outside the episode and excluded from GAE/PPO, metrics and env_steps.
+stagger_start_stage = 6
+stagger_span_fraction = 1.0
+# New self-flight and placed-ball skills each declare entry exploration. Keep
+# policy/value, Adam moments, RNG and completed curriculum; never reset on resume.
+# Rows are [zero-based stage, log_std]. Placed startup needs its own wider search.
+exploration_restarts = [[8, -0.5], [9, 0.0]]
+# Multipliers of base learning rate, base entropy, and log-std parameter LR.
+# Preserve discovery behavior; precision uses a smaller mean/value step and
+# faster variance learning, without an entropy bonus opposing noise reduction.
+optimizer_by_stage = [
+  [1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0],
+  [1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0],
+  [0.3333333333333333, 0.0, 8.0], [0.3333333333333333, 0.0, 8.0], [1.0, 0.0, 8.0],
+  [1.0, 0.0, 8.0], [0.3333333333333333, 0.0, 8.0], [0.3333333333333333, 0.0, 8.0]
+]
+# Zero disables within-stage refinement; major versions declare measured choices.
+precision_after_updates_by_stage = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+precision_learning_rate_ratio = 1.0
+durations_s = [0.0, 2.0, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 10.0, 10.0, 0.0, 300.0]
+# Contiguous full-update windows; 1.28 s simulated per lane/update.
+window_updates = [4, 4, 6, 10, 26, 50, 98, 238, 12, 12, 4, 244]
+minimum_episodes = 200
+hold_updates = 5
+success_rate = 0.95
+apex_bands_early = [1.20, 1.65]
+apex_bands_middle = [1.30, 1.55]
+apex_fraction_early = 0.5
+apex_fraction_middle = 0.9
+apex_fraction_final = 0.99
+center_early_m = 0.04
+center_middle_m = 0.02
+center_final_m = 0.0055
+startup_center_final_gate = false
+
+[runtime.environment]
+JAX_DEFAULT_MATMUL_PRECISION = "highest"

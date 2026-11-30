@@ -206,7 +206,7 @@ MJXPolicyController.predict()
 模型部署提交 `4f47e6d3`：
 
 - `pingpong_controller/outputs/rl_sim/goal_d455_gpu1_pure_stable_v5_recovery_20260802/mjx_curriculum_best.pkl`；
-- `pingpong_controller/tools/rl_2real/mjx_policy_controller.py`；
+- `pingpong_controller/deployment/mjx_policy_controller.py`；
 - 本说明文档的初版。
 
 新执行器仿真源码 companion commit：
@@ -214,10 +214,10 @@ MJXPolicyController.predict()
 - `pingpong_controller/tools/rl_sim/mjx_juggle_env.py`；
 - `pingpong_controller/tools/rl_sim/train_juggle_mjx_curriculum.py`；
 - `pingpong_controller/tools/rl_sim/validate_juggle_mjx_ppo.py`；
-- `pingpong_controller/tools/rl_sim/sim2real_bridger.py`；
-- `pingpong_controller/tools/rl_sim/delay_control.py`；
+- `pingpong_controller/control/sim2real_bridger.py`；
+- `pingpong_controller/control/delay_control.py`；
 - `pingpong_controller/tools/rl_sim/launch_gpu1_pure_stable_v5_recovery.sh`；
-- `pingpong_controller/tools/rl_sim/run_with_host_memory_guard.sh`；
+- `pingpong_controller/training/resource_guard.sh`；
 - `test/test_goal_d455_curriculum.py`；
 - `test/test_delay_conditioned_control.py`；
 - `test/test_sim2real_bridger.py`；
@@ -237,10 +237,10 @@ git add pingpong_controller/tools/rl_2real/GPU1_PURE_ACTUATOR_V5_REAL_ROBOT_DEPL
 git add pingpong_controller/tools/rl_sim/mjx_juggle_env.py
 git add pingpong_controller/tools/rl_sim/train_juggle_mjx_curriculum.py
 git add pingpong_controller/tools/rl_sim/validate_juggle_mjx_ppo.py
-git add pingpong_controller/tools/rl_sim/sim2real_bridger.py
-git add pingpong_controller/tools/rl_sim/delay_control.py
+git add pingpong_controller/control/sim2real_bridger.py
+git add pingpong_controller/control/delay_control.py
 git add pingpong_controller/tools/rl_sim/launch_gpu1_pure_stable_v5_recovery.sh
-git add pingpong_controller/tools/rl_sim/run_with_host_memory_guard.sh
+git add pingpong_controller/training/resource_guard.sh
 git add test/test_goal_d455_curriculum.py
 git add test/test_delay_conditioned_control.py
 git add test/test_sim2real_bridger.py

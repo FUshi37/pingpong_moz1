@@ -207,7 +207,7 @@ git push origin main
 ```bash
 PYTHONPATH=/home/yangzhe/Project/pingpong_controller/pingpong_controller/tools/rl_sim \
 /home/yangzhe/miniconda3/envs/pingpong/bin/python \
-  pingpong_controller/tools/rl_2real/mjx_policy_controller.py \
+  pingpong_controller/deployment/mjx_policy_controller.py \
   --checkpoint pingpong_controller/outputs/rl_sim/goal_d455_gpu0_obsres2mm_servo_submission_20260729/mjx_curriculum_best.pkl \
   --robot-xml pingpong_controller/tools/rl_sim/moz1_pd.xml \
   --steps 1 --ball-valid \

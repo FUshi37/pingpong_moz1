@@ -132,8 +132,8 @@ pingpong_controller/tools/rl_sim/train_juggle_mjx_curriculum.py
 pingpong_controller/tools/rl_sim/train_juggle_mjx_ppo.py
 pingpong_controller/tools/rl_sim/mjx_juggle_env.py
 pingpong_controller/tools/rl_sim/mjx_smoke.py
-pingpong_controller/tools/rl_sim/ball_mass_measurement.py
-pingpong_controller/tools/rl_sim/run_with_host_memory_guard.sh
+pingpong_controller/simulation/ball_mass_measurement.py
+pingpong_controller/training/resource_guard.sh
 pingpong_controller/tools/rl_sim/moz1_pd.xml
 pingpong_controller/tools/rl_sim/run_gpu1_record_new3_v153_dual_domain_from_v152_stage51.sh
 pingpong_controller/tools/rl_sim/run_gpu1_record_new3_v153_resume1_stage57_u1.sh

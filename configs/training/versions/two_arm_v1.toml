@@ -1,0 +1,33 @@
+version = "v1"
+
+[layers]
+defaults = "../defaults.toml"
+task = "../tasks/two_arm_juggling.toml"
+
+[training]
+n_envs = 4096
+n_steps = 256
+minibatch_size = 65536
+# 100-update pilot: 73.4% single-exchange success, ~120k transitions/s.
+# Batch 1048576: 16 minibatches * 4 epochs = 64 optimizer steps/update.
+# Absolute complete-update ceiling, also retained across explicit migration.
+max_updates = 10000
+
+[training.control]
+# CPU MJX launch/return pulses reached 1.419/1.440 m with ~1.24 m actual
+# racket height; retain reference headroom without changing joint limits.
+workspace_z_max_m = 1.30
+
+[training.curriculum]
+# Self discovery first; then refine the mean/value with the validated precision
+# step. The std parameter keeps its original absolute learning rate.
+precision_after_updates_by_stage = [0, 0, 0, 0, 0, 0, 0, 0, 350, 350, 0, 0]
+precision_learning_rate_ratio = 0.3333333333333333
+
+[training.reward]
+# Completed-flight quality remains below passing credit, with the same 300
+# point preparation bonus outranking the conservative failed-timeout bound.
+self_bounce_per_s = 6.0
+
+[runtime.environment]
+XLA_PYTHON_CLIENT_ALLOCATOR = "default"

@@ -68,8 +68,8 @@ checkpoint 内嵌的 `env_cfg`、XML 和参数是本说明中运行契约的权�
 - 仿真右臂使用 `tools/rl_sim/moz1_pd.xml` 中的 XML PD 参数；不要把 MuJoCo `kp/kv`
   数值直接写入真实伺服驱动器，它们不是同一控制器参数化。
 
-上次提交中的 `pingpong_controller/tools/rl_2real/mjx_policy_controller.py`、
-`pingpong_controller/tools/rl_sim/delay_control.py` 和 `pingpong_controller/safety_limiter.py`
+上次提交中的 `pingpong_controller/deployment/mjx_policy_controller.py`、
+`pingpong_controller/control/delay_control.py` 和 `pingpong_controller/control/safety_limiter.py`
 已经包含该 checkpoint 所需的 67D delay conditioning 和 inverse-MPC 推理能力。
 已用基线提交中的这些文件对 resume8 checkpoint 做过一步加载/推理检查，结果通过。
 
@@ -133,8 +133,8 @@ git add -- \
   pingpong_controller/tools/rl_sim/mjx_juggle_env.py \
   pingpong_controller/tools/rl_sim/train_juggle_mjx_curriculum.py \
   pingpong_controller/tools/rl_sim/train_juggle_mjx_ppo.py \
-  pingpong_controller/tools/rl_sim/delay_control.py \
-  pingpong_controller/tools/rl_sim/sim2real_bridger.py \
+  pingpong_controller/control/delay_control.py \
+  pingpong_controller/control/sim2real_bridger.py \
   pingpong_controller/tools/rl_sim/validate_juggle_mjx_ppo.py \
   requirements.txt \
   requirements-rl-sim.txt \
@@ -169,7 +169,7 @@ cd /home/yangzhe/Project/pingpong_controller
 
 PYTHONPATH=/home/yangzhe/Project/pingpong_controller/pingpong_controller/tools/rl_sim \
 /home/yangzhe/miniconda3/envs/pingpong/bin/python \
-  pingpong_controller/tools/rl_2real/mjx_policy_controller.py \
+  pingpong_controller/deployment/mjx_policy_controller.py \
   --checkpoint pingpong_controller/outputs/rl_sim/goal_d455_gpu1_resume8_launch19_survival_lr1e4_20260727/mjx_curriculum_best.pkl \
   --robot-xml pingpong_controller/models/moz1_pd.xml \
   --steps 1 \

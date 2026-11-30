@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from pingpong_controller.tools.rl_2real import (
+from pingpong_controller.deployment import (
     gpu0_qvel_real_rmp_reference as gpu0_reference,
 )
 

@@ -1,0 +1,25 @@
+# Python and local environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+
+# ROS/packaging outputs
+/build/
+/install/
+/log/
+/dist/
+
+# New experiments are local artifacts. Existing released evidence stays tracked.
+/runs/
+/pingpong_controller/outputs/
+wandb/
+*.cache
+MUJOCO_LOG.TXT
+.coverage
+htmlcov/
+.vscode/

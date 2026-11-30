@@ -57,7 +57,7 @@ RMP 边界和部署时序均未改变。
 最小模型加载方式：
 
 ```python
-from pingpong_controller.tools.rl_2real.gpu0_qvel_real_rmp_reference import (
+from pingpong_controller.deployment.gpu0_qvel_real_rmp_reference import (
     GPU0QvelRealRmpReference,
     load_released_actor,
 )
@@ -379,9 +379,9 @@ launcher 或无关测试。
 git add -- \
   TRAINING_CURRICULA.md \
   pingpong_controller/tools/rl_2real/GPU0_QVEL_REAL_RMP_GUIDE.md \
-  pingpong_controller/tools/rl_sim/delay_control.py \
+  pingpong_controller/control/delay_control.py \
   pingpong_controller/tools/rl_sim/mjx_juggle_env.py \
-  pingpong_controller/tools/rl_sim/recovered_rmp_jax.py \
+  pingpong_controller/control/recovered_rmp_jax.py \
   pingpong_controller/tools/rl_sim/rmp_training_evidence.py \
   pingpong_controller/tools/rl_sim/train_juggle_mjx_ppo.py \
   pingpong_controller/tools/rl_sim/train_juggle_mjx_curriculum.py \
@@ -389,7 +389,7 @@ git add -- \
   pingpong_controller/tools/rl_sim/screen_juggle_mjx_checkpoints.py \
   pingpong_controller/tools/rl_sim/screen_bounded_qref_horizons.py \
   pingpong_controller/tools/rl_sim/diagnose_measured_qvel_rmp_path.py \
-  pingpong_controller/tools/rl_sim/run_with_host_memory_guard.sh \
+  pingpong_controller/training/resource_guard.sh \
   pingpong_controller/tools/rl_sim/run_gpu0_measured_qvel_rmp_vertical_v37_resume_v36.sh \
   pingpong_controller/tools/rl_sim/run_gpu0_measured_qvel_rmp_vertical_v85_resume_v83_stage23_update100.sh \
   pingpong_controller/tools/rl_sim/run_gpu0_measured_qvel_rmp_vertical_v85_cgroup_resume_v83_stage23_update100.sh

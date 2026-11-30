@@ -1,0 +1,14 @@
+name: Training workflow contract
+on: [push, pull_request]
+jobs:
+  workflow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s test -p 'test_training_*.py' -v
+      - run: python -m compileall -q pingpong_controller test
+      - run: python pingpong_controller/tools/rl_sim/verify_training_execution_version.py
+      - run: python pingpong_controller/tools/rl_sim/releases/gpu1_v153/verify_release.py

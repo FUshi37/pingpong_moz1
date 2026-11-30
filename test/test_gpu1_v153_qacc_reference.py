@@ -5,10 +5,10 @@ import copy
 import numpy as np
 import pytest
 
-from pingpong_controller.tools.rl_2real.mjx_policy_controller import (
+from pingpong_controller.deployment.mjx_policy_controller import (
     load_mjx_checkpoint,
 )
-from pingpong_controller.tools.rl_2real.gpu1_v153_qacc_reference import (
+from pingpong_controller.deployment.gpu1_v153_qacc_reference import (
     ACTOR_OBS_DIM,
     CHECKPOINT_PATH,
     CheckpointContractError,

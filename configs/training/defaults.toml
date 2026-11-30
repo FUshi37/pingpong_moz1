@@ -1,0 +1,45 @@
+# Shared configuration example, not a tuned 4090 recipe. No numerical backend is installed.
+schema_version = 1
+seed = 1
+
+[training]
+# Untuned example; hardware changes never silently scale these values.
+# B = n_envs * n_steps = 131072; 8 minibatches * 4 epochs = 32 gradient steps.
+n_envs = 1024
+n_steps = 128
+minibatch_size = 16384
+update_epochs = 4
+learning_rate = 0.0003
+gamma = 0.995
+gae_lambda = 0.95
+clip_range = 0.2
+vf_coef = 0.5
+max_grad_norm = 0.5
+hidden_dim = 256
+
+[checkpoints]
+save_latest_every_updates = 10
+cleanup_every_updates = 100
+best_ranking = "progress_gate_fraction_metrics"
+
+[logging]
+terminal_every_updates = 1
+wandb_every_updates = 1
+events_immediate = true
+local_progress = "resume_trace"
+
+[evaluation]
+seeds = [1001, 1002]
+episodes = 32
+deterministic = false
+checkpoint = "last"
+
+[runtime]
+device = "cuda"
+cuda_visible_devices = "0"
+host_memory_guard = true
+
+[runtime.environment]
+# Inherited, unmeasured allocator setting, not a 4090 performance recommendation.
+# Compare allocator behavior explicitly when the numerical engine is available.
+XLA_PYTHON_CLIENT_ALLOCATOR = "platform"
