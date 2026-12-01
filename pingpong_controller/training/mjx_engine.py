@@ -59,8 +59,8 @@ def execute():
     args=parser.parse_args()
     if not os.environ.get("PINGPONG_RESOLVED_CONFIG") or not os.environ.get("PINGPONG_WANDB_TEMP_ROOT"):
         raise ValueError("Use python -m pingpong_controller.training run with a versioned TOML")
-    if os.environ.get("WANDB_MODE")!="online" or os.environ.get("WANDB_DISABLED","").lower() in ("true","1"):
-        raise ValueError("Native training requires W&B online")
+    if os.environ.get("WANDB_MODE") not in ("online","offline") or os.environ.get("WANDB_DISABLED","").lower() in ("true","1"):
+        raise ValueError("Native training requires W&B online or explicit offline mode")
     import jax
     if jax.config.jax_default_matmul_precision != "highest":
         raise ValueError("Two-arm MJX training requires JAX_DEFAULT_MATMUL_PRECISION=highest")
@@ -85,6 +85,8 @@ def execute():
 
     resolved=json.loads(Path(os.environ["PINGPONG_RESOLVED_CONFIG"]).read_text())
     c=resolved["training"]
+    if os.environ.get("WANDB_MODE")!=c.get("wandb_mode","online"):
+        raise ValueError("WANDB_MODE must match resolved training.wandb_mode")
     STAGE_NAMES=tuple(c['curriculum']['stage_names'])
     snapshot=json.loads((Path.cwd()/"source_snapshot_manifest.json").read_text())
     code={k:v["sha256"] for k,v in snapshot["files"].items() if k.endswith(".py") and k.startswith((
