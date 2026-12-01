@@ -100,6 +100,13 @@ SIM2REAL_CURRICULA = {
         {"id": 3, "name": "V3_vff90",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.90, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
         {"id": 4, "name": "V4_VFF100", "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
     ),
+    "pwarm_vff_v2": (
+        {"id": 0, "name": "V0_vff20",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.20, "mode": "episode", "min_u": 8,  "min_n": 1000, "req_surv": 0.65},
+        {"id": 1, "name": "V1_vff40",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.40, "mode": "episode", "min_u": 8,  "min_n": 1000, "req_surv": 0.65},
+        {"id": 2, "name": "V2_vff60",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.60, "mode": "episode", "min_u": 8,  "min_n": 1000, "req_surv": 0.65},
+        {"id": 3, "name": "V3_vff80",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.80, "mode": "episode", "min_u": 8,  "min_n": 1000, "req_surv": 0.65},
+        {"id": 4, "name": "V4_VFF100", "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
+    ),
     "pwarm_vff_dr_v1": (
         {"id": 0, "name": "V0_vff20",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.20, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
         {"id": 1, "name": "V1_vff45",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.45, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
