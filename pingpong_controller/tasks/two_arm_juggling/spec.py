@@ -93,6 +93,22 @@ SIM2REAL_CURRICULA = {
         {"id": 5, "name": "B1_dr60",  "warm_w": 1.000, "dr_scale": 0.60, "mode": "episode", "min_u": 12, "min_n": 1200, "req_surv": 0.80},
         {"id": 6, "name": "B2_FULL",  "warm_w": 1.000, "dr_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
     ),
+    "pwarm_vff_v1": (
+        {"id": 0, "name": "V0_vff20",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.20, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
+        {"id": 1, "name": "V1_vff45",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.45, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
+        {"id": 2, "name": "V2_vff70",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.70, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
+        {"id": 3, "name": "V3_vff90",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.90, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
+        {"id": 4, "name": "V4_VFF100", "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
+    ),
+    "pwarm_vff_dr_v1": (
+        {"id": 0, "name": "V0_vff20",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.20, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
+        {"id": 1, "name": "V1_vff45",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.45, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
+        {"id": 2, "name": "V2_vff70",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.70, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
+        {"id": 3, "name": "V3_vff90",  "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 0.90, "mode": "episode", "min_u": 12, "min_n": 1500, "req_surv": 0.88},
+        {"id": 4, "name": "V4_VFF100", "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 1.00, "mode": "episode", "min_u": 20, "min_n": 2000, "req_surv": 0.92},
+        {"id": 5, "name": "V5_dr25",   "warm_w": 1.000, "dr_scale": 0.25, "vff_scale": 1.00, "mode": "episode", "min_u": 20, "min_n": 2000, "req_surv": 0.85},
+        {"id": 6, "name": "V6_dr50",   "warm_w": 1.000, "dr_scale": 0.50, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
+    ),
 }
 
 
@@ -375,6 +391,8 @@ def validate_config(c):
     damping=c.get('startup_left_teacher_damping',0.)
     if not math.isfinite(damping) or damping<0 or (damping>0 and tracking<=0):
         raise ValueError('Left pose imitation damping requires reference tracking and a finite nonnegative gain')
+    if type(c['control'].get('pd_velocity_feedforward',True)) is not bool:
+        raise ValueError('Control pd_velocity_feedforward must be a boolean')
     angle=c['control'].get('startup_orientation_limit_deg',0.)
     margin=c['control'].get('startup_orientation_margin_deg',.1)
     gain=c['control'].get('startup_orientation_cbf_gain_s',20.)

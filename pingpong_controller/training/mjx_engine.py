@@ -183,11 +183,11 @@ def execute():
     reset=jax.jit(jax.vmap(lambda lane,stage:env.reset_for_training(lane,stage,stagger=True),in_axes=(0,None)))
     if s2r_curr!="none":
         reset_s2r_stagger=jax.jit(jax.vmap(
-            lambda lane,stg,k,w,sc:env.reset_for_training(lane,stg,stagger=True,key=k,warm_w=w,dr_scale=sc),
-            in_axes=(0,None,0,None,None)))
+            lambda lane,stg,k,w,sc,vf:env.reset_for_training(lane,stg,stagger=True,key=k,warm_w=w,dr_scale=sc,vff_scale=vf),
+            in_axes=(0,None,0,None,None,None)))
         reset_s2r_sync=jax.jit(jax.vmap(
-            lambda lane,stg,k,w,sc:env.reset_for_training(lane,stg,stagger=False,key=k,warm_w=w,dr_scale=sc),
-            in_axes=(0,None,0,None,None)))
+            lambda lane,stg,k,w,sc,vf:env.reset_for_training(lane,stg,stagger=False,key=k,warm_w=w,dr_scale=sc,vff_scale=vf),
+            in_axes=(0,None,0,None,None,None)))
     stage=0;stage_update=0;update=0;env_steps=0;hold=0;window=[];completed=False;elapsed=0.
     rng=jax.random.PRNGKey(resolved["seed"])
     def reset_lanes(stg,*,stagger_flag=True):
@@ -199,7 +199,8 @@ def execute():
             fn=reset_s2r_stagger if stagger_flag else reset_s2r_sync
             return fn(lanes,jnp.asarray(stg),lane_keys,
                       jnp.asarray(spec["warm_w"],dtype=jnp.float32),
-                      jnp.asarray(spec["dr_scale"],dtype=jnp.float32))
+                      jnp.asarray(spec["dr_scale"],dtype=jnp.float32),
+                      jnp.asarray(spec.get("vff_scale",1.0),dtype=jnp.float32))
         return reset(lanes,jnp.asarray(stg))
     rng,key=jax.random.split(rng)
     params=init_params(key,OBS_DIM,ACT_DIM,c["hidden_dim"],critic_obs_dim=CRITIC_DIM,
@@ -487,11 +488,13 @@ def execute():
                 st_rate=st_ok/st_n if st_n>0 else 0.
                 ep_n=sum(x[2] for x in s2r_recent);ep_ok=sum(x[3] for x in s2r_recent)
                 ep_rate=ep_ok/ep_n if ep_n>0 else 0.
+                vff_val=float(s2r_spec.get("vff_scale",1.0))
                 metrics.update({"s2r/stage_id":s2r_stage,"s2r/stage_update":s2r_stage_u,
                                 "s2r/warm_w":s2r_spec["warm_w"],"s2r/dr_scale":s2r_spec["dr_scale"],
+                                "s2r/vff_scale":vff_val,
                                 "s2r/startup_ok_rate":st_rate,"s2r/startup_outcomes":st_n,
                                 "s2r/recent_success_rate":ep_rate,"s2r/recent_episodes":ep_n})
-                s2r_tag=f" s2r={s2r_spec['name']}(u{s2r_stage_u},w={s2r_spec['warm_w']:.3f},dr={s2r_spec['dr_scale']:.2f},st={st_rate:.3f}/{int(st_n)},ep={ep_rate:.3f}/{int(ep_n)})"
+                s2r_tag=f" s2r={s2r_spec['name']}(u{s2r_stage_u},w={s2r_spec['warm_w']:.3f},dr={s2r_spec['dr_scale']:.2f},vff={vff_val:.2f},st={st_rate:.3f}/{int(st_n)},ep={ep_rate:.3f}/{int(ep_n)})"
                 if calibrating:
                     rank=None
                 elif s2r_spec["mode"]=="episode" and s2r_stage_u>=15 and ep_n>=500 and ep_rate>=0.72:
@@ -652,11 +655,12 @@ def execute():
                     state=state._replace(
                         dr_warm_w=jnp.full_like(state.dr_warm_w,nxt_spec["warm_w"]),
                         dr_scale=jnp.full_like(state.dr_scale,nxt_spec["dr_scale"]),
+                        dr_vff_scale=jnp.full_like(state.dr_vff_scale,nxt_spec.get("vff_scale",1.0)),
                     )
                 else:
                     state=reset_lanes(stage,stagger_flag=False)
                 jax.block_until_ready(state)
-                event("s2r_stage_advanced",update,s2r_stage=nxt_spec["name"],stage=STAGE_NAMES[stage],warm_w=nxt_spec["warm_w"],dr_scale=nxt_spec["dr_scale"])
+                event("s2r_stage_advanced",update,s2r_stage=nxt_spec["name"],stage=STAGE_NAMES[stage],warm_w=nxt_spec["warm_w"],dr_scale=nxt_spec["dr_scale"],vff_scale=nxt_spec.get("vff_scale",1.0))
             elif s2r_curr!="none" and calibrating and calibration_updates and update-calibration_origin==calibration_updates:
                 s2r_recent=[]
                 state=reset_lanes(stage,stagger_flag=(s2r_curr=="none" or s2r_stages[s2r_stage]["mode"]!="startup"))

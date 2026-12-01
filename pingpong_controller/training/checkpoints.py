@@ -48,9 +48,13 @@ def resume_env_steps(checkpoint):
 
 
 def restore_trace(source,target,identity,update,*,env_steps=None):
-    raw=source.read_bytes()[:identity["bytes"]]
+    data=source.read_bytes()
+    raw=data[:identity["bytes"]]
     if len(raw)!=identity["bytes"] or hashlib.sha256(raw).hexdigest()!=identity["sha256"]:
-        raise ValueError("Checkpoint and progress.csv do not have a matching causal prefix")
+        crlf=data.replace(b"\r\n",b"\n").replace(b"\n",b"\r\n")
+        raw=crlf[:identity["bytes"]]
+        if len(raw)!=identity["bytes"] or hashlib.sha256(raw).hexdigest()!=identity["sha256"]:
+            raise ValueError("Checkpoint and progress.csv do not have a matching causal prefix")
     if raw:
         reader=csv.DictReader(io.StringIO(raw.decode()))
         if tuple(reader.fieldnames)!=PROGRESS_FIELDS:

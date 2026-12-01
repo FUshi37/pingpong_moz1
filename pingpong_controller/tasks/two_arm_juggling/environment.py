@@ -115,6 +115,9 @@ class TaskState(NamedTuple):
     dr_warm_w: object = 0.
     dr_scale: object = 0.
     dr_active: object = False
+    # Parallel delayed velocity ring for servo velocity feedforward +(Kv/Kp)*qd_ref.
+    vel_delay_ring: object = 0.
+    dr_vff_scale: object = 1.
 
     @property
     def elapsed(self):return self.elapsed_ticks*.001
@@ -331,6 +334,11 @@ class TwoArmJuggling:
         self.nominal=self.guard.nominal
         self.delay=jnp.asarray(self.c["rmp_output_delay_ticks"])
         self.ring_length=int(np.max(self.c["rmp_output_delay_ticks"]))+1
+        self.pd_velocity_feedforward=bool(self.c.get("pd_velocity_feedforward",True))
+        self.pd_vel_scale=(jnp.asarray(self.c["pd_kd"],dtype=jnp.float32)
+                           /jnp.maximum(jnp.asarray(self.c["pd_kp"],dtype=jnp.float32),1e-6))
+        self.ctrl_lo=jnp.asarray(model.actuator_ctrlrange[ids["actuators"],0].reshape(2,7),dtype=jnp.float32)
+        self.ctrl_hi=jnp.asarray(model.actuator_ctrlrange[ids["actuators"],1].reshape(2,7),dtype=jnp.float32)
         self.params=JointRMPParams(jnt_kp=400.,jnt_kd=40.,
             angle_gap_rad=(self.c["rmp_angle_gap"],)*7,acc_weight=self.c["rmp_acc_weight"],
             joint_velocity_feedforward=self.c["rmp_velocity_feedforward"],
@@ -440,7 +448,7 @@ class TwoArmJuggling:
         offset=jnp.floor(rank.astype(jnp.float32)/jnp.maximum(count-1,1)*span).astype(jnp.int32)
         return jnp.where(stage>=cu['stagger_start_stage'],offset,0)
 
-    def reset(self,lane,stage,*,stagger=False,key=None,warm_w=None,dr_scale=None):
+    def reset(self,lane,stage,*,stagger=False,key=None,warm_w=None,dr_scale=None,vff_scale=None):
         autonomous=is_autonomous_stage(stage)
         self_practice=is_preparation_stage(stage)|is_full_task_stage(stage)
         use_startup=autonomous if self.t.get('startup_prepare_autonomous_only',False) else self_practice
@@ -551,7 +559,9 @@ class TwoArmJuggling:
                    d.site_xmat[self.sites[receiver],:,2],d.site_xpos[self.sites[receiver]],zero)
         s=s._replace(elapsed_ticks=jnp.asarray(0,jnp.int32),flight_ticks=jnp.asarray(0,jnp.int32),
                      stable_time_ticks=jnp.asarray(0,jnp.int32),pass_start_ticks=jnp.asarray(0,jnp.int32),
-                     last_hit_ticks=jnp.asarray(0,jnp.int32),refresh_phase=jnp.asarray(0,jnp.int32))
+                     last_hit_ticks=jnp.asarray(0,jnp.int32),refresh_phase=jnp.asarray(0,jnp.int32),
+                     vel_delay_ring=jnp.zeros((self.ring_length,2,7),dtype=jnp.float32),
+                     dr_vff_scale=jnp.clip(jnp.asarray(1. if vff_scale is None else vff_scale,dtype=jnp.float32),0.,1.))
         if self.sim2real_enabled:
             s=s._replace(dr_rng=next_dr_rng,dr_gravity=dr_gravity,dr_contact_damp=dr_contact_damp,
                          dr_ball_bias=dr_ball_bias,dr_noise_std=dr_noise_std,dr_lag_steps=dr_lag_steps,
@@ -1047,16 +1057,16 @@ class TwoArmJuggling:
     def transition_active(self,s):
         return s.activation_steps==0
 
-    def reset_for_training(self,lane,stage,*,stagger=False,key=None,warm_w=None,dr_scale=None):
+    def reset_for_training(self,lane,stage,*,stagger=False,key=None,warm_w=None,dr_scale=None,vff_scale=None):
         from .spec import rehearsal_groups
         groups=rehearsal_groups(self.settings)
-        if not groups:return self.reset(lane,stage,stagger=stagger,key=key,warm_w=warm_w,dr_scale=dr_scale)
+        if not groups:return self.reset(lane,stage,stagger=stagger,key=key,warm_w=warm_w,dr_scale=dr_scale,vff_scale=vff_scale)
         sampled_stage=stage
         primary_start=jnp.asarray(0,jnp.int32)
         for current,anchor,start,end in groups:
             sampled_stage=jnp.where((stage==current)&(lane>=start)&(lane<end),anchor,sampled_stage)
             primary_start=jnp.where(stage==current,jnp.maximum(primary_start,end),primary_start)
-        state=self.reset(lane,sampled_stage,stagger=False,key=key,warm_w=warm_w,dr_scale=dr_scale)
+        state=self.reset(lane,sampled_stage,stagger=False,key=key,warm_w=warm_w,dr_scale=dr_scale,vff_scale=vff_scale)
         if stagger:
             # Retained skills supply real PPO data immediately. Spread primary
             # cold starts across its own cohort, starting at its first lane;
@@ -1135,7 +1145,7 @@ class TwoArmJuggling:
             rmp_kp=jnp.asarray(self.c["rmp_kp"])
             rmp_kd=jnp.asarray(self.c["rmp_kd"])
             step_model=self.model
-        rmp,qhist,_,_=joint_rmp_step(s.rmp,qref,self.qmin,self.qmax,self.vmax,self.amax,self.jmax,self.params,
+        rmp,qhist,qdhist,_=joint_rmp_step(s.rmp,qref,self.qmin,self.qmax,self.vmax,self.amax,self.jmax,self.params,
                 self.p["dt"],jnt_kp=rmp_kp,jnt_kd=rmp_kd,
                 servo_steps=self.microsteps,target_update_delay_steps=self.c["rmp_target_delay_ticks"],
                 target_updated=target_updated,
@@ -1181,14 +1191,23 @@ class TwoArmJuggling:
                                               precision=jax.lax.Precision.HIGHEST)
         def micro(carry,command):
             state,total,done,success,metrics=carry
+            q_cmd,qd_cmd=command
             def advance(_):
                 tick=state.delay_tick
-                ring=state.delay_ring.at[tick%self.ring_length].set(command)
-                applied=ring[(tick-self.delay)%self.ring_length,:,jnp.arange(7)].T
+                ring=state.delay_ring.at[tick%self.ring_length].set(q_cmd)
+                vel_ring=state.vel_delay_ring.at[tick%self.ring_length].set(qd_cmd)
+                idx=(tick-self.delay)%self.ring_length
+                applied=ring[idx,:,jnp.arange(7)].T
+                applied_qd=vel_ring[idx,:,jnp.arange(7)].T
+                if self.pd_velocity_feedforward:
+                    vff=state.dr_vff_scale if self.sim2real_enabled else jnp.asarray(1.,dtype=jnp.float32)
+                    ctrl_q=jnp.clip(applied+vff*self.pd_vel_scale*applied_qd,self.ctrl_lo,self.ctrl_hi)
+                else:
+                    ctrl_q=applied
                 prevball,prevv=self.ball(state)
-                d=mjx.step(step_model,state.data.replace(ctrl=state.data.ctrl.at[self.aids].set(applied.ravel())))
+                d=mjx.step(step_model,state.data.replace(ctrl=state.data.ctrl.at[self.aids].set(ctrl_q.ravel())))
                 d=mjx.kinematics(step_model,d)
-                st=state._replace(data=d,delay_ring=ring,delay_tick=tick+1,elapsed_ticks=state.elapsed_ticks+1,
+                st=state._replace(data=d,delay_ring=ring,vel_delay_ring=vel_ring,delay_tick=tick+1,elapsed_ticks=state.elapsed_ticks+1,
                     flight_ticks=state.flight_ticks+state.flight_active.astype(jnp.int32))
                 ball,v=self.ball(st)
                 st=st._replace(flight_height=jnp.maximum(st.flight_height,ball[2]))
@@ -1616,7 +1635,7 @@ class TwoArmJuggling:
                 return st,total+reward,terminal,succeeded,merged
             return jax.lax.cond(done,lambda _:carry,advance,operand=None),None
         init=(s,jnp.asarray(0.),jnp.asarray(False),jnp.asarray(False),empty_metrics())
-        (s,reward,done,success,metrics),_=jax.lax.scan(micro,init,qhist)
+        (s,reward,done,success,metrics),_=jax.lax.scan(micro,init,(qhist,qdhist))
         ball,_=self.ball(s)
         refresh=s.refresh_phase+int(self.t["observation_hz"])
         fresh=refresh>=self.policy_hz
@@ -1648,7 +1667,7 @@ class TwoArmJuggling:
         metrics["projection_sum"]=projection;metrics["clearance_min"]=gap
         # Reset after computing terminal potential/reward; never shape across reset.
         if self.sim2real_enabled:
-            s=jax.lax.cond(done,lambda _:self.reset(s.lane,stage,key=reset_key,warm_w=s.dr_warm_w,dr_scale=s.dr_scale),lambda _:s,operand=None)
+            s=jax.lax.cond(done,lambda _:self.reset(s.lane,stage,key=reset_key,warm_w=s.dr_warm_w,dr_scale=s.dr_scale,vff_scale=s.dr_vff_scale),lambda _:s,operand=None)
         else:
             s=jax.lax.cond(done,lambda _:self.reset(s.lane,stage),lambda _:s,operand=None)
         obs,critic=self.observe(s)
