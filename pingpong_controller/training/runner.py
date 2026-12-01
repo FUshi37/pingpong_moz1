@@ -73,7 +73,10 @@ def plan(config: Experiment, root: Path, run_dir: Path, python: str = sys.execut
 
 
 def environment(config: Experiment, run_dir: Path, *, wandb_root: Path | None = None) -> dict[str, str]:
-    if os.environ.get("WANDB_MODE", "online") != "online" or os.environ.get("WANDB_DISABLED", "false").lower() not in ("false", "0", ""):
+    wandb_mode = config.training.get("wandb_mode", "online")
+    if os.environ.get("WANDB_DISABLED", "false").lower() not in ("false", "0", ""):
+        raise ValueError("Inherited W&B disabled overrides are forbidden for actual training")
+    if wandb_mode == "online" and os.environ.get("WANDB_MODE", "online") != "online":
         raise ValueError("Inherited W&B offline/disabled overrides are forbidden for actual training")
     env = dict(os.environ)
     for name in list(env):
@@ -85,7 +88,7 @@ def environment(config: Experiment, run_dir: Path, *, wandb_root: Path | None = 
                  "PINGPONG_RESOLVED_CONFIG", "PINGPONG_CONFIG_SHA256"):
         env.pop(name, None)
     env.update({"XLA_PYTHON_CLIENT_PREALLOCATE": "false", "OPENBLAS_NUM_THREADS": "1",
-                "OMP_NUM_THREADS": "1", "WANDB_DISABLE_CODE": "true", "WANDB_MODE": "online",
+                "OMP_NUM_THREADS": "1", "WANDB_DISABLE_CODE": "true", "WANDB_MODE": wandb_mode,
                 "CUDA_DEVICE_ORDER": "PCI_BUS_ID"})
     env.update(config.runtime.environment)
     env["JAX_PLATFORMS"] = config.runtime.device
@@ -457,7 +460,9 @@ def run(config: Experiment, root: Path, run_dir: Path, python: str = sys.executa
             else:
                 manifest["status"] = "trained"
             manifest["wandb"] = finalize_wandb_temp(wandb_root)
-            if manifest["status"] == "trained" and manifest["wandb"]["status"] != "synced_cleaned":
+            if (manifest["status"] == "trained"
+                    and config.training.get("wandb_mode", "online") == "online"
+                    and manifest["wandb"]["status"] != "synced_cleaned"):
                 raise ValueError(f"W&B sync is unconfirmed; temporary data retained at {wandb_root}")
             write_json(run_dir / "manifest.json", manifest)
         except BaseException as error:

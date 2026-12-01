@@ -50,6 +50,8 @@ class OnlineWandbGate:
         stopping = should_stop or (lambda: False)
         if stopping():
             return False
+        if getattr(getattr(self.run, "settings", None), "mode", "online") == "offline":
+            return True
         try:
             status = self.run.status()
             completed = int(status.sync_items_total) - int(status.sync_items_pending)
@@ -96,9 +98,10 @@ def register_online_wandb(run) -> OnlineWandbGate | None:
     """Track every managed SDK session, including stage re-execution sessions."""
     if "PINGPONG_WANDB_TEMP_ROOT" not in os.environ:
         return
-    if run.settings.mode != "online":
-        raise ValueError("Managed training requires W&B online mode")
-    _write_wandb_receipt(run, "running")
+    expected_mode = os.environ.get("WANDB_MODE", "online")
+    if expected_mode not in ("online", "offline") or run.settings.mode != expected_mode:
+        raise ValueError(f"Managed training requires W&B mode {expected_mode!r}")
+    _write_wandb_receipt(run, "offline_pending_sync" if expected_mode == "offline" else "running")
     if path := os.environ.get("PINGPONG_RESOLVED_CONFIG"):
         resolved = json.loads(Path(path).read_text(encoding="utf-8"))
         digest = config_fingerprint(resolved)
@@ -118,6 +121,9 @@ def finish_online_wandb(run, *, api_factory=None, confirmation_timeout_seconds=3
     """
     run.finish()
     if "PINGPONG_WANDB_TEMP_ROOT" not in os.environ:
+        return
+    if getattr(getattr(run, "settings", None), "mode", "online") == "offline":
+        _write_wandb_receipt(run, "offline_pending_sync")
         return
     if api_factory is None:
         import wandb

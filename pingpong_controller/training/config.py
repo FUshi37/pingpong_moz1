@@ -28,9 +28,10 @@ def _positive(value, label: str) -> None:
 
 
 def _online_wandb_options(training: dict) -> dict:
-    if training.get("wandb", True) is not True or training.get("wandb_mode", "online") != "online":
-        raise ValueError("Training requires W&B online logging; offline and disabled modes are not allowed")
-    return {"wandb": True, "wandb_mode": "online", **training}
+    mode = training.get("wandb_mode", "online")
+    if training.get("wandb", True) is not True or mode not in ("online", "offline"):
+        raise ValueError("Training requires W&B logging (online or explicit offline); disabled mode is not allowed")
+    return {"wandb": True, "wandb_mode": mode, **training}
 
 
 def _training_options(backend: str, training: dict) -> dict:

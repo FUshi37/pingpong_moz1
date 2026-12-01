@@ -154,7 +154,7 @@ def execute():
         nonlocal stopped
         stopped=True
     signal.signal(signal.SIGINT,stop);signal.signal(signal.SIGTERM,stop)
-    run=wandb.init(project=c["wandb_project"],name=run_name,mode="online",
+    run=wandb.init(project=c["wandb_project"],name=run_name,mode=c.get("wandb_mode","online"),
                    settings=wandb.Settings(init_timeout=90),config={"backend":"mjx","observation_schema":OBSERVATION_SCHEMA})
     gate=register_online_wandb(run)
     run.define_metric("train/update")
