@@ -1,0 +1,301 @@
+{
+  "checkpoint": "runs/two_arm_v2_4096_p20_pwarm_vff100_final/training/checkpoints/u00037300_000003.pkl",
+  "global_update": 37300,
+  "observation_schema": "two_arm_receiver_frame_v13",
+  "pd_velocity_feedforward": true,
+  "vff_scale": 1.0,
+  "suite_320x30s": {
+    "S0_Clean_P_warm": {
+      "survived": 32,
+      "total": 32,
+      "survived_pct": 100.0,
+      "entered_passing": 32,
+      "mean_duration_s": 30.0,
+      "mean_handoffs": 46.0,
+      "passing_ecc_mm": 11.35,
+      "passing_band_pct": 97.96,
+      "clearance_min_cm": 9.86,
+      "safety_failures": 0,
+      "failure_codes": {}
+    },
+    "S1_Clean_P_cold": {
+      "survived": 0,
+      "total": 32,
+      "survived_pct": 0.0,
+      "entered_passing": 0,
+      "mean_duration_s": 1.14,
+      "mean_handoffs": 0.0,
+      "passing_ecc_mm": null,
+      "passing_band_pct": null,
+      "clearance_min_cm": 21.55,
+      "safety_failures": 0,
+      "failure_codes": {
+        "1": 32
+      }
+    },
+    "S2_RealExact_Tilt_0p135Y": {
+      "survived": 0,
+      "total": 32,
+      "survived_pct": 0.0,
+      "entered_passing": 0,
+      "mean_duration_s": 1.33,
+      "mean_handoffs": 0.0,
+      "passing_ecc_mm": null,
+      "passing_band_pct": null,
+      "clearance_min_cm": 21.55,
+      "safety_failures": 32,
+      "failure_codes": {
+        "5": 32
+      }
+    },
+    "S3_Mild_Tilt_le0p055": {
+      "survived": 20,
+      "total": 32,
+      "survived_pct": 62.5,
+      "entered_passing": 28,
+      "mean_duration_s": 22.27,
+      "mean_handoffs": 29.59,
+      "passing_ecc_mm": 12.09,
+      "passing_band_pct": 95.99,
+      "clearance_min_cm": 9.0,
+      "safety_failures": 8,
+      "failure_codes": {
+        "1": 1,
+        "3": 3,
+        "5": 8
+      }
+    },
+    "S4_Static_Bias_Z_m12mm": {
+      "survived": 1,
+      "total": 32,
+      "survived_pct": 3.12,
+      "entered_passing": 11,
+      "mean_duration_s": 10.78,
+      "mean_handoffs": 5.53,
+      "passing_ecc_mm": 9.15,
+      "passing_band_pct": 100.0,
+      "clearance_min_cm": 10.46,
+      "safety_failures": 16,
+      "failure_codes": {
+        "1": 12,
+        "3": 3,
+        "5": 16
+      }
+    },
+    "S5_Static_Bias_XY_4mm": {
+      "survived": 30,
+      "total": 32,
+      "survived_pct": 93.75,
+      "entered_passing": 32,
+      "mean_duration_s": 29.32,
+      "mean_handoffs": 44.84,
+      "passing_ecc_mm": 12.19,
+      "passing_band_pct": 97.77,
+      "clearance_min_cm": 8.85,
+      "safety_failures": 2,
+      "failure_codes": {
+        "5": 2
+      }
+    },
+    "S6_Mocap_Noise_90Hz": {
+      "survived": 28,
+      "total": 32,
+      "survived_pct": 87.5,
+      "entered_passing": 32,
+      "mean_duration_s": 29.02,
+      "mean_handoffs": 44.28,
+      "passing_ecc_mm": 12.1,
+      "passing_band_pct": 97.6,
+      "clearance_min_cm": 9.03,
+      "safety_failures": 4,
+      "failure_codes": {
+        "5": 4
+      }
+    },
+    "S7_Hidden_Lag_10_15ms": {
+      "survived": 8,
+      "total": 32,
+      "survived_pct": 25.0,
+      "entered_passing": 32,
+      "mean_duration_s": 14.27,
+      "mean_handoffs": 17.53,
+      "passing_ecc_mm": 19.51,
+      "passing_band_pct": 83.6,
+      "clearance_min_cm": 9.25,
+      "safety_failures": 20,
+      "failure_codes": {
+        "1": 4,
+        "5": 20
+      }
+    },
+    "S8_Calibrated_Real_MildDR": {
+      "survived": 9,
+      "total": 32,
+      "survived_pct": 28.12,
+      "entered_passing": 32,
+      "mean_duration_s": 15.99,
+      "mean_handoffs": 20.91,
+      "passing_ecc_mm": 15.06,
+      "passing_band_pct": 94.92,
+      "clearance_min_cm": 9.27,
+      "safety_failures": 22,
+      "failure_codes": {
+        "1": 1,
+        "5": 22
+      }
+    },
+    "S9_RealTwin_Harsh_AllDR": {
+      "survived": 0,
+      "total": 32,
+      "survived_pct": 0.0,
+      "entered_passing": 0,
+      "mean_duration_s": 2.48,
+      "mean_handoffs": 0.0,
+      "passing_ecc_mm": null,
+      "passing_band_pct": null,
+      "clearance_min_cm": 19.57,
+      "safety_failures": 29,
+      "failure_codes": {
+        "1": 3,
+        "5": 29
+      }
+    }
+  },
+  "clean_pwarm_64x60s": {
+    "survived": 59,
+    "total": 64,
+    "survived_pct": 92.19,
+    "entered_passing": 64,
+    "mean_duration_s": 58.79,
+    "total_handoffs": 6245,
+    "mean_handoffs": 97.58,
+    "passing_ecc_mm": 12.07,
+    "passing_band_pct": 97.39,
+    "clearance_min_cm": 9.1,
+    "safety_failures": 5,
+    "failure_codes": {
+      "5": 5
+    },
+    "wall_time_s": 130.0
+  },
+  "zero_jax_cpu_mujoco_vff100": {
+    "clean_60s_single_seed": {
+      "survived": true,
+      "alive_s": 60.0,
+      "duration_s": 60.0,
+      "entered_passing_s": 4.805,
+      "handoffs": 97,
+      "clearance_min_cm": 11.02,
+      "max_actor_diff_vs_jax": 6.56e-07,
+      "step_ms_median": 0.87,
+      "step_ms_p99": 1.45
+    },
+    "noisy_8x30s_ball_bias_3mm_mocap_0p6mm": {
+      "survived": 8,
+      "total": 8,
+      "survived_pct": 100.0,
+      "mean_duration_s": 30.0,
+      "mean_handoffs": 46.4,
+      "clearance_min_cm": 9.88,
+      "seed_durations_s": [
+        30.0,
+        30.0,
+        30.0,
+        30.0,
+        30.0,
+        30.0,
+        30.0,
+        30.0
+      ]
+    },
+    "baseline_u34225_single_seed_vc_true": {
+      "survived": false,
+      "alive_s": 2.33,
+      "entered_passing_s": null,
+      "handoffs": 0,
+      "failure": "ball_drop(x=-0.366,z=0.707)"
+    }
+  },
+  "baseline_u34225_on_vff100": {
+    "clean_pwarm_64x60s": {
+      "survived": 0,
+      "total": 64,
+      "survived_pct": 0.0,
+      "entered_passing": 0,
+      "mean_duration_s": 1.56,
+      "total_handoffs": 0,
+      "mean_handoffs": 0.0,
+      "passing_ecc_mm": 0.0,
+      "passing_band_pct": 0.0,
+      "clearance_min_cm": 21.55,
+      "safety_failures": 64,
+      "failure_codes": {
+        "5": 9,
+        "7": 55
+      },
+      "wall_time_s": 168.8
+    },
+    "S0_Clean_P_warm_32x30s": {
+      "survived": 0,
+      "total": 32,
+      "survived_pct": 0.0,
+      "entered_passing": 0,
+      "mean_duration_s": 1.59,
+      "mean_handoffs": 0.0,
+      "passing_ecc_mm": null,
+      "passing_band_pct": null,
+      "clearance_min_cm": 21.55,
+      "safety_failures": 32,
+      "failure_codes": {
+        "7": 32
+      }
+    }
+  },
+  "sibling_p20_best_u37261_summary": {
+    "clean_pwarm_64x60s": {
+      "survived": 60,
+      "total": 64,
+      "survived_pct": 93.75,
+      "entered_passing": 64,
+      "mean_duration_s": 58.28,
+      "total_handoffs": 6139,
+      "mean_handoffs": 95.92,
+      "passing_ecc_mm": 13.94,
+      "passing_band_pct": 98.7,
+      "clearance_min_cm": 9.2,
+      "safety_failures": 4,
+      "failure_codes": {
+        "5": 4
+      },
+      "wall_time_s": 131.1
+    },
+    "S0_Clean_P_warm_32x30s": {
+      "survived": 32,
+      "total": 32,
+      "survived_pct": 100.0,
+      "entered_passing": 32,
+      "mean_duration_s": 30.0,
+      "mean_handoffs": 46.0,
+      "passing_ecc_mm": 13.7,
+      "passing_band_pct": 96.67,
+      "clearance_min_cm": 9.87,
+      "safety_failures": 0,
+      "failure_codes": {}
+    },
+    "S6_Mocap_Noise_90Hz_32x30s": {
+      "survived": 32,
+      "total": 32,
+      "survived_pct": 100.0,
+      "entered_passing": 32,
+      "mean_duration_s": 30.0,
+      "mean_handoffs": 46.0,
+      "passing_ecc_mm": 13.45,
+      "passing_band_pct": 98.57,
+      "clearance_min_cm": 9.72,
+      "safety_failures": 0,
+      "failure_codes": {}
+    },
+    "zero_jax_cpu_mujoco_clean_60s_s": 45.02,
+    "zero_jax_cpu_mujoco_noisy_8x30s": "7/8 (mean 28.57s, 43.4 handoffs)"
+  }
+}

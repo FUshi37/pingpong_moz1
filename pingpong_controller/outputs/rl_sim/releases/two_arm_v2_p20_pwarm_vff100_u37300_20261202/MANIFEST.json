@@ -1,0 +1,88 @@
+{
+  "schema": "two_arm_release_manifest_v1",
+  "release_id": "TWO-ARM-V2-P20-PWARM-VFF100-U37300-20261202",
+  "archive_date": "2026-12-02",
+  "status": "real-robot P_warm + full servo velocity feedforward (vff=1.00) deployment release; supersedes u34225 (0/64 on vff=1.00)",
+  "supersedes_release": "two_arm_v2_p15_pwarm_u34225_20261130",
+  "plant_fix_commit": "4efc173183baa8ce77e00c611c0d34dcad221e70",
+  "training_host": "192.168.14.52 (RTX 4090, W&B offline mode archived in ~/wandb_offline_archive/pingpong-wandb-jby28g3v)",
+  "lineage": [
+    {
+      "stage": "p15_s2r_mocap_v7",
+      "update": 34225,
+      "note": "P_warm solved on vc=False plant; 0/64 (1.6s drop) on real-robot vc=True plant"
+    },
+    {
+      "stage": "p17_pwarm_vff100",
+      "update": 34520,
+      "note": "Warm-start from u34225 at V0_vff20"
+    },
+    {
+      "stage": "p18_pwarm_vff100",
+      "update": 35090,
+      "note": "Cleared V0_vff20 with unlocked log_std=-3.35 and pwarm_vff_v2"
+    },
+    {
+      "stage": "p19_pwarm_vff100",
+      "update": 36200,
+      "note": "Cleared V1_vff40 (u35161), V2_vff60 (u35460), V3_vff80 (u36182) -> entered V4_VFF100"
+    },
+    {
+      "stage": "p20_pwarm_vff100_final",
+      "update": 37300,
+      "note": "Full V4_VFF100 (vff=1.00, P_warm=1.0) precision polish: 32/32 (100%) Clean 30s, 59/64 (92.2%) 60s, 60/60s + 8/8 noisy 30s on zero-JAX CPU MuJoCo"
+    }
+  ],
+  "global_update": 37300,
+  "progress_rows": 37300,
+  "observation_schema": "two_arm_receiver_frame_v13",
+  "checkpoint_schema": "two-arm-mjx-full-v1",
+  "pd_velocity_feedforward": true,
+  "vff_scale": 1.0,
+  "source_checkpoint": "runs/two_arm_v2_4096_p20_pwarm_vff100_final/training/checkpoints/u00037300_000003.pkl",
+  "source_checkpoint_sha256": "061a6ff6d3a4c04cda864d01cf389c0ccda945d117b8350919f43068aeed5061",
+  "files": {
+    "policy.pkl": {
+      "sha256": "3267cce93800d37a065236dc30591f2ca531b99b267104e9196e3a2c78b8aec9",
+      "bytes": 7851189
+    },
+    "progress.csv": {
+      "sha256": "a49a54c74b66ab7af4e7c86e4fe7e9449d957f94ba255bfab07a779fc480bd9a",
+      "bytes": 2635138
+    },
+    "two_arm_numpy_inference.py": {
+      "sha256": "98f6b5ae144eafded3d02a2e3a197604cc273de536f85b33b16d45d8720fc9b3",
+      "bytes": 44227
+    },
+    "deployment_contract.json": {
+      "sha256": "7e53bfe30689a94d9f3f63efb5c8e85ad8bb2261916f36ecd7e2274073850e5f",
+      "bytes": 9633
+    },
+    "evaluation_320x30s_and_64x60s.json": {
+      "sha256": "f9d46c3fc96c83d217c3e9095b2b706fc0343011fc50d62589c940685b3eed85",
+      "bytes": 7446
+    },
+    "DEPLOYMENT_GUIDE.md": {
+      "sha256": "6921ad00361c2d831413b2d055ca53991eb3a025800abec658574b5ef74f4114",
+      "bytes": 6356
+    }
+  },
+  "evaluation_summary": {
+    "pd_velocity_feedforward": true,
+    "vff_scale": 1.0,
+    "clean_pwarm_64x60s_pct": 92.19,
+    "clean_pwarm_64x60s_handoffs": 6245,
+    "clean_pwarm_64x60s_ecc_mm": 12.07,
+    "clean_pwarm_64x60s_band_pct": 97.39,
+    "clean_pwarm_64x60s_clearance_min_cm": 9.1,
+    "clean_pwarm_64x60s_safety_failures": 5,
+    "clean_pwarm_32x30s_pct": 100.0,
+    "bias_xy_4mm_32x30s_pct": 93.75,
+    "mocap_noise_32x30s_pct": 87.5,
+    "mild_tilt_32x30s_pct": 62.5,
+    "zero_jax_cpu_mujoco_clean_60s_survived": true,
+    "zero_jax_cpu_mujoco_clean_60s_handoffs": 97,
+    "zero_jax_cpu_mujoco_noisy_8x30s_pct": 100.0,
+    "baseline_u34225_on_vff100_64x60s_pct": 0.0
+  }
+}
