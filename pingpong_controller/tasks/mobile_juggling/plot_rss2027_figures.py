@@ -88,23 +88,23 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
         ax0.text(x + w / 2, y + h - 0.16, title, ha="center", va="top", fontsize=5.45, fontweight="bold", color=title_col)
         ax0.text(x + w / 2, y + h / 2 - 0.18, body, ha="center", va="center", fontsize=body_fs, color="#222222", linespacing=1.22)
 
-    # Top box: 50 Hz Continuous Two-Step Coupled Co-Planner (C1 + C2)
+    # Top box: 50 Hz Continuous Two-Step Coupled Co-Planner
     _box(
         0.15, 3.88, 9.7, 2.08, "#EAF3FA", COL["C"],
-        r"\textbf{50 Hz Two-Step Co-Planner (CEM-CoPlan)}",
-        "C1: Joint base modulation + launch $(T_{k+1}, p_{k+1}^{\\mathrm{body}})$\n"
-        "     under 4-wheel polytope, FOPDT \\& corridor barrier\n"
-        "C2: Uncertainty set $\\mathcal{U}_{k+1} \\subset \\mathcal{W}_{\\mathrm{arm}}^{\\mathrm{safe}}$ + Hit $k{+}2$ lookahead",
+        r"\textbf{50 Hz Coupled Co-Planner (CEM-CoPlan)}",
+        "Joint base modulation + launch $(T_{k+1}, p_{k+1}^{\\mathrm{body}})$\n"
+        "under 4-wheel polytope, FOPDT \\& corridor barrier;\n"
+        "uncertainty set $\\mathcal{U}_{k+1} \\subset \\mathcal{W}_{\\mathrm{arm}}^{\\mathrm{safe}}$ + Hit $k{+}2$ lookahead",
         title_col=COL["C"],
         body_fs=4.65,
     )
 
-    # Middle box: 200 Hz Task-Conditioned History-Adaptive DR-RL (C3)
+    # Middle box: 200 Hz Task-Conditioned History-Adaptive DR-RL
     _box(
         0.15, 1.66, 9.7, 1.56, "#FDF3E7", "#B86B00",
-        r"\textbf{200 Hz Adaptive 7-DoF DR-RL (RL-Hist)}",
-        "C3: Structured residual $(\\Delta n, \\Delta v_z, \\Delta p, \\Delta q_{5,6})$ via IK\n"
-        "     3-bounce departure/landing history $\\Rightarrow$ online adapt.",
+        r"\textbf{200 Hz Bounce-History DR-RL (RL-Hist)}",
+        "Structured residual $(\\Delta n, \\Delta v_z, \\Delta p, \\Delta q_{5,6})$ via 7-DoF IK;\n"
+        "3-bounce departure/landing history $\\Rightarrow$ online adapt.",
         title_col="#9C5600",
         body_fs=4.65,
     )
@@ -261,10 +261,10 @@ def generate_fig3(upper_json: Path, rl_json: Path, out_dir: Path) -> None:
     ax.set_ylim(-5.0, 108.0)
     ax.set_xlabel("Mean Peak Corridor Deviation (cm)")
     ax.set_ylabel(r"Joint Task Success (\%)")
-    ax.set_title(r"\textbf{(a) Exp 1: Pareto Trade-Off}", pad=4)
+    ax.set_title(r"\textbf{(a) Corridor Pareto Trade-Off}", pad=4)
     ax.grid(True, linestyle=":", alpha=0.45)
 
-    # ---- Panel (b): Exp 2 — Controlled Upper-Level Ablations ----
+    # ---- Panel (b): Controlled Upper-Level Ablations ----
     ax = axes[0, 1]
     ab_keys = ["C", "C-1step", "C-fixT", "C-nom", "C-noVel"]
     ab_lbls = ["C\n(Full)", "C-1step\n(No $k{+}2$)", "C-fixT\n(Fix $T$)", "C-nom\n(No rob. $\\mathcal{U}$)", "C-noVel\n(No $v_{\\mathrm{base}}$)"]
@@ -281,10 +281,10 @@ def generate_fig3(upper_json: Path, rl_json: Path, out_dir: Path) -> None:
     ax.set_xticklabels(ab_lbls, fontsize=5.9)
     ax.set_ylim(0.0, 114.0)
     ax.set_ylabel(r"Joint Task Success (\%)")
-    ax.set_title(r"\textbf{(b) Exp 2: Upper-Level Ablations}", pad=4)
+    ax.set_title(r"\textbf{(b) Co-Planning \& Viability Ablations}", pad=4)
     ax.grid(True, axis="y", linestyle=":", alpha=0.45)
 
-    # ---- Panel (c): Exp 3a — 7-DoF Mounting-Bias & Mismatch Sweep (0° -> 3.5° OOD) ----
+    # ---- Panel (c): 7-DoF Mounting-Bias & Mismatch Sweep (0° -> 3.5° OOD) ----
     ax = axes[1, 0]
     biases = [float(b) for b in rl["bias_levels_deg"]]
     ax.axvline(3.2, color="#666666", linestyle=":", linewidth=0.95)
@@ -314,11 +314,11 @@ def generate_fig3(upper_json: Path, rl_json: Path, out_dir: Path) -> None:
     ax.set_ylim(18.0, 108.0)
     ax.set_xlabel("Unknown Mounting Bias (deg) + Dynamics DR")
     ax.set_ylabel(r"Joint Task Success (\%)")
-    ax.set_title(r"\textbf{(c) Exp 3: Mounting-Bias Sweep}", pad=4)
+    ax.set_title(r"\textbf{(c) Mounting-Bias \& DR Sweep}", pad=4)
     ax.grid(True, linestyle=":", alpha=0.45)
     ax.legend(loc="lower left", fontsize=5.8, frameon=True, framealpha=0.92, handlelength=1.6, borderpad=0.24, labelspacing=0.22)
 
-    # ---- Panel (d): Exp 3b — Bounce-by-Bounce Online Adaptation at 3.00° Bias ----
+    # ---- Panel (d): Bounce-by-Bounce Online Adaptation at 3.0° Bias ----
     ax = axes[1, 1]
     b_key_show = "3.00" if "3.00" in rl["overall_by_bias"] else f"{biases[-1]:.2f}"
     b_idx = np.arange(1, 9)
@@ -337,7 +337,7 @@ def generate_fig3(upper_json: Path, rl_json: Path, out_dir: Path) -> None:
     ax.set_ylim(0.0, 18.0)
     ax.set_xlabel("Bounce Index $k$")
     ax.set_ylabel("Mean Landing Error (cm)")
-    ax.set_title(f"\\textbf{{(d) Online Adaptation ({b_key_show}$^\\circ$ Bias)}}", pad=4)
+    ax.set_title(f"\\textbf{{(d) Online Adaptation ({float(b_key_show):.1f}$^\\circ$ Bias)}}", pad=4)
     ax.grid(True, linestyle=":", alpha=0.45)
     ax.legend(loc="upper center", ncol=2, fontsize=5.5, frameon=True, framealpha=0.94, handlelength=1.4, columnspacing=0.6, borderpad=0.22, labelspacing=0.20)
     if b8_counts:
