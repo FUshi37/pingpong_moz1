@@ -48,9 +48,9 @@ COL = {
 def _setup_rc() -> None:
     plt.rcParams.update(
         {
+            "text.usetex": True,
             "font.family": "serif",
-            "font.serif": ["DejaVu Serif", "Times New Roman", "Times"],
-            "mathtext.fontset": "stix",
+            "text.latex.preamble": r"\usepackage{times}\usepackage{amsmath}\usepackage{amssymb}",
             "font.size": 8.0,
             "axes.titlesize": 8.5,
             "axes.labelsize": 8.0,
@@ -58,8 +58,6 @@ def _setup_rc() -> None:
             "ytick.labelsize": 7.2,
             "legend.fontsize": 6.8,
             "axes.linewidth": 0.75,
-            "pdf.fonttype": 42,
-            "ps.fonttype": 42,
             "savefig.bbox": "tight",
             "savefig.pad_inches": 0.03,
         }
@@ -79,7 +77,7 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
     ax0.set_xlim(0.0, 10.0)
     ax0.set_ylim(0.0, 6.2)
     ax0.axis("off")
-    ax0.set_title("(a) Hierarchical Architecture", fontweight="bold", pad=5)
+    ax0.set_title(r"\textbf{(a) Hierarchical Architecture}", pad=5)
 
     def _box(x, y, w, h, fc, ec, title, body, title_col="#111111", body_fs=4.8):
         p = FancyBboxPatch(
@@ -93,9 +91,9 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
     # Top box: 50 Hz Continuous Two-Step Coupled Co-Planner (C1 + C2)
     _box(
         0.15, 3.88, 9.7, 2.08, "#EAF3FA", COL["C"],
-        "50 Hz Two-Step Co-Planner (CEM-CoPlan)",
+        r"\textbf{50 Hz Two-Step Co-Planner (CEM-CoPlan)}",
         "C1: Joint base modulation + launch $(T_{k+1}, p_{k+1}^{\\mathrm{body}})$\n"
-        "     under 4-wheel polytope, FOPDT & corridor barrier\n"
+        "     under 4-wheel polytope, FOPDT \\& corridor barrier\n"
         "C2: Uncertainty set $\\mathcal{U}_{k+1} \\subset \\mathcal{W}_{\\mathrm{arm}}^{\\mathrm{safe}}$ + Hit $k{+}2$ lookahead",
         title_col=COL["C"],
         body_fs=4.65,
@@ -104,7 +102,7 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
     # Middle box: 200 Hz Task-Conditioned History-Adaptive DR-RL (C3)
     _box(
         0.15, 1.66, 9.7, 1.56, "#FDF3E7", "#B86B00",
-        "200 Hz Adaptive 7-DoF DR-RL (RL-Hist)",
+        r"\textbf{200 Hz Adaptive 7-DoF DR-RL (RL-Hist)}",
         "C3: Structured residual $(\\Delta n, \\Delta v_z, \\Delta p, \\Delta q_{5,6})$ via IK\n"
         "     3-bounce departure/landing history $\\Rightarrow$ online adapt.",
         title_col="#9C5600",
@@ -114,8 +112,8 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
     # Bottom box: 1 kHz Physical Plant + 90 Hz Delayed Sensing
     _box(
         0.15, 0.12, 9.7, 1.00, "#F2F4F6", "#555555",
-        "1 kHz Moving-Base + 7-DoF Arm + Ball Plant",
-        "Mounting bias ($0^\\circ$–$3.5^\\circ$), contact/PD/lag DR, 90 Hz ball",
+        r"\textbf{1 kHz Moving-Base + 7-DoF Arm + Ball Plant}",
+        "Mounting bias ($0^\\circ$--$3.5^\\circ$), contact/PD/lag DR, 90 Hz ball",
         title_col="#333333",
         body_fs=4.55,
     )
@@ -133,8 +131,8 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
     ax0.text(5.16, 3.55, r"$(p_{\mathrm{hit}}, t_{\mathrm{hit}}, p_{k+1}, T_{k+1})$", fontsize=5.2, color=COL["C"], va="center")
     _arr(3.0, 1.63, 3.0, 1.15, "#9C5600")
     ax0.text(3.15, 1.39, r"$q_{\mathrm{cmd}}$ (7-DoF)", fontsize=5.2, color="#9C5600", va="center")
-    _arr(1.0, 3.85, 1.0, 1.15, COL["C"], rad=0.08)
-    ax0.text(0.15, 1.39, r"$u_{\mathrm{base}}$", fontsize=5.3, color=COL["C"], fontweight="bold")
+    _arr(0.58, 3.85, 0.58, 1.15, COL["C"], rad=0.0)
+    ax0.text(0.76, 1.39, r"$u_{\mathrm{base}}$", fontsize=5.1, color=COL["C"], va="center", ha="left")
     _arr(8.2, 1.15, 8.2, 1.63, "#555555")
     ax0.text(8.35, 1.39, "90 Hz ball", fontsize=5.0, color="#444444", va="center")
 
@@ -167,7 +165,7 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
     ax1.set_ylim(0.0, 44.0)
     ax1.set_xlabel("Time (s)")
     ax1.set_ylabel("Corridor Dev. (cm)")
-    ax1.set_title("(b) Paired Corridor-Reversal", fontweight="bold", pad=5)
+    ax1.set_title(r"\textbf{(b) Paired Corridor-Reversal}", pad=5)
     ax1.grid(True, linestyle=":", alpha=0.45)
     ax1.legend(loc="upper right", fontsize=5.7, frameon=True, framealpha=0.92, handlelength=1.6, borderpad=0.25, labelspacing=0.22)
 
@@ -195,7 +193,7 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
     ax2.set_ylim(-66.0, -30.0)
     ax2.set_xlabel(r"Ball $x_{\mathrm{body}}$ (cm)")
     ax2.set_ylabel(r"Ball $y_{\mathrm{body}}$ (cm)", labelpad=1)
-    ax2.set_title("(c) Ball in Base Frame", fontweight="bold", pad=5)
+    ax2.set_title(r"\textbf{(c) Ball in Base Frame}", pad=5)
     ax2.grid(True, linestyle=":", alpha=0.45)
     ax2.legend(loc="lower right", fontsize=5.7, frameon=True, framealpha=0.92, handlelength=1.4, borderpad=0.22, labelspacing=0.2)
 
@@ -245,25 +243,25 @@ def generate_fig3(upper_json: Path, rl_json: Path, out_dir: Path) -> None:
         )
         surv_pct = agg["survival_rate"] * 100.0
         if mkey == "B2.5":
-            tag = f"B2.5 ({y_val:.0f}%,\nsurv {surv_pct:.0f}%)"
+            tag = f"B2.5 ({y_val:.0f}\\%,\nsurv {surv_pct:.0f}\\%)"
             ax.annotate(tag, (x_val, y_val), xytext=(-6, 17), textcoords="offset points", ha="center", fontsize=5.6, color=COL[mkey])
         elif mkey == "B3":
-            tag = f"B3 ({y_val:.0f}%,\nsurv {surv_pct:.0f}%)"
+            tag = f"B3 ({y_val:.0f}\\%,\nsurv {surv_pct:.0f}\\%)"
             ax.annotate(tag, (x_val, y_val), xytext=(15, 11), textcoords="offset points", ha="center", fontsize=5.6, color=COL[mkey])
         elif mkey == "B3-Corr":
-            tag = f"B3-Corr ({y_val:.0f}%)"
+            tag = f"B3-Corr ({y_val:.0f}\\%)"
             ax.annotate(tag, (x_val, y_val), xytext=(-2, 10), textcoords="offset points", ha="center", fontsize=5.8, color="#1D6FA5")
         else:
-            tag = f"{mkey} ({y_val:.1f}%)" if mkey == "C" else f"{mkey} ({y_val:.0f}%)"
+            tag = f"\\textbf{{{mkey} ({y_val:.1f}\\%)}}" if mkey == "C" else f"{mkey} ({y_val:.0f}\\%)"
             ax.annotate(
                 tag, (x_val, y_val), xytext=offset, textcoords="offset points",
-                fontsize=6.2, fontweight="bold" if mkey == "C" else "normal", color=COL[mkey],
+                fontsize=6.2, color=COL[mkey],
             )
     ax.set_xlim(0.0, 41.0)
     ax.set_ylim(-5.0, 108.0)
     ax.set_xlabel("Mean Peak Corridor Deviation (cm)")
-    ax.set_ylabel("Joint Task Success (%)")
-    ax.set_title("(a) Exp 1: Pareto Trade-Off", fontweight="bold", pad=4)
+    ax.set_ylabel(r"Joint Task Success (\%)")
+    ax.set_title(r"\textbf{(a) Exp 1: Pareto Trade-Off}", pad=4)
     ax.grid(True, linestyle=":", alpha=0.45)
 
     # ---- Panel (b): Exp 2 — Controlled Upper-Level Ablations ----
@@ -278,12 +276,12 @@ def generate_fig3(upper_json: Path, rl_json: Path, out_dir: Path) -> None:
     ax.bar(xs, vals, width=0.56, color=cols, edgecolor="#222222", linewidth=0.65, alpha=0.92, zorder=3)
     ax.errorbar(xs, vals, yerr=[err_lo, err_hi], fmt="none", ecolor="#222222", elinewidth=0.95, capsize=2.8, zorder=4)
     for x, v, hi in zip(xs, vals, err_hi):
-        ax.text(x, min(104.0, v + hi + 2.2), f"{v:.1f}%", ha="center", va="bottom", fontsize=6.5, fontweight="bold")
+        ax.text(x, min(104.0, v + hi + 2.2), f"\\textbf{{{v:.1f}\\%}}", ha="center", va="bottom", fontsize=6.5)
     ax.set_xticks(xs)
     ax.set_xticklabels(ab_lbls, fontsize=5.9)
     ax.set_ylim(0.0, 114.0)
-    ax.set_ylabel("Joint Task Success (%)")
-    ax.set_title("(b) Exp 2: Upper-Level Ablations", fontweight="bold", pad=4)
+    ax.set_ylabel(r"Joint Task Success (\%)")
+    ax.set_title(r"\textbf{(b) Exp 2: Upper-Level Ablations}", pad=4)
     ax.grid(True, axis="y", linestyle=":", alpha=0.45)
 
     # ---- Panel (c): Exp 3a — 7-DoF Mounting-Bias & Mismatch Sweep (0° -> 3.5° OOD) ----
@@ -315,8 +313,8 @@ def generate_fig3(upper_json: Path, rl_json: Path, out_dir: Path) -> None:
     ax.set_xticks(biases)
     ax.set_ylim(18.0, 108.0)
     ax.set_xlabel("Unknown Mounting Bias (deg) + Dynamics DR")
-    ax.set_ylabel("Joint Task Success (%)")
-    ax.set_title("(c) Exp 3: Mounting-Bias Sweep", fontweight="bold", pad=4)
+    ax.set_ylabel(r"Joint Task Success (\%)")
+    ax.set_title(r"\textbf{(c) Exp 3: Mounting-Bias Sweep}", pad=4)
     ax.grid(True, linestyle=":", alpha=0.45)
     ax.legend(loc="lower left", fontsize=5.8, frameon=True, framealpha=0.92, handlelength=1.6, borderpad=0.24, labelspacing=0.22)
 
@@ -339,12 +337,12 @@ def generate_fig3(upper_json: Path, rl_json: Path, out_dir: Path) -> None:
     ax.set_ylim(0.0, 18.0)
     ax.set_xlabel("Bounce Index $k$")
     ax.set_ylabel("Mean Landing Error (cm)")
-    ax.set_title(f"(d) Online Adaptation ({b_key_show}° Bias)", fontweight="bold", pad=4)
+    ax.set_title(f"\\textbf{{(d) Online Adaptation ({b_key_show}$^\\circ$ Bias)}}", pad=4)
     ax.grid(True, linestyle=":", alpha=0.45)
     ax.legend(loc="upper center", ncol=2, fontsize=5.5, frameon=True, framealpha=0.94, handlelength=1.4, columnspacing=0.6, borderpad=0.22, labelspacing=0.20)
     if b8_counts:
         ax.text(
-            0.98, 0.04, "B1–4: n=75/75; B8 n: " + ", ".join(b8_counts),
+            0.98, 0.04, "B1--4: $n$=75/75; B8 $n$: " + ", ".join(b8_counts),
             transform=ax.transAxes, ha="right", va="bottom", fontsize=4.8, color="#444444",
             bbox=dict(boxstyle="round,pad=0.16", fc="white", ec="#CCCCCC", alpha=0.88, lw=0.45),
         )

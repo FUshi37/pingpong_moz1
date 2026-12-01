@@ -1,79 +1,50 @@
 \documentclass[conference]{IEEEtran}
-\usepackage{iftex}
-\ifXeTeX
-  \usepackage{fontspec}
-  \setmainfont{texgyretermes}[
-    Extension=.otf,
-    UprightFont=*-regular,
-    BoldFont=*-bold,
-    ItalicFont=*-italic,
-    BoldItalicFont=*-bolditalic]
-  \setsansfont{texgyreheros}[
-    Extension=.otf,
-    UprightFont=*-regular,
-    BoldFont=*-bold,
-    ItalicFont=*-italic,
-    BoldItalicFont=*-bolditalic]
-  \setmonofont{texgyrecursor}[
-    Extension=.otf,
-    UprightFont=*-regular,
-    BoldFont=*-bold,
-    ItalicFont=*-italic,
-    BoldItalicFont=*-bolditalic]
-\else
-  \usepackage{times}
-\fi
-\usepackage[numbers,sort&compress]{natbib}
+\usepackage{times}
+
+% numbers option provides compact numerical references in the text.
+\usepackage[numbers]{natbib}
+\usepackage{multicol}
+\usepackage[
+  bookmarks=true,
+  hidelinks,
+  pdftitle={Coupled Co-Planning and History-Adaptive Control for Agile Mobile Paddle Juggling},
+  pdfauthor={Anonymous},
+  pdfsubject={Robotics: Science and Systems 2027},
+  pdfkeywords={Mobile Manipulation; Dynamic Juggling; Coupled Co-Planning; Reinforcement Learning}
+]{hyperref}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{booktabs}
-\usepackage{xcolor}
-\usepackage[bookmarks=true,hidelinks,
-  pdftitle={Coupled Co-Planning and History-Adaptive Control for Agile Mobile Paddle Juggling},
-  pdfauthor={Anonymous Authors}]{hyperref}
-
-\pagestyle{empty}
-
-% Compact IEEEtran spacing for exact 5+1 page RSS Stage-1 Extended Abstract budget
-\setlength{\abovedisplayskip}{2.4pt plus 0.8pt minus 0.8pt}
-\setlength{\belowdisplayskip}{2.4pt plus 0.8pt minus 0.8pt}
-\setlength{\textfloatsep}{3.8pt plus 1pt minus 1pt}
-\setlength{\dbltextfloatsep}{4.5pt plus 1pt minus 1pt}
-\setlength{\floatsep}{3.5pt plus 1pt minus 1pt}
-\setlength{\intextsep}{3.5pt plus 1pt minus 1pt}
-\setlength{\bibsep}{1.6pt}
-
-\title{Coupled Co-Planning and History-Adaptive Control\\for Agile Mobile Paddle Juggling}
-
-\author{\authorblockN{Anonymous Authors}}
 
 \begin{document}
-\maketitle
-\thispagestyle{empty}
 
-% ============================================================================
-% ABSTRACT
-% ============================================================================
+% paper title
+\title{Coupled Co-Planning and History-Adaptive Control\\for Agile Mobile Paddle Juggling}
+
+% You will get a Paper-ID when submitting a pdf file to the conference system
+\author{Author Names Omitted for Anonymous Review. Paper-ID [TBD]}
+
+\maketitle
+
 \begin{abstract}
-Continuous mobile paddle juggling during agile corridor maneuvers exposes three coupled challenges absent from quasi-static mobile manipulation:
-(1)~\emph{intermittent-impact hybrid coupling}, trading delayed, polytope-limited base motion against millisecond ball resets;
-(2)~\emph{ballistic error amplification}, where sub-degree or millisecond errors threaten \emph{multi-step viability}; and
-(3)~\emph{millisecond execution under systematic mounting bias and kinodynamic mismatch}, where an uncalibrated $2^\circ$--$3.5^\circ$ paddle bias deflects every strike and degrades classical inverse kinematics (IK).
-We pair a 50\,Hz continuous two-step coupled co-planner using the cross-entropy method (\textsc{CEM-CoPlan}, $3.77$\,ms median) with a 200\,Hz history-adaptive 7-degree-of-freedom (7-DoF) domain-randomized reinforcement learning (DR-RL) controller (\textsc{RL-Hist}, $0.19$\,ms total including IK).
-Grounded in hardware subsystem identification ($n{=}38$ base trials, $n{=}336$ real stationary impacts) and $3{,}195$ closed-loop 1\,kHz 7-DoF MuJoCo episodes, \textsc{CEM-CoPlan} achieves $84.2\%$ Joint Task Success ($85.8\%$ integrated with \textsc{RL-Hist}) on four corridor tasks vs.\ $1.7\%$--$35.8\%$ for unconstrained baselines and $55.0\%$ for corridor-projected reactive control ($+29.2$\,pp, $p_{\mathrm{Holm}}{=}8.9{\times}10^{-7}$); ablations confirm significant gains from base-velocity coupling ($+20.0$\,pp) and robust uncertainty sets ($+13.3$\,pp), with positive directional trends from adaptive timing and two-step lookahead.
-On a three-task stress suite (Stationary, Corridor-Reversal, Multi-Pivot) under unknown biases ($0^\circ$--$3.5^\circ$ out-of-distribution) and uniform dynamics mismatch, \textsc{RL-Hist} adapts online from 3-bounce residual history while preserving near-nominal cadence ($0.493$\,s vs.\ $0.524$\,s), reaching $94.2\%$ pooled $\ge 2^\circ$ Joint Task Success ($94.7\%$ at $3.5^\circ$; $82.7\%$ Corridor-Reversal) vs.\ $71.6\%$ (\textsc{IK-Low} and equal-budget \textsc{RL-NoDR}), $80.9\%$ (\textsc{RL-NoHist}), and $85.3\%$ ($56.0\%$ Corridor-Reversal) for classical online recursive-least-squares bias estimation (\textsc{IK-RLS}).
+Continuous mobile paddle juggling during agile corridor maneuvers isolates three coupled challenges absent from quasi-static mobile manipulation:
+(1)~\emph{intermittent-impact hybrid coupling} between delayed, wheel-polytope-limited base motion and millisecond ball resets;
+(2)~\emph{ballistic error amplification} threatening \emph{multi-step viability}; and
+(3)~\emph{millisecond execution under systematic mounting bias ($2^\circ$--$3.5^\circ$) and kinodynamic mismatch}.
+We formulate three falsifiable hypotheses (\textbf{H1--H3}) and test them via a 50\,Hz coupled cross-entropy co-planner (\textsc{CEM-CoPlan}, $3.77$\,ms median CPU) paired with a 200\,Hz history-adaptive 7-degree-of-freedom (7-DoF) domain-randomized reinforcement learning (DR-RL) residual controller (\textsc{RL-Hist}, $0.19$\,ms total including inverse kinematics, IK).
+Grounded in hardware subsystem identification ($n{=}38$ base trials, $n{=}336$ real stationary impacts) and $3{,}195$ closed-loop 1\,kHz 7-DoF MuJoCo episodes, \textsc{CEM-CoPlan} reaches $84.2\%$ Joint Task Success ($85.8\%$ with \textsc{RL-Hist}) on four corridor tasks vs.\ $1.7\%$--$35.8\%$ for unconstrained baselines and $55.0\%$ for corridor-projected reactive control ($+29.2$\,pp, $p_{\mathrm{Holm}}{=}8.9{\times}10^{-7}$), confirming \textbf{H1} and the uncertainty-set component of \textbf{H2} while revealing a null effect of unannounced two-step lookahead.
+Under unconfounded $0^\circ$--$3.5^\circ$ out-of-distribution (OOD) mounting bias and dynamics mismatch, \textsc{RL-Hist} reaches $94.2\%$ pooled $\ge 2^\circ$ success ($82.7\%$ Corridor-Reversal) vs.\ $71.6\%$ (\textsc{IK-Low}, equal-budget \textsc{RL-NoDR}), $80.9\%$ (\textsc{RL-NoHist}), and $85.3\%$ ($56.0\%$ Corridor-Reversal) for classical online recursive-least-squares bias estimation (\textsc{IK-RLS}), supporting \textbf{H3}.
+We conclude with an executable Stage-2 hardware validation and falsification charter.
 \end{abstract}
 
-% ============================================================================
-% FIG 1: HERO ARCHITECTURE + PAIRED CORRIDOR TRACE
-% ============================================================================
+\IEEEpeerreviewmaketitle
+
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.87\textwidth]{figures/fig1_architecture_and_corridor.pdf}
-  \vspace{-10pt}
+  \includegraphics[width=0.88\textwidth]{figures/fig1_architecture_and_corridor.pdf}
   \caption{\textbf{Hierarchical coupled co-planning and history-adaptive control.}
-  \textbf{(a)} 50\,Hz \textsc{CEM-CoPlan} jointly optimizes base modulation and Hit-$k$ launch under 4-wheel polytope, corridor clearance, uncertainty set $\mathcal{U}_{k+1}\subset\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}$, and Hit-$(k{+}2)$ lookahead, commanding 200\,Hz \textsc{RL-Hist} (3-bounce residual history).
-  \textbf{(b)} Paired Corridor-Reversal ($22$\,cm limit): nominal \textsc{B2} drops ($\times$); nominal \textsc{B3} exits ($40.3$\,cm); under $2.4^\circ$ bias + contact/PD mismatch, \textsc{C+IK} breaches ($22.7$\,cm) while \textsc{C+RL-Hist} stays inside ($11.0$\,cm, 14 hits).
+  \textbf{(a)} 50\,Hz \textsc{CEM-CoPlan} jointly optimizes base modulation and Hit-$k$ launch under 4-wheel polytope, corridor clearance, uncertainty set $\mathcal{U}_{k+1}\subset\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}$, and Hit-$(k{+}2)$ lookahead, commanding 200\,Hz \textsc{RL-Hist} with 3-bounce residual history.
+  \textbf{(b)} Paired Corridor-Reversal ($22$\,cm limit): nominal \textsc{B2} drops ($\times$); nominal \textsc{B3} exits ($40.3$\,cm); under $2.4^\circ$ bias and contact/PD mismatch, \textsc{C+IK} breaches ($22.7$\,cm) while \textsc{C+RL-Hist} stays inside ($11.0$\,cm, 14 hits).
   \textbf{(c)} Base-frame ball path inside $\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}$.}
   \label{fig:hero}
 \end{figure*}
@@ -84,36 +55,32 @@ On a three-task stress suite (Stationary, Corridor-Reversal, Multi-Pivot) under 
 \section{Introduction}
 \label{sec:intro}
 
-Non-prehensile dynamic manipulation---paddle juggling, catching, batting, and tossing in cluttered workspaces---places an object in free ballistic flight between brief, high-impulse contacts~\cite{burridge1999sequential,ramadani2026optimal,su2026hitter}.
+Non-prehensile dynamic manipulation---paddle juggling, catching, batting, and tossing in cluttered workspaces---places an object in free ballistic flight between brief impacts~\cite{burridge1999sequential,ramadani2026optimal}.
 Executed from a mobile base traversing constrained corridors with rapid reversals and rotations, continuous juggling isolates core challenges of intermittent-contact loco-manipulation.
-Unlike quasi-static non-prehensile transport~\cite{heins2023keep,heins2025robust,li2025hold}, where continuous contact permits uninterrupted stabilization, no corrective forces act during the $\approx 0.52$\,s ballistic arc: each impact must cancel incoming error, compensate base velocity, and place the next bounce inside the moving arm workspace.
+Unlike quasi-static non-prehensile transport~\cite{heins2023keep,heins2025robust,li2025hold}, where continuous contact allows uninterrupted stabilization, no corrective force can act during the $\approx 0.52$\,s ballistic arc: each impact must cancel incoming error, compensate base velocity, and place the next bounce inside the moving arm workspace.
 
-Three scientific challenges define this regime:
+Three coupled challenges (\textbf{C1--C3}) motivate three explicit, falsifiable hypotheses (\textbf{H1--H3}) and a 1-to-1 hierarchical solution (Fig.~\ref{fig:hero}a):
 
-\noindent\textbf{Challenge 1 (C1): Intermittent-Impact Hybrid Coupling and Locomotion--Manipulation Trade-off.}
+\noindent\textbf{C1 / H1 (Intermittent-Impact Hybrid Coupling):}
 Base motion evolves continuously under first-order lag, acceleration clamps, and coupled wheel-speed limits, while ball state resets only at discrete impacts.
-Base-priority lead-ahead (adapting stationary reflection~\cite{xu2026adaptive}) drops the ball when reversals or pivots exceed finite arm tilt and workspace bounds; ball-priority chasing~\cite{mori2006lifting,hu2024paddle,haviland2022holistic} preserves survival only by exiting the corridor.
-Even weighted blending or corridor-projected reactive control fails to synchronize base deceleration with discrete impact timing.
+Base-priority lead-ahead~\cite{xu2026adaptive} drops the ball during sharp reversals; ball-priority chasing~\cite{mori2006lifting,hu2024paddle,haviland2022holistic} survives only by exiting the corridor.
+\emph{\textbf{Hypothesis H1:} Jointly co-optimizing continuous base modulation with base-velocity-coupled discrete impact targets under corridor and wheel-polytope constraints (\textsc{CEM-CoPlan}) outperforms both unconstrained baselines and corridor-projected reactive control in Joint Task Success across agile reversals and pivots without violating corridor clearance.}
 
-\noindent\textbf{Challenge 2 (C2): High Impact Sensitivity, Ballistic Error Amplification, and Loss of Multi-Step Viability.}
-With vertical velocity jump $\Delta v \approx 5.06$\,m/s and flight time $T \approx 0.52$\,s, a $1^\circ$ paddle-normal disturbance yields $\Delta v \sin(1^\circ) T \approx 4.6$\,cm lateral drift at Hit $k{+}1$, while restitution scatter ($\sigma_e \approx 0.015$) shifts flight timing.
-Placing Hit $k{+}1$ near the workspace edge forfeits \emph{multi-step viability}~\cite{koolen2012capturability} (approximating constrained model predictive control (MPC) recursive feasibility~\cite{mayne2000constrained}): arriving on the uncertainty boundary forces an infeasible Hit-$(k{+}2)$ tilt and divergence.
+\noindent\textbf{C2 / H2 (Ballistic Error Amplification and Multi-Step Viability):}
+With vertical velocity jump $\Delta v \approx 5.06$\,m/s and flight time $T \approx 0.52$\,s, a $1^\circ$ paddle-normal disturbance yields $\Delta v \sin(1^\circ) T \approx 4.6$\,cm lateral drift at Hit $k{+}1$, while restitution scatter ($\sigma_e \approx 0.015$) shifts timing.
+Placing Hit $k{+}1$ near the workspace edge forfeits multi-step viability~\cite{koolen2012capturability} (approximating constrained model predictive control, MPC, recursive feasibility~\cite{mayne2000constrained}).
+\emph{\textbf{Hypothesis H2:} Propagating empirically calibrated landing uncertainty sets $\mathcal{U}_{k+1} \subset \mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}$ with Hit-$(k{+}2)$ lookahead reduces boundary-induced drops over nominal impact planning, with two-step lookahead gains concentrated when upcoming maneuvers are predictable over $>1$\,s.}
 
-\noindent\textbf{Challenge 3 (C3): Millisecond-Scale Execution under Systematic Mounting Bias and Kinodynamic Mismatch.}
-Hardware introduces systematic errors invisible to rigid-link forward kinematics (FK), including uncalibrated paddle clamp tolerances or tool swaps ($2^\circ$--$3.5^\circ$ static tilt), contact damping/friction drift, proportional--derivative (PD) mismatch, and actuator lag.
-A $2.5^\circ$ bias injects a coherent $\sim 11$\,cm deflection on \emph{every} strike, driving classical 7-DoF Jacobian IK out of the workspace during reversals.
-Without explicit residual history, a DR policy reacts only proportionally to steady-state ball offset, while classical parametric bias estimators degrade under coupled reversal sway, lag, and friction transients.
+\noindent\textbf{C3 / H3 (Millisecond Execution under Systematic Bias and Kinodynamic Mismatch):}
+Hardware introduces uncalibrated errors invisible to rigid-link forward kinematics (FK), including paddle clamp tolerances or tool swaps ($2^\circ$--$3.5^\circ$ static tilt), contact damping/friction drift, proportional--derivative (PD) mismatch, and lag.
+A $2.5^\circ$ bias injects $\sim 11$\,cm deflection on every strike, breaking classical 7-DoF IK during reversals.
+\emph{\textbf{Hypothesis H3:} A 200\,Hz structured strike-space and wrist-servo DR-RL residual policy conditioned on 3-bounce departure/landing residual history (\textsc{RL-Hist}) routed through 7-DoF IK sustains higher mobile Joint Task Success under $2^\circ$--$3.5^\circ$ mounting bias and coupled dynamics mismatch than memoryless DR-RL and classical online recursive-least-squares bias estimation (\textsc{IK-RLS}).}
 
-\noindent\textbf{Contributions.} Our hierarchical framework (Fig.~\ref{fig:hero}a) maps one-to-one onto \textbf{C1--C3}:
-(1)~\textbf{Continuous Coupled Co-Planning (\textsc{CEM-CoPlan}, C1):} a 50\,Hz vectorized cross-entropy method (CEM) planner jointly optimizing base modulation, flight duration $T_{k+1}$, and pre-positioning under identified first-order-plus-dead-time (FOPDT) dynamics, the 4-wheel polytope, base-velocity-coupled impacts, and a corridor barrier ($3.77$\,ms median).
-(2)~\textbf{Calibrated Uncertainty Set and Two-Step Lookahead (C2):} empirical uncertainty propagation $\mathcal{U}_{k+1} \subset \mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}$ over sway, restitution scatter, and low-level error (eroding $\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}$ into a robust capture set), paired with a soft Hit-$(k{+}2)$ lookahead penalty from $\partial\mathcal{U}_{k+1}$.
-(3)~\textbf{History-Adaptive 7-DoF DR-RL (\textsc{RL-Hist}, C3):} a 200\,Hz structured strike-space and wrist-servo residual policy trained via asymmetric actor--critic proximal policy optimization (PPO)~\cite{pinto2018asymmetric} on $2{,}048$ GPU MuJoCo-MJX environments under $\pm 3.2^\circ$ bias and DR; using 3-bounce residual history~\cite{kumar2021rma,peng2018sim}, it unifies online bias compensation with 200\,Hz sway/lag/contact robustness without privileged actor inputs.
-Stage 1 grounds dynamics in hardware subsystem identification and validates closed-loop mobile juggling in calibrated 1\,kHz 7-DoF MuJoCo (moving-base hardware deferred to Stage 2).
-
-\noindent\textbf{Related Work.}
-Stationary juggling uses optimal control~\cite{ramadani2026optimal}, adaptive reflection~\cite{xu2026adaptive}, rapid on-robot learning~\cite{lee2026rapid}, and aerial RL~\cite{ji2026jugglerl}; legged/humanoid racket sports target per-shot opponent interception~\cite{ma2025badminton,su2026hitter}.
-Mobile ball-lifting~\cite{mori2006lifting,hu2024paddle} and reactive whole-body control~\cite{haviland2022holistic,burgess2024reactive} address unconstrained chasing or continuous tracking rather than corridor-bounded ballistic coupling, whereas non-prehensile transport MPC~\cite{heins2023keep,heins2025robust} and humanoid loco-manipulation~\cite{li2025hold,cao2026hiwet} maintain continuous contact.
-Separating hybrid co-planning from cycle-history residual RL generalizes directly to intermittent-contact mobile manipulation.
+\noindent\textbf{Focused Related Work.}
+Stationary juggling uses optimal control~\cite{ramadani2026optimal}, adaptive reflection~\cite{xu2026adaptive}, and aerial RL~\cite{ji2026jugglerl}.
+Mobile ball-lifting~\cite{mori2006lifting,hu2024paddle} and reactive whole-body control~\cite{haviland2022holistic,burgess2024reactive} address unconstrained chasing or continuous tracking rather than corridor-bounded ballistic coupling, whereas non-prehensile transport MPC~\cite{heins2023keep,heins2025robust} and humanoid stabilization~\cite{li2025hold} maintain continuous contact.
+For adaptation, \citet{kumar2021rma} infer latent dynamics from proprioceptive history, and \citet{pinto2018asymmetric} train asymmetric actor--critic policies.
+Following Stage-1 scope, full literature coverage is deferred to Stage~2.
 
 % ============================================================================
 % SECTION II: PROBLEM FORMULATION & HARDWARE GROUNDING
@@ -122,48 +89,46 @@ Separating hybrid co-planning from cycle-history residual RL generalizes directl
 \label{sec:problem}
 
 \subsection{Coupled Hybrid Mobile-Juggling Dynamics}
-A planar omnidirectional base with world pose $q_b{=}[x_b, y_b, \psi_b]^\top$ and body twist $v_b{=}[v_x, v_y, \omega_z]^\top$ carries a 7-DoF arm operating inside a base-attached safe workspace $\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}{=}[x_{\min}, x_{\max}]{\times}[y_{\min}, y_{\max}]{\times}[z_{\min}, z_{\max}]$ ($[-14.5, 14.5]{\times}[-59.5, -35.5]{\times}[96, 115]$\,cm).
-Between impacts ($t \in (t_k, t_{k+1})$), the $4$\,g, $20$\,mm-radius ball's world position $p_w \in \mathbb{R}^3$ obeys quadratic-drag ballistics ($e_z{=}[0,0,1]^\top$, $g{=}9.807$\,m/s$^2$, $c_d{=}0.0904$\,m$^{-1}$):
+A planar omnidirectional base with world pose $q_b{=}[x_b, y_b, \psi_b]^\top$ and body twist $v_b{=}[v_x, v_y, \omega_z]^\top$ carries a 7-DoF arm operating inside a base-attached safe workspace $\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}{=}[-14.5, 14.5]{\times}[-59.5, -35.5]{\times}[96, 115]$\,cm.
+Between impacts ($t \in (t_k, t_{k+1})$), the $4$\,g, $20$\,mm-radius ball position $p_w \in \mathbb{R}^3$ obeys quadratic-drag ballistics ($e_z{=}[0,0,1]^\top$, $g{=}9.807$\,m/s$^2$, $c_d{=}0.0904$\,m$^{-1}$):
 \begin{equation}
   \ddot{p}_w = -g e_z - c_d \|\dot{p}_w\| \dot{p}_w.
   \label{eq:ballistics}
 \end{equation}
-At impact $t_k$ at body strike point $p_{\mathrm{hit}}^{\mathrm{body}}{=}[x_{\mathrm{hit}}^{\mathrm{body}}, y_{\mathrm{hit}}^{\mathrm{body}}, z_{\mathrm{hit}}^{\mathrm{body}}]^\top$, world paddle velocity is $v_{\mathrm{pad}} = v_{\mathrm{pad}}^{\mathrm{base}}(v_b, p_{\mathrm{hit}}^{\mathrm{body}}) + v_{\mathrm{arm}}$ ($v_{\mathrm{arm}}$: arm velocity; $R_z(\psi_b)$: body-to-world yaw):
+At impact $t_k$ at body point $p_{\mathrm{hit}}^{\mathrm{body}}{=}[x_{\mathrm{hit}}^{\mathrm{body}}, y_{\mathrm{hit}}^{\mathrm{body}}, z_{\mathrm{hit}}^{\mathrm{body}}]^\top$, world paddle velocity is $v_{\mathrm{pad}} = v_{\mathrm{pad}}^{\mathrm{base}} + v_{\mathrm{arm}}$ ($R_z(\psi_b)$: body-to-world yaw):
 \begin{equation}
   v_{\mathrm{pad}}^{\mathrm{base}} = R_z(\psi_b)\!\begin{bmatrix} v_x - \omega_z y_{\mathrm{hit}}^{\mathrm{body}},\; v_y + \omega_z x_{\mathrm{hit}}^{\mathrm{body}},\; 0 \end{bmatrix}^\top.
   \label{eq:vpad_base}
 \end{equation}
-For incoming/outgoing world velocities $v_{\mathrm{in}}, v_{\mathrm{out}}$, unit normal $n$, restitution $e$, and tangential transfer $\alpha_t{=}0.21$,
+For incoming/outgoing ball velocities $v_{\mathrm{in}}, v_{\mathrm{out}}$, relative velocity $v_r{=}v_{\mathrm{in}}{-}v_{\mathrm{pad}}$, unit normal $n$, restitution $e$, and tangential transfer $\alpha_t{=}0.21$,
 \begin{equation}
-  v_{\mathrm{out}} = v_{\mathrm{in}} - (1{+}e)\big((v_{\mathrm{in}} {-} v_{\mathrm{pad}})^\top n\big) n - \alpha_t (I {-} nn^\top)(v_{\mathrm{in}} {-} v_{\mathrm{pad}}).
+  v_{\mathrm{out}} = v_{\mathrm{in}} - (1{+}e)(v_r^\top n)n - \alpha_t (I {-} nn^\top)v_r.
   \label{eq:impact_map}
 \end{equation}
-Omitting $v_{\mathrm{pad}}^{\mathrm{base}}$ causes velocity drift proportional to base speed and yaw rate, while an unmodeled paddle-frame mounting bias $(\delta\phi_m, \delta\theta_m)$ rotates the true rubber normal $n_{\mathrm{true}}{=}R_{xy}(\delta\phi_m, \delta\theta_m)n_{\mathrm{nom}}$ invisibly to rigid-link FK.
+An unmodeled paddle-frame mounting bias $(\delta\phi_m, \delta\theta_m)$ rotates $n_{\mathrm{true}}{=}R_{xy}(\delta\phi_m, \delta\theta_m)n_{\mathrm{nom}}$ invisibly to rigid-link FK.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.83\textwidth]{figures/fig2_hardware_identification.pdf}
-  \vspace{-9pt}
+  \includegraphics[width=0.86\textwidth]{figures/fig2_hardware_identification.pdf}
   \caption{\textbf{Hardware subsystem identification grounding simulation and co-planning.}
-  \textbf{(a)} Held-out base step/braking ID ($n{=}38$, up to $0.35$\,m/s, $0.55$\,rad/s): FOPDT reaches $R^2 \ge 0.995$ ($\tau_d{\approx}39$--$43$\,ms, $T_c{\approx}86$--$91$\,ms, coupling $<0.05\%$).
-  \textbf{(b)} Floor-leveled motion-capture tilt ($0.41^\circ$--$0.51^\circ$ RMS; $0.70^\circ$--$0.98^\circ$ P95) vs.\ arm FK ($\le 0.044^\circ$), plus 200/50\,Hz concurrency.
+  \textbf{(a)} Held-out base step/braking ID ($n{=}38$, tested up to $0.35$\,m/s, $0.55$\,rad/s): FOPDT reaches $R^2 \ge 0.995$ ($\tau_d{\approx}39$--$43$\,ms, $T_c{\approx}86$--$91$\,ms, coupling $<0.05\%$).
+  \textbf{(b)} Floor-leveled motion-capture tilt ($0.41^\circ$--$0.51^\circ$ total RMS; $0.70^\circ$--$0.98^\circ$ P95) vs.\ arm FK ($\le 0.044^\circ$), plus 200/50\,Hz concurrency.
   \textbf{(c)} Stationary real impacts ($n{=}336$, $176.9$\,s): $\bar{e}{=}0.678$ ($\sigma_e{=}0.0152$), $\overline{\Delta t}{=}0.520$\,s, $97.8\%$ 5-hit recovery.}
   \label{fig:hardware}
 \end{figure*}
 
-\subsection{Hardware-Identified Base, Sway, and Contact Models}
-We ground subsystem dynamics on a four-wheel omnidirectional mobile manipulator ($n{=}38$ base trials across idle, linear, yaw, combined arc, and 200/50\,Hz concurrency stages, plus $n{=}336$ stationary impacts; Fig.~\ref{fig:hardware}):
-(i)~\textbf{Base FOPDT and 4-Wheel Polytope:} Body axes obey delayed first-order dynamics with dead time $\tau_d \in [39.2, 42.7]$\,ms, time constant $T_c \in [85.6, 91.3]$\,ms, steady gains $0.997$--$0.999$, off-diagonal coupling $<0.05\%$, and held-out $R^2 \ge 0.995$ (Fig.~\ref{fig:hardware}a). Commands obey
+\subsection{Hardware Subsystem Grounding and Task Metric}
+We ground subsystem dynamics on a four-wheel omnidirectional mobile manipulator ($n{=}38$ base trials across idle, linear, yaw, arc, and 200/50\,Hz concurrency stages, plus $n{=}336$ real stationary hits; Fig.~\ref{fig:hardware}):
+(i)~\textbf{Base FOPDT and Polytope:} Body axes obey first-order-plus-dead-time (FOPDT) dynamics with dead time $\tau_d \in [39.2, 42.7]$\,ms, time constant $T_c \in [85.6, 91.3]$\,ms, steady gains $0.997$--$0.999$, off-diagonal coupling $<0.05\%$, and held-out $R^2 \ge 0.995$. Commands obey
 \begin{equation}
   (|v_x| + |v_y|)/(\sqrt{2}\,r_w) + \gamma_\psi |\omega_z| \le \omega_{\mathrm{safe}},
   \label{eq:polytope}
 \end{equation}
-with wheel radius $r_w{=}0.10$\,m, dimensionless yaw gain $\gamma_\psi{=}\sqrt{2}L_w/r_w{=}3.427$, safe wheel speed $\omega_{\mathrm{safe}}{=}4.95$\,rad/s ($|v_{x,y}|{\le}0.70$\,m/s, $|\omega_z|{\le}1.445$\,rad/s), and conservative firmware accel/braking caps ($a_{\max}{=}2.48/2.55$\,m/s$^2$, $\alpha_{\max}{=}5.06/5.30$\,rad/s$^2$; empirical step peaks $2.75$--$2.88$\,m/s$^2$, $5.28$--$5.60$\,rad/s$^2$). Hardware trials span $v{\le}0.35$\,m/s and $\omega_z{\le}0.55$\,rad/s; agile benchmarks extrapolate within~\eqref{eq:polytope} to $0.55$\,m/s and $1.20$\,rad/s.
-(ii)~\textbf{Chassis Sway:} With the onboard inertial measurement unit (IMU) offline, floor-leveled motion-capture auditing gives conservative bounds of $0.41^\circ$--$0.51^\circ$ total root-mean-square (RMS; $0.70^\circ$--$0.98^\circ$ P95; $<5$\,Hz $0.35^\circ$--$0.47^\circ$ RMS) vs.\ $\le 0.044^\circ$ arm FK (Fig.~\ref{fig:hardware}b), bounding an amplitude-matched synthetic sway filter ($2.2$\,Hz, $\zeta{=}0.28$).
-(iii)~\textbf{Contact Calibration:} Recorded under a stationary nominal baseline ($336$ real hits, $176.9$\,s session / $174.2$\,s impact span; Fig.~\ref{fig:hardware}c), $\bar{e}{=}0.678$ ($\sigma_e{=}0.0152$) and $\overline{\Delta t}{=}0.520$\,s ($\sigma_{\Delta t}{=}8.7$\,ms) calibrate our 1\,kHz MuJoCo/MJX contact pair.
+with $r_w{=}0.10$\,m, dimensionless $\gamma_\psi{=}\sqrt{2}L_w/r_w{=}3.427$, $\omega_{\mathrm{safe}}{=}4.95$\,rad/s ($|v_{x,y}|{\le}0.70$\,m/s, $|\omega_z|{\le}1.445$\,rad/s), and conservative firmware accel/braking caps ($a_{\max}{=}2.48/2.55$\,m/s$^2$, $\alpha_{\max}{=}5.06/5.30$\,rad/s$^2$; empirical step peaks $2.75$--$2.88$, $5.28$--$5.60$). Hardware trials span $v{\le}0.35$\,m/s and $\omega_z{\le}0.55$\,rad/s; Stage-1 simulation extrapolates within~\eqref{eq:polytope} to $0.55$\,m/s and $1.20$\,rad/s.
+(ii)~\textbf{Chassis Sway:} With the onboard inertial measurement unit (IMU) offline, floor-leveled motion-capture auditing provides conservative bounds of $0.41^\circ$--$0.51^\circ$ total RMS ($0.70^\circ$--$0.98^\circ$ P95; $<5$\,Hz $0.35^\circ$--$0.47^\circ$) vs.\ $\le 0.044^\circ$ arm FK error, bounding an amplitude-matched synthetic second-order sway filter ($2.2$\,Hz, $\zeta{=}0.28$).
+(iii)~\textbf{Contact Calibration:} Recorded under a stationary nominal baseline ($336$ hits, $176.9$\,s session / $174.2$\,s impact span), $\bar{e}{=}0.678$ ($\sigma_e{=}0.0152$) and $\overline{\Delta t}{=}0.520$\,s ($\sigma_{\Delta t}{=}8.7$\,ms) calibrate our 1\,kHz MuJoCo/MJX contact pair.
 
-\subsection{Joint Task Success Metric}
-An episode achieves \textbf{Joint Task Success} iff four conditions hold simultaneously: (1)~\emph{Ball Survival} horizontally inside $\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}$ plus $6$\,cm drop margin with $z \in [76, 225]$\,cm for the full episode; (2)~\emph{Corridor Compliance} $\max_t \|p_{b,xy}(t){-}p_{\mathrm{ref},xy}(t)\|_2 \le w_{\mathrm{corr}}$ ($w_{\mathrm{corr}}{=}22$\,cm); (3)~\emph{Maneuver Completion} within $16$\,cm and $12^\circ$ of terminal reference pose within $0.65$\,s of maneuver end; and (4)~\emph{Post-Maneuver Recovery} of $\ge 5$ consecutive hits post-maneuver. All planners are strictly causal.
+\noindent\textbf{Joint Task Success:} An episode succeeds iff four conditions hold simultaneously: (1)~\emph{Ball Survival} horizontally inside $\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}}$ plus $6$\,cm drop margin with $z \in [76, 225]$\,cm; (2)~\emph{Corridor Compliance} $\max_t \|p_{b,xy}(t){-}p_{\mathrm{ref},xy}(t)\|_2 \le w_{\mathrm{corr}}$ ($22$\,cm); (3)~\emph{Maneuver Completion} within $16$\,cm and $12^\circ$ of terminal pose within $0.65$\,s; and (4)~\emph{Recovery} of $\ge 5$ consecutive post-maneuver hits. All planners are strictly causal.
 
 % ============================================================================
 % SECTION III: METHOD
@@ -171,31 +136,28 @@ An episode achieves \textbf{Joint Task Success} iff four conditions hold simulta
 \section{Hierarchical Co-Planning and Adaptive Control}
 \label{sec:method}
 
-\subsection{Continuous Coupled Co-Planning (C1)}
-\label{sec:method_c1}
-At 50\,Hz, second-order Runge--Kutta (RK2) integration of~\eqref{eq:ballistics} from delayed 90\,Hz observations $(p_{\mathrm{obs}}, v_{\mathrm{obs}}, t_{\mathrm{obs}})$ predicts $(t_k, p_{\mathrm{hit},w}, v_{\mathrm{in},w})$.
-Over a $1.36$\,s two-hit horizon ($K{=}16$, $\Delta t_r{=}85$\,ms), \textsc{CEM-CoPlan} optimizes a continuous 9-D vector
+\subsection{Continuous Coupled Co-Planning (\textsc{CEM-CoPlan}, H1)}
+At 50\,Hz, second-order Runge--Kutta (RK2) integration of~\eqref{eq:ballistics} from delayed 90\,Hz observations predicts $(t_k, p_{\mathrm{hit},w}, v_{\mathrm{in},w})$.
+Over a $1.36$\,s two-hit horizon ($K{=}16$, $\Delta t_r{=}85$\,ms), \textsc{CEM-CoPlan} optimizes
 \begin{equation}
   z = [s_{v1}, s_{\omega 1}, k_{\mathrm{cat}}, \nu_y, s_{v2}, s_{\omega 2}, T_{k+1}, \ell_x, \ell_y]^\top \in [\underline{z}, \overline{z}],
   \label{eq:cem_vec}
 \end{equation}
-comprising Stage-1 linear/yaw scaling $(s_{v1}, s_{\omega 1}){\in}[0, 1.15]^2$, capture gain $k_{\mathrm{cat}}{\in}[0, 2.6]$\,s$^{-1}$, lateral offset $\nu_y{\in}[-0.22, 0.22]$\,m/s, Stage-2 catch-up $(s_{v2}, s_{\omega 2}){\in}[0.65, 1.25]^2$, adaptive flight time $T_{k+1}{\in}[0.42, 0.68]$\,s, and Hit-$(k{+}1)$ pre-positioning $(\ell_x, \ell_y){\in}[-11.5,11.5]{\times}[-56.5,-38.5]$\,cm.
-Each batch ($N{=}160$, $18$ elites, $3$ warm-started CEM iterations with multi-basin anchors) projects commands onto~\eqref{eq:polytope} and rolls out the FOPDT base in vectorized NumPy (coarse 1-step $85$\,ms internal dead time vs.\ exact 1\,ms rings in simulation).
-Interpolating base states at $t_k$, $t_k{+}T_{k+1}$, and $t_k{+}T_{k+1}{+}T_{\mathrm{nom}}$ ($T_{\mathrm{nom}}{=}0.520$\,s) yields $v_{\mathrm{pad}}^{\mathrm{base}}$ via~\eqref{eq:vpad_base}; inverting drag ballistics and~\eqref{eq:impact_map} (two fixed-point steps for $\alpha_t$) gives normal $n_k$, tilt $\theta_k$, and strike speed $v_{z,\mathrm{arm}}$.
-With corridor error $d_{\mathrm{corr},j}$ at step $j$, $[x]_+{=}\max(0,x)$, buffer $\delta_c{=}4.8$\,cm, and cap $\theta_{\max}{=}6.5^\circ$, the cost sums tracking $J_{\mathrm{loco}}$, max/mean corridor barrier ($w_c$), impact cost $J_{\mathrm{imp}}$, and viability $J_{\mathrm{viab}}$:
+comprising Stage-1 scaling $(s_{v1}, s_{\omega 1}){\in}[0, 1.15]^2$, capture gain $k_{\mathrm{cat}}{\in}[0, 2.6]$\,s$^{-1}$, body-lateral offset $\nu_y{\in}[-0.22, 0.22]$\,m/s, Stage-2 catch-up $(s_{v2}, s_{\omega 2}){\in}[0.65, 1.25]^2$, flight time $T_{k+1}{\in}[0.42, 0.68]$\,s, and Hit-$(k{+}1)$ pre-positioning $(\ell_x, \ell_y){\in}[-11.5,11.5]{\times}[-56.5,-38.5]$\,cm.
+Each batch ($N{=}160$, $18$ elites, $3$ warm-started CEM iterations) projects commands onto~\eqref{eq:polytope} and rolls out the FOPDT base in vectorized NumPy (coarse 1-step $85$\,ms internal dead time vs.\ 1\,ms rings in simulation).
+Interpolating base states at $t_k$, $t_k{+}T_{k+1}$, and $t_k{+}T_{k+1}{+}T_{\mathrm{nom}}$ ($T_{\mathrm{nom}}{=}0.520$\,s) gives $v_{\mathrm{pad}}^{\mathrm{base}}$ via~\eqref{eq:vpad_base}; inverting ballistics and~\eqref{eq:impact_map} (two fixed-point steps for $\alpha_t$) yields required normal $n_k$, tilt $\theta_k$, and strike speed $v_{z,\mathrm{arm}}$.
+With corridor error $d_{c,j}$, $[x]_+{=}\max(0,x)$, buffer $\delta_c{=}4.8$\,cm, and tilt cap $\theta_{\max}{=}6.5^\circ$,
 \begin{equation}
-  J(z) = J_{\mathrm{loco}} + w_c\!\max_j [d_{\mathrm{corr},j} - (w_{\mathrm{corr}}{-}\delta_c)]_+^2 + J_{\mathrm{imp}} + J_{\mathrm{viab}}.
+  J(z) = J_{\mathrm{loco}} + w_c\!\max_j [d_{c,j} - (w_{\mathrm{corr}}{-}\delta_c)]_+^2 + J_{\mathrm{imp}} + J_{\mathrm{viab}},
   \label{eq:cem_cost}
 \end{equation}
-Single-core solve time is $3.77$\,ms median ($5.44$\,ms P95 in Exp 1; $4.0$--$4.1$\,ms in Exp 3), giving $>4\times$ headroom at 50\,Hz.
+combining tracking, max/mean corridor barrier, impact cost, and viability ($3.77$\,ms median / $5.44$\,ms P95 single-core CPU).
 
 \begin{table*}[t]
   \centering
-  \caption{\textbf{Exp 1 \& Exp 2: Closed-loop 1\,kHz 7-DoF MuJoCo upper-level benchmark and ablations ($N{=}30$ paired seeds $\times 4$ tasks $= 120$ episodes/controller; $1{,}320$ total).} \textsc{C} matches or exceeds all baselines and ablations in Joint Task Success on every task (zero subgroup reversals); \textsc{C+RL-Hist} reaches $85.8\%$.}
+  \caption{\textbf{Exp 1 \& Exp 2 (Testing H1 \& H2): Closed-loop 1\,kHz 7-DoF MuJoCo benchmark ($N{=}30$ paired seeds $\times 4$ tasks $= 120$ episodes/controller; $1{,}320$ total).} \textsc{C} matches or exceeds all baselines and ablations in Joint Task Success on every task (zero subgroup reversals); integrated \textsc{C+RL-Hist} reaches $85.8\%$.}
   \label{tab:upper}
-  \vspace{-5pt}
-  \setlength{\tabcolsep}{3.3pt}
-  \renewcommand{\arraystretch}{0.91}
+  \setlength{\tabcolsep}{3.4pt}
   \scriptsize
   \begin{tabular}{@{}lcccccccccc@{}}
     \toprule
@@ -219,48 +181,38 @@ Single-core solve time is $3.77$\,ms median ($5.44$\,ms P95 in Exp 1; $4.0$--$4.
   \end{tabular}
 \end{table*}
 
-\subsection{Calibrated Uncertainty Set and Two-Step Lookahead (C2)}
-\label{sec:method_c2}
+\subsection{Calibrated Uncertainty Set and Two-Step Lookahead (H2)}
 Inside $J_{\mathrm{viab}}$, every candidate evaluates two robustness bounds:
-(1)~\textbf{Calibrated Landing Uncertainty Set $\mathcal{U}_{k+1}$:} Using peak candidate accelerations $(a_{\mathrm{lin}}, \alpha_{\mathrm{ang}})$, orientation scatter $\sigma_\theta$, total tilt bound $\delta\theta_{\mathrm{bnd}}$, restitution scatter $\sigma_e{=}0.0152$, nominal strike speed $v_{z,\mathrm{nom}}{=}0.505$\,m/s, velocity-error floor $v_{\mathrm{fl}}{=}0.032$\,m/s, and intercept scatter $\sigma_p$, we bound Hit-$(k{+}1)$ dispersion by
+(1)~\textbf{Landing Uncertainty Set $\mathcal{U}_{k+1}$:} From peak candidate accelerations $(a_{\mathrm{lin}}, \alpha_{\mathrm{ang}})$, orientation scatter $\sigma_\theta$, tilt bound $\delta\theta_{\mathrm{bnd}}$, restitution scatter $\sigma_e{=}0.0152$, nominal strike speed $v_{z,\mathrm{nom}}{=}0.505$\,m/s, velocity-error floor $v_{\mathrm{fl}}{=}0.032$\,m/s, and intercept scatter $\sigma_p$,
 \begin{align}
   r_{\mathrm{tilt}} &= \|\Delta v_k\|\,\delta\theta_{\mathrm{bnd}}(a_{\mathrm{lin}}, \alpha_{\mathrm{ang}}, \sigma_\theta)\,T_{k+1}, \label{eq:ru_tilt}\\
-  r_{\mathrm{time}} &= \|v_{\mathrm{out},xy} {-} v_{\mathrm{pad},xy}^{(k+1)}\|_2 \cdot 3.3\,\sigma_e(|v_{\mathrm{in},z}|{+}v_{z,\mathrm{nom}})/g, \label{eq:ru_time}\\
+  r_{\mathrm{time}} &= \|v_{\mathrm{out},xy}{-}v_{\mathrm{pad},xy}^{(k+1)}\|_2 \, 3.3\sigma_e(|v_{\mathrm{in},z}|{+}v_{z,\mathrm{nom}})/g, \label{eq:ru_time}\\
   r_{\mathcal{U}} &= \sqrt{r_{\mathrm{tilt}}^2 + r_{\mathrm{time}}^2} + v_{\mathrm{fl}}\,T_{k+1} + 2\sigma_p, \label{eq:ru_tot}
 \end{align}
-penalizing margin violations $m_{\mathcal{W}}(\ell_x, \ell_y) - r_{\mathcal{U}} < \delta_{\mathrm{safe}}$ (plus interior centering) to keep $(\ell_x, \ell_y)$ inside the eroded capture set $\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}} \ominus \mathcal{U}_{k+1}$.
-(2)~\textbf{Two-Step Lookahead Viability (Hit $k{+}2$):} Approximating recursive feasibility~\cite{mayne2000constrained,koolen2012capturability} via a soft specular lookahead from $\partial\mathcal{U}_{k+1}$ (adding $r_{\mathcal{U}}/T_{\mathrm{nom}}$ to Hit-$(k{+}1)\!\to\!(k{+}2)$ lateral velocity demand), we penalize worst-case tilt $[\theta_{k+2}^{\mathrm{wc}} - \theta_{\max}]_+^2$.
+penalizing $m_{\mathcal{W}}(\ell_x, \ell_y) - r_{\mathcal{U}} < \delta_{\mathrm{safe}}$ (plus interior centering) to keep $(\ell_x, \ell_y)$ inside the eroded capture set $\mathcal{W}_{\mathrm{arm}}^{\mathrm{safe}} \ominus \mathcal{U}_{k+1}$.
+(2)~\textbf{Two-Step Lookahead (Hit $k{+}2$):} Approximating recursive feasibility~\cite{mayne2000constrained,koolen2012capturability} via a soft specular lookahead from $\partial\mathcal{U}_{k+1}$ (adding $r_{\mathcal{U}}/T_{\mathrm{nom}}$ to Hit-$(k{+}1)\!\to\!(k{+}2)$ lateral velocity demand), we penalize worst-case tilt $[\theta_{k+2}^{\mathrm{wc}} - \theta_{\max}]_+^2$.
 
-\subsection{Task-Conditioned, History-Adaptive 7-DoF DR-RL (C3)}
-\label{sec:method_c3}
-The co-planner sends $(p_{\mathrm{hit}}^{\mathrm{body}}, t_k, p_{k+1}^{\mathrm{body}}, T_{k+1}, n_{\mathrm{nom}}^{\mathrm{body}}, v_{z,\mathrm{arm}})$ to the 200\,Hz arm controller (frozen in the final $45$\,ms pre-impact).
+\subsection{History-Adaptive 7-DoF DR-RL (\textsc{RL-Hist}, H3)}
+The co-planner issues $(p_{\mathrm{hit}}^{\mathrm{body}},$ $t_k,$ $p_{k+1}^{\mathrm{body}},$ $T_{k+1},$ $n_{\mathrm{nom}}^{\mathrm{body}},$ $v_{z,\mathrm{arm}})$ to the 200\,Hz arm controller (frozen in the final $45$\,ms pre-impact).
 
-\noindent\textbf{Nominal 7-DoF IK Prior (\textsc{IK-Low}).}
-From a piecewise vertical strike profile (cosine prep, constant-velocity sweep, post-impact retraction), a $5{\times}7$ tangent-plane damped-least-squares IK (DLS-IK) step (leaving spin around $n_{\mathrm{nom}}$ free) with nullspace regularization, joint velocity clamps, and PD lead $q_{\mathrm{IK}}^{\mathrm{lead}}{=}q_{\mathrm{IK}} + \mathrm{diag}(\tau_{\mathrm{pd}})\dot{q}_{\mathrm{IK}}^{\mathrm{filt}}$ ($\tau_{\mathrm{pd},i}{=}k_{d,i}/k_{p,i}{\in}[52,122]$\,ms) tracks $0^\circ$ stationary juggling to $1.93$\,cm under 90\,Hz noisy sensing.
+\noindent\textbf{Nominal 7-DoF IK Prior (\textsc{IK-Low}):} From a piecewise vertical strike profile (cosine prep, constant-velocity sweep, retraction), a $5{\times}7$ tangent-plane damped-least-squares IK (DLS-IK) step (paddle spin free) with nullspace regularization, velocity clamps, and PD lead $q_{\mathrm{IK}}^{\mathrm{lead}}{=}q_{\mathrm{IK}} + \mathrm{diag}(\tau_{\mathrm{pd}})\dot{q}_{\mathrm{IK}}^{\mathrm{filt}}$ ($\tau_{\mathrm{pd},i}{=}k_{d,i}/k_{p,i}{\in}[52,122]$\,ms) tracks $0^\circ$ stationary juggling to $1.93$\,cm under 90\,Hz noisy sensing.
 
-\noindent\textbf{Structured Residual DR-RL (\textsc{RL-Hist}).}
-Since rigid-link FK is accurate to $\le 0.044^\circ$ (Fig.~\ref{fig:hardware}b) while mounting, contact, and lag are uncertain, \textsc{RL-Hist} outputs $\tilde{a}_t{=}[\Delta n_x, \Delta n_y, \Delta v_z, \Delta p_x, \Delta p_y, \Delta q_5, \Delta q_6]^\top$.
-Five strike-space residuals ($\pm 6.3^\circ$ normal in $12^\circ$ cap, $\pm 0.45$\,m/s speed, $\pm 4.0$\,cm intercept) apply smoothing ($\alpha{=}0.08$, $\tau{=}60$\,ms) and freeze in the final $45$\,ms pre-impact (preventing PD derivative kick) \emph{prior} to 7-DoF DLS-IK, reorienting the paddle with negligible parasitic shift; 0-indexed wrist residuals $(\Delta q_5, \Delta q_6){\in}\pm 0.08$\,rad apply post-IK smoothing ($\alpha{=}0.35$, $14$\,ms) for 200\,Hz lead compensation.
-The 89-D actor observation combines 47-D proprioception, delayed ball state, base twist, and command with a $3{\times}14{=}42$-D \emph{multi-bounce adaptation history}: at $+35$\,ms post-impact, the buffer appends gravity-compensated departure residual $\hat{e}_{\mathrm{dep},k}{=}\hat{v}_{\mathrm{out},k}^{\mathrm{body}} {+} g\Delta t_{\mathrm{dep}} e_z {-} v_{\mathrm{out},k}^{\mathrm{cmd}}{\in}\mathbb{R}^3$, strike action $\tilde{a}_{t_k}{\in}\mathbb{R}^7$, and stage flag ($0.5$); at Hit $k{+}1$, that slot completes in-place with landing error $\hat{e}_{\mathrm{land},k}{\in}\mathbb{R}^2$, flight-time error $\hat{e}_{T,k}{\in}\mathbb{R}$, and validity flag ($1.0$), with no privileged actor inputs.
+\noindent\textbf{Structured Residual Policy (\textsc{RL-Hist}):} \textsc{RL-Hist} outputs $\tilde{a}_t{=}[\Delta n_x, \Delta n_y, \Delta v_z, \Delta p_x, \Delta p_y, \Delta q_5, \Delta q_6]^\top$. Five strike-space residuals ($\pm 6.3^\circ$ normal in $12^\circ$ cap, $\pm 0.45$\,m/s speed, $\pm 4.0$\,cm intercept) apply smoothing ($\alpha{=}0.08$, $\tau{=}60$\,ms) and freeze in the final $45$\,ms pre-impact \emph{prior} to 7-DoF DLS-IK, preventing PD derivative kick with negligible parasitic shift; 0-indexed wrist residuals $(\Delta q_5, \Delta q_6){\in}\pm 0.08$\,rad apply post-IK smoothing ($\alpha{=}0.35$, $14$\,ms). The 89-D actor observation combines 47-D proprioception, delayed ball state, base twist, and command with a $3{\times}14{=}42$-D \emph{3-bounce history}: at $+35$\,ms post-impact, it appends gravity-compensated departure residual $\hat{e}_{\mathrm{dep},k}{=}\hat{v}_{\mathrm{out},k}^{\mathrm{body}}{+}g\Delta t_{\mathrm{dep}} e_z{-}v_{\mathrm{out},k}^{\mathrm{cmd}}{\in}\mathbb{R}^3$, strike action $\tilde{a}_{t_k}{\in}\mathbb{R}^7$, and stage flag ($0.5$); at Hit $k{+}1$, that slot completes in-place with landing error $\hat{e}_{\mathrm{land},k}{\in}\mathbb{R}^2$, flight-time error $\hat{e}_{T,k}{\in}\mathbb{R}$, and validity flag ($1.0$).
 
-\noindent\textbf{GPU MJX Training.}
-We train 2-layer 256-unit $\tanh$ asymmetric actor--critic multilayer perceptrons (MLPs) via PPO on $2{,}048$ parallel 1\,kHz 7-DoF MuJoCo-MJX environments (2 DLS-IK iters in MJX, 3 in CPU eval; 100\,Hz fixed 10\,ms training updates) under per-episode bias ($\pm 3.2^\circ$ disk, invisible to FK), contact damping/friction, $\pm 12\%$ PD, $0$--$10$\,ms lag, sway scaling, sensor noise/bias, and polytope-safe base maneuvers; the critic sees 11-D privileged physics/sensor errors (6 DR params, 2 sway angles, 3 obs.\ errors)~\cite{pinto2018asymmetric}.
-Nonnegative bounce rewards combine $+35$\,ms departure ($v_z$-gated) and flight-time-normalized landing accuracy ($T_{k+1}$-gated, preventing low-bounce reward hacking), plus alive bonus, smoothness regularization, and drop penalty.
-With identical architecture and equal budget ($450$ updates, $2{,}048{\times}128$ steps/update, single seed $42$, $\approx 11$\,min on an RTX 4090), we train strict ablations \textsc{RL-NoHist} (full DR, history zeroed) and \textsc{RL-NoDR} (zero DR, $450$ updates).
+\noindent\textbf{GPU MJX Training:} We train 2-layer 256-unit $\tanh$ asymmetric actor--critic MLPs~\cite{pinto2018asymmetric} via PPO on $2{,}048$ parallel 1\,kHz 7-DoF MuJoCo-MJX environments (2 DLS-IK iters in MJX, 3 in CPU eval; 100\,Hz fixed 10\,ms training updates) under $\pm 3.2^\circ$ mounting bias (invisible to FK), contact damping/friction, $\pm 12\%$ PD, $0$--$10$\,ms lag, sway scaling, sensor noise/bias, and polytope-safe base motion; the critic receives 11-D privileged DR/sway/sensor errors. Nonnegative bounce rewards combine $+35$\,ms departure ($v_z$-gated) and flight-time-normalized landing accuracy ($T_{k+1}$-gated, preventing low-bounce reward hacking), plus alive bonus, smoothness regularization, and drop penalty. With equal architecture and budget ($450$ updates, $2{,}048{\times}128$ steps/update, single seed $42$, $\approx 11$\,min on an RTX 4090), we train \textsc{RL-NoHist} (full DR, history zeroed) and \textsc{RL-NoDR} (zero DR, $450$ updates).
 
 % ============================================================================
-% SECTION IV: EXPERIMENTS
+% SECTION IV: PRELIMINARY HARDWARE-CALIBRATED 7-DOF VALIDATION
 % ============================================================================
-\section{Experimental Validation}
+\section{Preliminary 7-DoF MuJoCo Validation}
 \label{sec:experiments}
 
-All closed-loop experiments run in our calibrated 1\,kHz 7-DoF MuJoCo simulator under paired seeds with 90.9\,Hz delayed noisy ball observations ($10{\pm}3$\,ms, $1.5$\,mm / $0.025$\,m/s noise), simulator contact triggers, and exact base state. We report Wilson 95\% confidence intervals (CIs), two-sided exact paired McNemar tests with Holm--Bonferroni correction ($m{=}9$ Exp 1--2; $m{=}4$ Exp 3 $\ge 2^\circ$), and Cohen's $h$.
+All closed-loop experiments run in our hardware-calibrated 1\,kHz 7-DoF MuJoCo simulator under paired seeds with 90.9\,Hz delayed noisy ball observations ($10{\pm}3$\,ms, $1.5$\,mm / $0.025$\,m/s noise), simulator contact triggers, and exact base state. We report Wilson 95\% CIs, two-sided exact paired McNemar tests with Holm--Bonferroni correction ($m{=}9$ Exp 1--2; $m{=}4$ Exp 3 $\ge 2^\circ$), and Cohen's $h$.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.76\textwidth]{figures/fig3_experiments_and_7dof_rl.pdf}
-  \vspace{-9pt}
-  \caption{\textbf{Closed-loop 1\,kHz 7-DoF MuJoCo results across C1--C3 ($3{,}195$ episodes).}
+  \includegraphics[width=0.78\textwidth]{figures/fig3_experiments_and_7dof_rl.pdf}
+  \caption{\textbf{Preliminary 1\,kHz 7-DoF MuJoCo results testing H1--H3 ($3{,}195$ episodes).}
   \textbf{(a)} Exp 1 Pareto trade-off ($N{=}120$/controller, 95\% Wilson CIs): \textsc{C} beats unconstrained \textsc{B1}--\textsc{B3} and corridor-projected \textsc{B3-Corr} ($55.0\%$).
   \textbf{(b)} Exp 2 ablations.
   \textbf{(c)} Exp 3 unconfounded bias sweep ($0^\circ{\to}3.5^\circ$ OOD, uniform DR): \textsc{RL-Hist} sustains $89$--$96\%$.
@@ -268,38 +220,21 @@ All closed-loop experiments run in our calibrated 1\,kHz 7-DoF MuJoCo simulator 
   \label{fig:results}
 \end{figure*}
 
-\subsection{Exp 1 \& 2: Corridor Benchmark and Upper-Level Ablations}
-\label{sec:exp12}
-We evaluate four $w_{\mathrm{corr}}{=}22$\,cm tasks ($2.0$\,s pre-juggle, $3.0$\,s settle; $7.6$--$11.1$\,s; $N{=}30$ seeds; $1{,}320$ episodes across 11 controllers at $0^\circ$ bias with nominal jitter):
-(1)~\textbf{Corridor-Reversal} ($+Y/{-}Y$ shuttle, $v{=}0.52$\,m/s, $a{=}2.30$\,m/s$^2$, causal reversal);
-(2)~\textbf{Multi-Pivot} (two opposing $180^\circ$ turns, $\omega{=}1.20$\,rad/s, $\alpha{=}4.20$\,rad/s$^2$);
-(3)~\textbf{Agile-Slalom} (lateral+yaw chicane, $v{=}0.40$\,m/s, $\pm 0.95$\,rad yaw, causal onset); and
-(4)~\textbf{Sudden-Disturbance} (unannounced reversal, $v{=}0.55$\,m/s, $a{=}2.45$\,m/s$^2$).
-Baselines span canonical unconstrained paradigms---\textsc{B1} (decoupled), \textsc{B2} (base-priority lead-ahead with FOPDT rollout and $T$ search~\cite{xu2026adaptive}), \textsc{B3} (ball-priority chasing~\cite{hu2024paddle,haviland2022holistic}), and \textsc{B2.5} (weighted blend)---plus corridor-aware \textsc{B3-Corr}, combining full reference/yaw feedforward, FOPDT rollout, $T$ search, and reactive centering projected onto the $22$\,cm corridor disk.
+\subsection{Exp 1 \& 2: Testing H1 and H2 (1,320 Episodes)}
+Four $w_{\mathrm{corr}}{=}22$\,cm corridor tasks ($2.0$\,s pre-juggle, $3.0$\,s settle; $7.6$--$11.1$\,s; $N{=}30$ seeds; nominal jitter at $0^\circ$ bias) test \textbf{H1--H2}: \textbf{Corridor-Reversal} ($v{=}0.52$\,m/s, $a{=}2.30$\,m/s$^2$, causal reversal), \textbf{Multi-Pivot} (two $180^\circ$ turns, $\omega{=}1.20$\,rad/s), \textbf{Agile-Slalom} ($v{=}0.40$\,m/s, $\pm 0.95$\,rad yaw), and \textbf{Sudden-Disturbance} (unannounced reversal, $v{=}0.55$\,m/s). Baselines include unconstrained \textsc{B1} (decoupled), \textsc{B2} (base-priority lead-ahead~\cite{xu2026adaptive}), \textsc{B3} (ball-priority chasing~\cite{hu2024paddle,haviland2022holistic}), \textsc{B2.5} (weighted blend), and corridor-aware \textsc{B3-Corr} (full reference/yaw feedforward, FOPDT rollout, $T$ search, and reactive centering projected onto the $22$\,cm corridor).
 
-Table~\ref{tab:upper} and Fig.~\ref{fig:results}a expose \textbf{C1}'s trade-off:
-\textsc{B1} fails ($1.7\%$); \textsc{B2} keeps $1.6$\,cm RMSE and $100\%$ compliance but drops $63.3\%$ of runs ($35.8\%$ Joint);
-\textsc{B3} attains $100\%$ survival ($1.73$\,cm error) by exiting the corridor ($32.3$\,cm peak, $53.4^\circ$ Multi-Pivot yaw RMSE, $20.8\%$ Joint); \textsc{B2.5} collapses to $14.2\%$ ($30.8\%$ compliance, $39.3^\circ$ Multi-Pivot yaw RMSE).
-Corridor projection (\textsc{B3-Corr}) improves Joint Success to $55.0\%$ ($15.5$\,cm peak) yet fails on sharp reversals ($36.7\%$ Rev., $20.0\%$ Sudden).
-\textsc{CEM-CoPlan} reaches \textbf{84.2\% Joint Task Success} (95\% CI $[76.6, 89.6]\%$; $97.5\%$ compliance, $3.7$\,cm / $1.9^\circ$ RMSE), beating \textsc{B3-Corr} by $+29.2$\,pp ($h{=}0.65$, $p_{\mathrm{Holm}}{=}8.9{\times}10^{-7}$) and unconstrained baselines by $+48.3$ to $+82.5$\,pp ($p_{\mathrm{Holm}} \le 4.6{\times}10^{-13}$, $h \ge 1.04$) with zero subgroup reversals; full system \textsc{C+RL-Hist} reaches \textbf{85.8\%} ($99.2\%$ compliance), matching or improving every task at $0^\circ$ bias.
+Table~\ref{tab:upper} and Fig.~\ref{fig:results}a strongly support \textbf{H1}: unconstrained baselines fail either on ball survival (\textsc{B2}: $35.8\%$) or corridor clearance (\textsc{B3}: $100\%$ survival, $32.3$\,cm peak, $20.8\%$ Joint; \textsc{B2.5}: $14.2\%$). Adding corridor projection (\textsc{B3-Corr}) reaches $55.0\%$ ($15.5$\,cm peak) but collapses on sharp reversals ($36.7\%$ Rev., $20.0\%$ Sudden). \textsc{CEM-CoPlan} achieves \textbf{84.2\%} ($97.5\%$ compliance, $3.7$\,cm / $1.9^\circ$ RMSE), beating \textsc{B3-Corr} by $+29.2$\,pp ($h{=}0.65$, $p_{\mathrm{Holm}}{=}8.9{\times}10^{-7}$) and unconstrained baselines by $+48.3$--$82.5$\,pp ($p_{\mathrm{Holm}}{\le}4.6{\times}10^{-13}$) with zero subgroup reversals; integrated \textsc{C+RL-Hist} reaches \textbf{85.8\%} ($99.2\%$ compliance).
 
-Controlled ablations (Table~\ref{tab:upper}, Fig.~\ref{fig:results}b) confirm the decisive mechanisms:
-removing $v_{\mathrm{pad}}^{\mathrm{base}}$ (\textsc{C-noVel}) drops $20.0$\,pp ($64.2\%$, $h{=}0.47$, $p_{\mathrm{Holm}}{=}1.5{\times}10^{-4}$; Rev.\ $73.3\%{\to}33.3\%$);
-removing robust $\mathcal{U}_{k+1}$ and interior margin buffering (\textsc{C-nom}) drops $13.3$\,pp ($70.8\%$, $h{=}0.32$, $p_{\mathrm{Holm}}{=}0.042$), degrading every task (\textbf{C2}).
-Fixing flight time (\textsc{C-fixT}, $78.3\%$, $-5.8$\,pp, $p_{\mathrm{Holm}}{=}0.53$, $-13.3$\,pp Rev.) and removing Hit-$(k{+}2)$ lookahead (\textsc{C-1step}, $81.7\%$, $-2.5$\,pp, $p_{\mathrm{Holm}}{=}0.70$, $-6.7$\,pp Sudden) show smaller, non-significant directional trends at $N{=}120$, since $\mathcal{U}_{k+1}$ absorbs most nominal dispersion and unannounced reversals limit $>1$\,s lookahead.
+Ablations (Fig.~\ref{fig:results}b) confirm base-velocity coupling (\textsc{C-noVel}: $-20.0$\,pp, $p_{\mathrm{Holm}}{=}1.5{\times}10^{-4}$) and the robust uncertainty-set / margin component of \textbf{H2} (\textsc{C-nom}: $-13.3$\,pp, $p_{\mathrm{Holm}}{=}0.042$). Crucially, they also reveal a \emph{partial null result}: fixing $T_{k+1}$ (\textsc{C-fixT}: $-5.8$\,pp, $p_{\mathrm{Holm}}{=}0.53$) and removing Hit-$(k{+}2)$ lookahead (\textsc{C-1step}: $-2.5$\,pp, $p_{\mathrm{Holm}}{=}0.70$, $-6.7$\,pp Sudden) are non-significant at $N{=}120$, because $\mathcal{U}_{k+1}$ absorbs nominal scatter while unannounced reversals invalidate $>1$\,s lookahead---motivating a direct Stage-2 test of pre-announced vs.\ unannounced horizons.
 
-\subsection{Exp 3: 7-DoF Mounting-Bias Robustness and Online Adaptation}
-\label{sec:exp3}
-We pair identical \textsc{C} with five low-level controllers across five mounting biases ($0.0^\circ, 1.0^\circ, 2.0^\circ, 3.0^\circ$, and out-of-distribution (OOD) $3.5^\circ$ beyond $3.2^\circ$ training; random azimuths) under the \emph{exact same} dynamics mismatch at every bias including $0^\circ$ ($\Delta\zeta{\in}[-0.015,0.035]$, $\Delta\mu{\in}[-0.05,0.08]$, $\pm 10\%$ PD, $0$--$10$\,ms lag, $0.75$--$1.35{\times}$ sway, $\pm 2$\,mm obs.\ bias) on Stationary ($25$\,cm corridor, $8$\,s, anchoring static identification), Corridor-Reversal, and Multi-Pivot ($N{=}25$ paired seeds $\times 3$ tasks $\times 5$ biases $\times 5$ controllers $= 1{,}875$ episodes).
-Alongside \textsc{IK-Low} and equal-budget 450-update \textsc{RL-NoDR}/\textsc{RL-NoHist}, we benchmark classical online recursive-least-squares bias estimation (\textsc{IK-RLS}) using the \emph{exact same} $+35$\,ms departure (latency-compensated) and Hit-$(k{+}1)$ landing residuals routed through identical 7-DoF DLS-IK and $12^\circ$ tilt bounds.
+\subsection{Exp 3: Testing H3 under Uniform DR (1,875 Episodes)}
+Pairing identical \textsc{C} with five low-level controllers across five mounting biases ($0.0^\circ, 1.0^\circ, 2.0^\circ, 3.0^\circ$, and $3.5^\circ$ OOD) under the \emph{exact same} dynamics DR at every bias including $0^\circ$ ($\Delta\zeta{\in}[-0.015,0.035]$, $\Delta\mu{\in}[-0.05,0.08]$, $\pm 10\%$ PD, $0$--$10$\,ms lag, $0.75$--$1.35{\times}$ sway, $\pm 2$\,mm obs.\ bias) on Stationary ($25$\,cm corridor, $8$\,s), Corridor-Reversal, and Multi-Pivot ($N{=}25$ seeds) tests \textbf{H3} against \textsc{IK-Low}, equal-budget 450-update \textsc{RL-NoDR}/\textsc{RL-NoHist}, and a strong classical online bias estimator (\textsc{IK-RLS}) using the identical latency-compensated $+35$\,ms departure and Hit-$(k{+}1)$ landing residuals with identical 7-DoF DLS-IK and $12^\circ$ bounds.
 
 \begin{table}[t]
   \centering
-  \caption{\textbf{Exp 3: Unconfounded mounting-bias + dynamics-DR stress test (paired with \textsc{C}, $N{=}75$/cell; $1{,}875$ episodes).} Joint Success (\%) and $\ge 2^\circ$ summary ($N{=}225$ all; $N{=}150$ mobile).}
+  \caption{\textbf{Exp 3 (Testing H3): Unconfounded mounting-bias + dynamics-DR stress test (paired with \textsc{C}, $N{=}75$/cell; $1{,}875$ episodes).} Joint Success (\%) and $\ge 2^\circ$ summary ($N{=}225$ all; $N{=}150$ mobile).}
   \label{tab:rl_stress}
-  \vspace{-5pt}
   \setlength{\tabcolsep}{1.9pt}
-  \renewcommand{\arraystretch}{0.91}
   \scriptsize
   \begin{tabular}{@{}lccccccccc@{}}
     \toprule
@@ -315,36 +250,29 @@ Alongside \textsc{IK-Low} and equal-budget 450-update \textsc{RL-NoDR}/\textsc{R
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:rl_stress} and Fig.~\ref{fig:results}c--d report the results.
-All five controllers score $100\%$ on Stationary across $0^\circ$--$3.5^\circ$ and remain comparable at $0^\circ$--$1^\circ$ ($83$--$93\%$).
-At $\ge 2^\circ$, \textsc{IK-Low} ($71.6\%$ / $57.3\%$ mobile, $9.91$\,cm) and equal-budget \textsc{RL-NoDR} ($71.6\%$ / $57.3\%$ mobile, $10.23$\,cm) degrade sharply ($56.0\%$ and $57.3\%$ at $3.5^\circ$ OOD).
-Without residual history, \textsc{RL-NoHist} reacts proportionally to steady-state drift ($80.9\%$ / $71.3\%$ mobile, $6.96$\,cm).
-\textsc{IK-RLS} solves static bias on Stationary ($100\%$) and Multi-Pivot ($100\%$, $4.17$\,cm error), yet drops to $56.0\%$ on Corridor-Reversal ($\ge 2^\circ$; $60\%$ at $3.5^\circ$ OOD) under coupled sway, PD, lag, and friction transients.
-Unifying 3-bounce integral-like adaptation with 200\,Hz strike-intercept and wrist-lead control, \textsc{RL-Hist} sustains \textbf{94.2\%} pooled Joint Success (\textbf{91.3\%} mobile; \textbf{94.7\%} at $3.5^\circ$ OOD; \textbf{82.7\%} Corridor-Reversal $\ge 2^\circ$ and $84\%$ at $3.5^\circ$) with near-nominal cadence ($\overline{T}{=}0.493$\,s vs.\ $0.524$\,s, no reward hacking), outperforming \textsc{IK-Low} ($+22.7$\,pp / $+34.0$\,pp mobile, $p_{\mathrm{Holm}}{=}1.7{\times}10^{-12}$), \textsc{RL-NoDR} ($+22.7$\,pp, $p_{\mathrm{Holm}}{=}5.1{\times}10^{-12}$), \textsc{RL-NoHist} ($+13.3$\,pp, $p_{\mathrm{Holm}}{=}5.7{\times}10^{-6}$), and \textsc{IK-RLS} ($+8.9$\,pp pooled / $+13.3$\,pp mobile / $+26.7$\,pp Rev., $p_{\mathrm{Holm}}{=}1.8{\times}10^{-4}$).
-On survivorship-free Bounces 1--4 at $3.0^\circ$ ($n{=}75/75$, Fig.~\ref{fig:results}d), \textsc{RL-Hist} cuts error $9.16{\to}4.60$\,cm and \textsc{IK-RLS} to $2.63$\,cm vs.\ $10.65$\,cm for \textsc{IK-Low}.
+Table~\ref{tab:rl_stress} and Fig.~\ref{fig:results}c--d support \textbf{H3}. All methods score $100\%$ on Stationary and remain comparable at $0^\circ$--$1^\circ$. At $\ge 2^\circ$, \textsc{IK-Low} and equal-budget \textsc{RL-NoDR} drop to $71.6\%$ ($57.3\%$ mobile); \textsc{RL-NoHist} reacts proportionally to steady-state drift ($80.9\%$ / $71.3\%$ mobile). Classical \textsc{IK-RLS} cleanly cancels static bias on Stationary ($100\%$) and Multi-Pivot ($100\%$, $4.17$\,cm error), yet drops to $56.0\%$ on dynamic Corridor-Reversal ($\ge 2^\circ$; $60\%$ at $3.5^\circ$) under coupled sway, PD, lag, and friction transients. \textsc{RL-Hist} sustains \textbf{94.2\%} pooled (\textbf{91.3\%} mobile; \textbf{82.7\%} Corridor-Reversal; $94.7\%$ at $3.5^\circ$ OOD; $\overline{T}{=}0.493$\,s, no reward hacking), significantly beating \textsc{IK-Low} ($+22.7$\,pp / $+34.0$\,pp mobile, $p_{\mathrm{Holm}}{=}1.7{\times}10^{-12}$), \textsc{RL-NoDR} ($+22.7$\,pp), \textsc{RL-NoHist} ($+13.3$\,pp, $p_{\mathrm{Holm}}{=}5.7{\times}10^{-6}$), and \textsc{IK-RLS} ($+8.9$\,pp pooled / $+26.7$\,pp Corridor-Reversal, $p_{\mathrm{Holm}}{=}1.8{\times}10^{-4}$). Across survivorship-free Bounces 1--4 at $3.0^\circ$ ($n{=}75/75$, Fig.~\ref{fig:results}d), \textsc{RL-Hist} cuts error $9.16{\to}4.60$\,cm vs.\ $10.65$\,cm for \textsc{IK-Low}.
 
 % ============================================================================
-% SECTION V: LIMITATIONS, ROADMAP & CONCLUSION
+% SECTION V: STAGE-2 VALIDATION, FALSIFICATION & EXTENSION CHARTER
 % ============================================================================
-\section{Limitations, Sim-to-Real Roadmap, and Conclusion}
+\section{Stage-2 Validation Plan and Extension Charter}
 \label{sec:conclusion}
 
-\noindent\textbf{Limitations \& Stage-2 Roadmap.}
-Stage-1 hardware validates subsystems independently ($n{=}38$ base trials $\le 0.35$\,m/s, $0.55$\,rad/s; $n{=}336$ stationary hits); closed-loop mobile juggling runs in calibrated 1\,kHz 7-DoF MuJoCo extrapolating to $0.55$\,m/s, $1.20$\,rad/s.
-Stage-1 $\to$ Stage-2 gaps: (i)~replacing sim contact triggers and noisy velocities with a causal 90\,Hz position-only ballistic filter and velocity-reversal detector; (ii)~restoring IMU/odometry fusion under $2.9$--$5.3\%$ scale drift and wheel slip; (iii)~enforcing joint torque limits and full real-robot arm lag; and (iv)~multi-seed RL audits beyond seed $42$.
-Unannounced reversals (Sudden, $63.3$--$66.7\%$) remain bounded by $42$\,ms dead time and $22$\,cm width.
-With real-time CPU timing verified (\textsc{CEM-CoPlan}: $3.77$\,ms med.; \textsc{RL-Hist}: $0.187$\,ms med. / $0.192$\,ms P95 incl.\ 3-iter DLS-IK), Stage-2 milestones are: (1)~high-speed base identification and causal vision filter; (2)~stationary $1.5^\circ$--$3.0^\circ$ shim trials; and (3)~corridor-reversal and multi-pivot hardware runs.
+Stage-1 experiments validate hardware subsystems independently ($n{=}38$ base trials $\le 0.35$\,m/s, $0.55$\,rad/s; $n{=}336$ stationary hits) and full closed-loop mobile juggling in calibrated 7-DoF MuJoCo. Real-time CPU budgets are verified (\textsc{CEM-CoPlan}: $3.77$\,ms median; \textsc{RL-Hist}: $0.187$\,ms median / $0.192$\,ms P95 total incl.\ 3-iter DLS-IK). To decisively confirm or falsify \textbf{H1--H3} on physical hardware during the 7-week Stage-2 window (Feb 26--Apr 16, 2027), we propose the following \textbf{Extension Charter}:
 
-\noindent\textbf{Conclusion.}
-We presented and validated in calibrated 7-DoF simulation a hierarchical framework addressing mobile paddle juggling's three coupled challenges via \textsc{CEM-CoPlan} and \textsc{RL-Hist}, showing verified real-time gains over corridor-projected reactive planning and classical online bias estimation across $3{,}195$ episodes.
+\noindent\textbf{1. Closing Stage-1 Sim-to-Real Gaps (Weeks 1--2):} (a)~Extend physical base identification to $0.55$\,m/s and $1.20$\,rad/s (measuring wheel slip and high-speed sway); (b)~replace simulator contact triggers and noisy ball velocities with a causal 90\,Hz position-only ballistic filter and velocity-reversal impact detector (re-evaluating $+55$--$70$\,ms departure readout); (c)~restore onboard IMU/odometry fusion under measured $2.9$--$5.3\%$ scale drift; (d)~enforce physical joint torque limits and measured real-arm actuation lag; and (e)~run 3-seed RL training audits to bound policy variance.
 
-% ============================================================================
-% REFERENCES (Strictly 1 page -> Page 6)
-% ============================================================================
+\noindent\textbf{2. Physical Hypothesis Testing \& Falsification Criteria (Weeks 3--6):}
+\begin{itemize}
+  \item \textbf{H1 Hardware Test:} Paired live Corridor-Reversal and Multi-Pivot trials ($w_{\mathrm{corr}}{=}22$\,cm) comparing \textsc{B2}, \textsc{B3-Corr}, and \textsc{CEM-CoPlan}. \emph{Falsification:} If wheel slip breaks FOPDT rollout and \textsc{CEM-CoPlan} fails to beat \textsc{B3-Corr}, ablating slip-tightened polytope caps will isolate whether failure stems from base modeling vs.\ coupled planning.
+  \item \textbf{H2 Horizon Test:} Paired \textsc{C-nom} vs.\ \textsc{C-1step} vs.\ \textsc{C} trials under \emph{both} pre-announced ($>1.2$\,s preview) and unannounced reversals, directly testing whether Hit-$(k{+}2)$ lookahead turns statistically significant when maneuvers are predictable (or rigorously falsifying its marginal value beyond $\mathcal{U}_{k+1}$).
+  \item \textbf{H3 Shimmed-Paddle Hardware Test:} Precision $1.5^\circ$--$3.0^\circ$ mechanical paddle shims on stationary (Weeks 3--4) and live Corridor-Reversal (Weeks 5--6) comparing \textsc{IK-Low}, \textsc{IK-RLS}, \textsc{RL-NoHist}, and \textsc{RL-Hist}. \emph{Falsification:} Even if \textsc{IK-RLS} matches \textsc{RL-Hist} at lower physical speeds, sweeping reversal acceleration will pinpoint the exact dynamic threshold where 200\,Hz learned residual control outperforms parametric bias estimation.
+\end{itemize}
+
+\noindent\textbf{3. Final Stage-2 Deliverables (Week 7):} Complete 8-page manuscript integrating all physical hardware trials (positive or falsified), comprehensive related work, and supplementary video/data archive.
+
 \clearpage
 \bibliographystyle{plainnat}
-{\footnotesize
 \bibliography{references}
-}
 
 \end{document}
