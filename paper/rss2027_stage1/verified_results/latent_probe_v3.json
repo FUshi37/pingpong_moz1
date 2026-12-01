@@ -1,0 +1,18 @@
+{
+  "inter_hist": {
+    "n_samples": 160,
+    "cv5_r2": {
+      "mount_roll_deg": 0.9797,
+      "mount_pitch_deg": 0.9815,
+      "dampratio_delta": 0.808
+    }
+  },
+  "proprio_rma": {
+    "n_samples": 160,
+    "cv5_r2": {
+      "mount_roll_deg": 0.9717,
+      "mount_pitch_deg": 0.9775,
+      "dampratio_delta": 0.8638
+    }
+  }
+}

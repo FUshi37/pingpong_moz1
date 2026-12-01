@@ -102,6 +102,11 @@ class EpisodeMismatch:
     arm_lag_steps: int = 1          # 5 ms at 200 Hz
     sway_scale: float = 1.0
     obs_bias_xyz: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+    # Optional mid-episode non-stationary physical shock (e.g. slipping paddle clamp / ball swap)
+    shock_time_s: Optional[float] = None
+    shock_roll_deg: float = 0.0
+    shock_pitch_deg: float = 0.0
+    shock_dampratio_delta: float = 0.0
 
 
 @dataclass
@@ -170,6 +175,7 @@ class DirectJointVelRunner:
         self.q_ref = np.asarray(q0, dtype=np.float32).copy()
         self.prev_action = np.zeros(7, dtype=np.float32)
         self.hist_buf = np.zeros((HIST_LEN, HIST_FEAT_DIM), dtype=np.float32)
+        self.prev_hist_ball_v_w = np.zeros(3, dtype=np.float32)
         self._hist_inited = False
         self._tick = 0
         self.last_z = np.zeros(LATENT_DIM, dtype=np.float32)
@@ -181,16 +187,36 @@ class DirectJointVelRunner:
         p_pad_b: np.ndarray,
         v_pad_b: np.ndarray,
         n_pad_b: np.ndarray,
-        p_ball_obs_b: np.ndarray,
-        v_ball_obs_b: np.ndarray,
+        p_ball_now_b: np.ndarray,
+        v_ball_now_b: np.ndarray,
+        v_ball_now_w: np.ndarray,
+        base_psi: float,
         obs_age_s: float,
         v_base: np.ndarray,
         target: BallisticTarget,
     ) -> np.ndarray:
         q = np.asarray(q_meas, dtype=np.float32)
         dq = np.asarray(dq_meas, dtype=np.float32)
-        p_hit_xy, ttc = _ballistic_intercept_np(p_ball_obs_b, v_ball_obs_b, float(self.nom_xyz[2]), self.g, self.cd)
-        obs_age = float(np.clip(obs_age_s, 0.0, 0.05))
+        p_hit_xy, ttc = _ballistic_intercept_np(p_ball_now_b, v_ball_now_b, float(self.nom_xyz[2]), self.g, self.cd)
+        obs_age = float(np.clip(obs_age_s, 0.0, 0.04))
+        v_out_shift = np.asarray(target.v_out_des_body, dtype=np.float32) - np.array([0.0, 0.0, 2.55], dtype=np.float32)
+
+        # Causal 1-frame free-flight velocity innovation over dt_h = 50 ms (zero contact trigger!)
+        v_now_w = np.asarray(v_ball_now_w, dtype=np.float32)
+        if not self._hist_inited:
+            self.prev_hist_ball_v_w = v_now_w.copy()
+        dt_h = float(HIST_STRIDE * 0.005)
+        vp = self.prev_hist_ball_v_w
+        sp_p = float(np.linalg.norm(vp))
+        a_p = np.array([-self.cd * sp_p * vp[0], -self.cd * sp_p * vp[1], -self.g - self.cd * sp_p * vp[2]], dtype=np.float32)
+        v_free_w = vp + a_p * dt_h
+        dv_w = v_now_w - v_free_w
+        cb, sb = math.cos(base_psi), math.sin(base_psi)
+        dv_imp_b = np.clip(
+            np.array([cb * dv_w[0] + sb * dv_w[1], -sb * dv_w[0] + cb * dv_w[1], dv_w[2]], dtype=np.float32),
+            -8.0,
+            8.0,
+        ) / 4.0
 
         actor_obs = np.concatenate(
             [
@@ -201,40 +227,44 @@ class DirectJointVelRunner:
                 (p_pad_b - self.nom_xyz) * 5.0,
                 np.clip(v_pad_b, -3.0, 3.0),
                 (n_pad_b - np.array([0.0, 0.0, 1.0], dtype=np.float32)) * 5.0,
-                (p_ball_obs_b - self.nom_xyz) * 3.0,
-                v_ball_obs_b / 3.0,
-                (p_ball_obs_b - p_pad_b) * 5.0,
+                (p_ball_now_b - self.nom_xyz) * 3.0,
+                v_ball_now_b / 3.0,
+                (p_ball_now_b - p_pad_b) * 5.0,
                 np.array([obs_age / 0.05], dtype=np.float32),
                 np.asarray(v_base, dtype=np.float32),
                 (p_hit_xy - self.nom_xyz[:2]) * 5.0,
                 np.array([ttc / 0.5], dtype=np.float32),
                 (np.asarray(target.p_next_body_xy, dtype=np.float32) - self.nom_xyz[:2]) * 5.0,
                 np.array([(float(target.t_flight_s) - 0.52) / 0.10], dtype=np.float32),
-                np.asarray(target.v_out_des_body, dtype=np.float32) - np.array([0.0, 0.0, 2.55], dtype=np.float32),
+                v_out_shift,
             ]
         ).astype(np.float32)
 
         hist_frame = np.concatenate(
             [
-                (p_ball_obs_b - self.nom_xyz) * 3.0,
-                v_ball_obs_b / 3.0,
+                (p_ball_now_b - self.nom_xyz) * 3.0,
+                v_ball_now_b / 3.0,
+                dv_imp_b,
                 (p_pad_b - self.nom_xyz) * 5.0,
                 (n_pad_b - np.array([0.0, 0.0, 1.0], dtype=np.float32)) * 5.0,
                 q - self.q_nom,
                 dq / self.vmax,
                 self.prev_action,
                 np.asarray(v_base, dtype=np.float32),
+                v_out_shift,
                 np.array([obs_age / 0.05], dtype=np.float32),
             ]
         ).astype(np.float32)
 
         if not self._hist_inited:
             self.hist_buf[:] = hist_frame[None, :]
+            self.prev_hist_ball_v_w = v_now_w.copy()
             self._hist_inited = True
             recomp = True
         elif (self._tick % HIST_STRIDE) == 0:
             self.hist_buf[:-1] = self.hist_buf[1:]
             self.hist_buf[-1] = hist_frame
+            self.prev_hist_ball_v_w = v_now_w.copy()
             recomp = True
         else:
             recomp = False
@@ -387,11 +417,22 @@ def run_episode_v2(
     cd = cfg.ball.drag_coeff_inv_m
     m_ball = cfg.ball.mass_kg
 
+    shock_applied = False
     for ms in range(total_ms):
         t_s = ms * 0.001
 
-        # 1. Sample 90.9 Hz noisy ball observation with 10 +/- 3 ms transport delay
-        if ms % 11 == 0:
+        # Optional mid-episode non-stationary physical shock (e.g. paddle clamp slip / ball swap)
+        if (not shock_applied) and (mm.shock_time_s is not None) and (t_s >= mm.shock_time_s):
+            shock_applied = True
+            model.geom_quat[ids["racket_geom"]] = apply_mounting_bias_quat(
+                ids["racket_geom_quat_nom"],
+                math.radians(mm.shock_roll_deg),
+                math.radians(mm.shock_pitch_deg),
+            )
+            model.pair_solref[0, 1] = cfg.ball.pair_solref_dampratio + mm.shock_dampratio_delta
+
+        # 1. Sample 90.9 Hz noisy ball observation with 10 +/- 3 ms transport delay (and 3% dropped frames)
+        if ms % 11 == 0 and (rng.random() >= 0.03):
             p_true = data.qpos[ids["ball_q"] : ids["ball_q"] + 3].copy()
             v_true = data.qvel[ids["ball_dq"] : ids["ball_dq"] + 3].copy()
             p_n = p_true + obs_bias + rng.normal(0.0, cfg.dist.obs_pos_noise_std_m, 3)
@@ -399,7 +440,9 @@ def run_episode_v2(
             delay_ms = int(round(max(4.0, min(18.0, rng.normal(10.0, 3.0)))))
             obs_queue.append((ms + delay_ms, p_n, v_n, t_s))
         while obs_queue and obs_queue[0][0] <= ms:
-            _, p_ball_obs_w, v_ball_obs_w, obs_t_s = obs_queue.popleft()
+            _, p_cand, v_cand, t_cand = obs_queue.popleft()
+            if t_cand >= obs_t_s:
+                p_ball_obs_w, v_ball_obs_w, obs_t_s = p_cand, v_cand, t_cand
 
         # 2. Upper Co-Planner at 50 Hz (every 20 ms) — forward-compensate known camera timestamp age
         if ms % 20 == 0:
@@ -470,15 +513,23 @@ def run_episode_v2(
                 dv_w = cvel_w - vpb_w
                 v_pad_b = np.array([c * dv_w[0] + s * dv_w[1], -s * dv_w[0] + c * dv_w[1], dv_w[2]], dtype=np.float32)
 
-                dx_b = p_ball_obs_w[0] - base.x
-                dy_b = p_ball_obs_w[1] - base.y
-                p_ball_obs_b = np.array([c * dx_b + s * dy_b, -s * dx_b + c * dy_b, p_ball_obs_w[2]], dtype=np.float32)
-                v_bw_rot = np.array([c * v_ball_obs_w[0] + s * v_ball_obs_w[1], -s * v_ball_obs_w[0] + c * v_ball_obs_w[1], v_ball_obs_w[2]], dtype=np.float32)
-                v_ball_obs_b = v_bw_rot - np.array([base.vx - base.wz * p_ball_obs_b[1], base.vy + base.wz * p_ball_obs_b[0], 0.0], dtype=np.float32)
+                # Shared causal age-compensated ball estimate (exact match with DirectJointVelJuggleEnv!)
+                obs_age_rl = max(0.0, min(0.04, t_s - obs_t_s))
+                sp_r = float(np.linalg.norm(v_ball_obs_w))
+                a_r = np.array([-cd * sp_r * v_ball_obs_w[0], -cd * sp_r * v_ball_obs_w[1], -g - cd * sp_r * v_ball_obs_w[2]], dtype=np.float64)
+                p_ball_now_w = p_ball_obs_w + v_ball_obs_w * obs_age_rl + 0.5 * a_r * (obs_age_rl ** 2)
+                v_ball_now_w = v_ball_obs_w + a_r * obs_age_rl
+
+                dx_b = p_ball_now_w[0] - base.x
+                dy_b = p_ball_now_w[1] - base.y
+                p_ball_now_b = np.array([c * dx_b + s * dy_b, -s * dx_b + c * dy_b, p_ball_now_w[2]], dtype=np.float32)
+                v_bw_rot = np.array([c * v_ball_now_w[0] + s * v_ball_now_w[1], -s * v_ball_now_w[0] + c * v_ball_now_w[1], v_ball_now_w[2]], dtype=np.float32)
+                v_ball_now_b = v_bw_rot - np.array([base.vx - base.wz * p_ball_now_b[1], base.vy + base.wz * p_ball_now_b[0], 0.0], dtype=np.float32)
 
                 q_cmd = rl_runner.step(
                     q_meas, dq_meas, p_pad_b, v_pad_b, n_pad_b,
-                    p_ball_obs_b, v_ball_obs_b, max(0.0, t_s - obs_t_s),
+                    p_ball_now_b, v_ball_now_b, v_ball_now_w, base.psi,
+                    obs_age_rl,
                     np.array([base.vx, base.vy, base.wz], dtype=np.float32),
                     cur_target,
                 )
@@ -580,14 +631,15 @@ def run_episode_v2(
             if d_end <= 0.16 and math.degrees(e_end) <= 12.0:
                 maneuver_completed = True
 
-        # Check ball survival bounds (safe workspace + 6 cm drop margin)
+        # Check ball survival & 3D spatial clearance bounds (overhead doorway ceiling + safe arm capture box)
+        z_ceil_now = scenario.ceiling_at(t_s)
         if (
             p_bw[2] < 0.76
-            or p_bw[2] > 2.25
-            or p_bb_xy[0] < a_cfg.x_min_m - 0.06
-            or p_bb_xy[0] > a_cfg.x_max_m + 0.06
-            or p_bb_xy[1] < a_cfg.y_min_m - 0.06
-            or p_bb_xy[1] > a_cfg.y_max_m + 0.06
+            or p_bw[2] > z_ceil_now
+            or p_bb_xy[0] < a_cfg.x_min_m - 0.055
+            or p_bb_xy[0] > a_cfg.x_max_m + 0.055
+            or p_bb_xy[1] < a_cfg.y_min_m - 0.055
+            or p_bb_xy[1] > a_cfg.y_max_m + 0.055
         ):
             survived = False
             drop_time_s = t_s
@@ -707,17 +759,19 @@ def _sample_uniform_dr_mismatch(seed: int, bias_deg: float) -> EpisodeMismatch:
     )
 
 
-def run_latent_probe(ckpt_dir: Path, out_path: Path, n_episodes: int = 120, workers: int = 16) -> Dict[str, Any]:
+def run_latent_probe(ckpt_dir: Path, out_path: Path, n_episodes: int = 160, workers: int = 16) -> Dict[str, Any]:
     """5-fold CV ridge probe quantifying R^2 of decoding (mount_roll, mount_pitch, restitution) from 1D-TCN z_hat."""
-    sc = SpatiallyConstrainedScenario("Narrow-Reversal", "narrow_reversal", {"v_cmd": 0.45, "a_cmd": 2.0, "angle_rad": 0.5 * math.pi, "cruise_s": 0.8}, tube_half_width_m=0.22)
+    sc = build_benchmark_scenarios(hard_suite=True)[0]  # Narrow-Reversal (18 cm tube)
     out: Dict[str, Any] = {}
     for mode in ("inter_hist", "proprio_rma"):
         ckpt = ckpt_dir / f"{mode}_best.pkl"
         jobs = []
         for i in range(n_episodes):
             rng = np.random.default_rng(7000 + i)
-            b_deg = float(math.sqrt(rng.uniform(0.0, 1.0)) * 3.2)
+            b_deg = float(math.sqrt(rng.uniform(0.0, 1.0)) * 3.5)
             mm = _sample_uniform_dr_mismatch(7000 + i, b_deg)
+            # Span full physical restitution range e in [0.55, 0.79]
+            mm.dampratio_delta = float(rng.uniform(-0.045, 0.075))
             jobs.append((sc, "full", mode, 7000 + i, mm, ckpt, False, True))
         X, Y = [], []
         with ProcessPoolExecutor(max_workers=workers) as ex:
@@ -755,7 +809,7 @@ def run_latent_probe(ckpt_dir: Path, out_path: Path, n_episodes: int = 120, work
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", choices=["upper", "h3_stress", "latent_probe", "fig1_traces"], required=True)
+    ap.add_argument("--suite", choices=["upper", "upper_sway", "h3_stress", "coupled_phys", "latent_probe", "fig1_traces"], required=True)
     ap.add_argument("--ckpt-dir", type=Path, required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--seeds", type=int, default=30)
@@ -764,15 +818,18 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     if args.suite == "upper":
-        scens = build_benchmark_scenarios()
+        scens = build_benchmark_scenarios(hard_suite=True)
         upper_modes = ["decoupled", "base_priority", "ball_chasing", "clamped_reactive", "full", "no_impact_sync", "static_set", "fixed_T"]
         ckpt_ours = args.ckpt_dir / "inter_hist_best.pkl"
         jobs = []
         for um in upper_modes:
             for sc in scens:
                 for s in range(args.seeds):
-                    # Calibrated real-world stochastic uncertainty (restitution scatter, friction, PD, lag, sway, mild 1 deg residual tilt)
-                    mm = _sample_uniform_dr_mismatch(100 + s, 1.0)
+                    # Realistic compliant-chassis mobile uncertainty (sway 1.2-2.0x, restitution scatter, friction, PD, lag, 2.0 deg bias)
+                    mm = _sample_uniform_dr_mismatch(100 + s, 2.0)
+                    rng_u = np.random.default_rng(10000 + s * 17)
+                    mm.sway_scale = float(rng_u.uniform(1.3, 2.1))
+                    mm.dampratio_delta = float(rng_u.uniform(-0.025, 0.045))
                     jobs.append((sc, um, "inter_hist", 100 + s, mm, ckpt_ours, False, False))
         t0 = time.perf_counter()
         raw: List[EpisodeResult] = []
@@ -804,24 +861,67 @@ def main() -> None:
         p_holm = holm_bonferroni(p_raw)
         summary = {
             "seeds": args.seeds,
+            "scenarios": [sc.name for sc in scens],
             "elapsed_s": round(time.perf_counter() - t0, 1),
             "by_controller": by_ctrl,
             "by_controller_and_task": by_ctrl_task,
             "mcnemar_vs_full_p_holm": p_holm,
             "cohens_h_vs_full": h_vals,
         }
-        (args.out_dir / "upper_v2_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        (args.out_dir / "upper_v3_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
         for um in upper_modes:
             c = by_ctrl[um]
-            print(f"{um:18s} | Joint={c['joint_success_rate']*100:5.1f}% | Surv={c['survival_rate']*100:5.1f}% | Tube={c['tube_compliance_rate']*100:5.1f}% | Dev={c['max_dev_cm']:4.1f}cm | T_lo={c['T_low_accel_s']} T_hi={c['T_high_accel_s']}")
+            print(f"{um:18s} | Joint={c['joint_success_rate']*100:5.1f}% | Surv={c['survival_rate']*100:5.1f}% | Tube={c['tube_compliance_rate']*100:5.1f}% | Err={c['mean_land_err_cm']:4.2f}cm | p_Holm={p_holm.get(um, 1.0):.2e}")
+
+    elif args.suite == "upper_sway":
+        # Compliant-chassis elevated-sway stress (sway_scale=2.2) across 3 high-agility tasks + IK-Low check
+        scens_all = build_benchmark_scenarios(hard_suite=True)
+        scens = [scens_all[1], scens_all[4], scens_all[5]]  # Sharp-Pivot, Chicane-Sprint, Double-Reversal
+        upper_modes = ["full", "static_set", "fixed_T", "no_impact_sync"]
+        ckpt_ours = args.ckpt_dir / "inter_hist_best.pkl"
+        jobs = []
+        for um in upper_modes:
+            for sc in scens:
+                for s in range(args.seeds):
+                    mm = _sample_uniform_dr_mismatch(300 + s, 2.0)
+                    mm.sway_scale = 2.2
+                    jobs.append((sc, um, "inter_hist", 300 + s, mm, ckpt_ours, False, False))
+        t0 = time.perf_counter()
+        raw = []
+        with ProcessPoolExecutor(max_workers=args.workers) as ex:
+            for res, _ in ex.map(_worker_job, jobs):
+                raw.append(res)
+        by_ctrl, by_task = {}, {}
+        for um in upper_modes:
+            sub = [r for r in raw if r.upper_mode == um]
+            by_ctrl[um] = aggregate_results(sub)
+            by_task[um] = {sc.name: aggregate_results([r for r in sub if r.scenario == sc.name]) for sc in scens}
+        full_map = {(r.scenario, r.seed): r.joint_success for r in raw if r.upper_mode == "full"}
+        p_raw, h_vals = {}, {}
+        for um in upper_modes:
+            if um == "full":
+                continue
+            b_cnt = sum(1 for r in raw if r.upper_mode == um and full_map[(r.scenario, r.seed)] and not r.joint_success)
+            c_cnt = sum(1 for r in raw if r.upper_mode == um and r.joint_success and not full_map[(r.scenario, r.seed)])
+            p_raw[um] = exact_mcnemar_p(b_cnt, c_cnt)
+            h_vals[um] = cohens_h(by_ctrl["full"]["joint_success_rate"], by_ctrl[um]["joint_success_rate"])
+        p_holm = holm_bonferroni(p_raw)
+        summary = {"seeds": args.seeds, "sway_scale": 2.2, "elapsed_s": round(time.perf_counter() - t0, 1),
+                   "by_controller": by_ctrl, "by_controller_and_task": by_task,
+                   "mcnemar_vs_full_p_holm": p_holm, "cohens_h_vs_full": h_vals}
+        (args.out_dir / "upper_sway_v3_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        for um in upper_modes:
+            c = by_ctrl[um]
+            print(f"[sway=2.2] {um:15s} | Joint={c['joint_success_rate']*100:5.1f}% | Tube={c['tube_compliance_rate']*100:5.1f}% | Err={c['mean_land_err_cm']:4.2f}cm | p_Holm={p_holm.get(um, 1.0):.2e}")
 
     elif args.suite == "h3_stress":
+        sc_all = build_benchmark_scenarios(hard_suite=True)
         scens = [
             SpatiallyConstrainedScenario("Stationary", "stationary", {"duration_s": 8.0}, tube_half_width_m=0.25),
-            build_benchmark_scenarios()[0],  # Narrow-Reversal
-            build_benchmark_scenarios()[1],  # Sharp-Pivot
+            sc_all[0],  # Tight-Reversal (12 cm)
+            sc_all[4],  # Chicane-Sprint (12 cm)
         ]
-        biases = [0.0, 1.0, 2.0, 3.0, 3.5]
+        biases = [0.0, 2.0, 3.0, 4.0, 4.5]
         lowers = ["inter_hist", "proprio_rma", "dr_memless", "no_dr", "ik_rls", "ik_low"]
         jobs = []
         for b_deg in biases:
@@ -843,59 +943,124 @@ def main() -> None:
             for lo in lowers:
                 sub = [r for r in raw if abs(r.bias_deg - b_deg) < 0.1 and r.lower_mode == lo]
                 overall_by_bias[bk][lo] = aggregate_results(sub)
-        pooled_ge2: Dict[str, Any] = {}
-        mobile_ge2: Dict[str, Any] = {}
-        rev_ge2: Dict[str, Any] = {}
+        pooled_ge3: Dict[str, Any] = {}
+        mobile_ge3: Dict[str, Any] = {}
         for lo in lowers:
-            sub_all = [r for r in raw if r.bias_deg >= 1.9 and r.lower_mode == lo]
+            sub_all = [r for r in raw if r.bias_deg >= 2.9 and r.lower_mode == lo]
             sub_mob = [r for r in sub_all if r.scenario != "Stationary"]
-            sub_rev = [r for r in sub_all if r.scenario == "Narrow-Reversal"]
-            pooled_ge2[lo] = aggregate_results(sub_all)
-            mobile_ge2[lo] = aggregate_results(sub_mob)
-            rev_ge2[lo] = aggregate_results(sub_rev)
-        # McNemar vs inter_hist on pooled >= 2 deg
-        ours_map = {(r.scenario, r.seed, round(r.bias_deg, 1)): r.joint_success for r in raw if r.bias_deg >= 1.9 and r.lower_mode == "inter_hist"}
+            pooled_ge3[lo] = aggregate_results(sub_all)
+            mobile_ge3[lo] = aggregate_results(sub_mob)
+        ours_map = {(r.scenario, r.seed, round(r.bias_deg, 1)): r.joint_success for r in raw if r.bias_deg >= 2.9 and r.lower_mode == "inter_hist"}
         p_raw, h_vals = {}, {}
         for lo in lowers:
             if lo == "inter_hist":
                 continue
-            b_cnt = c_cnt = 0
-            for r in raw:
-                if r.bias_deg >= 1.9 and r.lower_mode == lo:
-                    ok_o = ours_map[(r.scenario, r.seed, round(r.bias_deg, 1))]
-                    if ok_o and not r.joint_success:
-                        b_cnt += 1
-                    elif r.joint_success and not ok_o:
-                        c_cnt += 1
+            b_cnt = sum(1 for r in raw if r.bias_deg >= 2.9 and r.lower_mode == lo and ours_map[(r.scenario, r.seed, round(r.bias_deg, 1))] and not r.joint_success)
+            c_cnt = sum(1 for r in raw if r.bias_deg >= 2.9 and r.lower_mode == lo and r.joint_success and not ours_map[(r.scenario, r.seed, round(r.bias_deg, 1))])
             p_raw[lo] = exact_mcnemar_p(b_cnt, c_cnt)
-            h_vals[lo] = cohens_h(pooled_ge2["inter_hist"]["joint_success_rate"], pooled_ge2[lo]["joint_success_rate"])
+            h_vals[lo] = cohens_h(pooled_ge3["inter_hist"]["joint_success_rate"], pooled_ge3[lo]["joint_success_rate"])
         p_holm = holm_bonferroni(p_raw)
         summary = {
             "seeds": args.seeds,
             "bias_levels_deg": biases,
+            "scenarios": [sc.name for sc in scens],
             "elapsed_s": round(time.perf_counter() - t0, 1),
             "overall_by_bias": overall_by_bias,
-            "pooled_ge2": pooled_ge2,
-            "mobile_ge2": mobile_ge2,
-            "reversal_ge2": rev_ge2,
-            "mcnemar_ge2_vs_inter_hist_p_holm": p_holm,
-            "cohens_h_ge2_vs_inter_hist": h_vals,
+            "pooled_ge3": pooled_ge3,
+            "mobile_ge3": mobile_ge3,
+            "mcnemar_ge3_vs_inter_hist_p_holm": p_holm,
+            "cohens_h_ge3_vs_inter_hist": h_vals,
         }
-        (args.out_dir / "h3_v2_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        (args.out_dir / "h3_v3_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
         for lo in lowers:
-            pa = pooled_ge2[lo]["joint_success_rate"] * 100.0
-            pm = mobile_ge2[lo]["joint_success_rate"] * 100.0
-            pr = rev_ge2[lo]["joint_success_rate"] * 100.0
-            pe = pooled_ge2[lo]["mean_land_err_cm"]
-            print(f"{lo:12s} | >=2deg All={pa:5.1f}% | Mob={pm:5.1f}% | Rev={pr:5.1f}% | Err={pe:4.2f}cm | p_Holm={p_holm.get(lo, 1.0):.2e}")
+            pa = pooled_ge3[lo]["joint_success_rate"] * 100.0
+            pm = mobile_ge3[lo]["joint_success_rate"] * 100.0
+            p45 = overall_by_bias["4.50"][lo]["joint_success_rate"] * 100.0
+            pe = pooled_ge3[lo]["mean_land_err_cm"]
+            print(f"{lo:12s} | >=3.0deg All={pa:5.1f}% | 4.5deg OOD={p45:5.1f}% | Mob={pm:5.1f}% | Err={pe:4.2f}cm | p_Holm={p_holm.get(lo, 1.0):.2e}")
+
+    elif args.suite == "coupled_phys":
+        # Exp 2B/2C: Coupled 3D Impact-Physics Stress (Soft+3.5 deg, Lively+3.5 deg, Mid-Ep Clamp Shock)
+        sc_all = build_benchmark_scenarios(hard_suite=True)
+        scens = [sc_all[0], sc_all[4]]  # Tight-Reversal (12 cm), Chicane-Sprint (12 cm)
+        lowers = ["inter_hist", "proprio_rma", "dr_memless", "no_dr", "ik_rls", "ik_low"]
+        regimes = ["soft_ball_3.5deg", "lively_ball_3.5deg", "mid_ep_shock"]
+        jobs = []
+        meta = []
+        for reg in regimes:
+            for lo in lowers:
+                ckpt = args.ckpt_dir / f"{lo}_best.pkl" if lo in ("inter_hist", "proprio_rma", "dr_memless", "no_dr") else None
+                for sc in scens:
+                    for s in range(args.seeds):
+                        rng_r = np.random.default_rng(9000 + s * 31)
+                        ang = float(rng_r.uniform(0.0, 2.0 * math.pi))
+                        if reg == "soft_ball_3.5deg":
+                            mm = _sample_uniform_dr_mismatch(800 + s, 3.5)
+                            mm.dampratio_delta = 0.080   # dead/soft rubber: e ~ 0.54
+                        elif reg == "lively_ball_3.5deg":
+                            mm = _sample_uniform_dr_mismatch(800 + s, 3.5)
+                            mm.dampratio_delta = -0.050  # lively hard rubber: e ~ 0.80
+                        else:  # mid_ep_shock: abrupt clamp slip 0 -> 3.5 deg + restitution drop at t=3.2 s!
+                            mm = _sample_uniform_dr_mismatch(800 + s, 0.0)
+                            mm.dampratio_delta = 0.0
+                            mm.shock_time_s = 3.2
+                            mm.shock_roll_deg = 3.5 * math.cos(ang)
+                            mm.shock_pitch_deg = 3.5 * math.sin(ang)
+                            mm.shock_dampratio_delta = 0.065
+                        jobs.append((sc, "full", lo, 800 + s, mm, ckpt, False, False))
+                        meta.append((reg, lo, sc.name, 800 + s))
+        t0 = time.perf_counter()
+        raw = []
+        with ProcessPoolExecutor(max_workers=args.workers) as ex:
+            for res, _ in ex.map(_worker_job, jobs):
+                raw.append(res)
+        by_regime: Dict[str, Dict[str, Any]] = {}
+        for reg in regimes:
+            by_regime[reg] = {}
+            for lo in lowers:
+                sub = [r for r, m in zip(raw, meta) if m[0] == reg and m[1] == lo]
+                by_regime[reg][lo] = aggregate_results(sub)
+        pooled: Dict[str, Any] = {}
+        for lo in lowers:
+            sub = [r for r, m in zip(raw, meta) if m[1] == lo]
+            pooled[lo] = aggregate_results(sub)
+        ours_map = {(m[0], m[2], m[3]): r.joint_success for r, m in zip(raw, meta) if m[1] == "inter_hist"}
+        p_raw, h_vals = {}, {}
+        for lo in lowers:
+            if lo == "inter_hist":
+                continue
+            b_cnt = sum(1 for r, m in zip(raw, meta) if m[1] == lo and ours_map[(m[0], m[2], m[3])] and not r.joint_success)
+            c_cnt = sum(1 for r, m in zip(raw, meta) if m[1] == lo and r.joint_success and not ours_map[(m[0], m[2], m[3])])
+            p_raw[lo] = exact_mcnemar_p(b_cnt, c_cnt)
+            h_vals[lo] = cohens_h(pooled["inter_hist"]["joint_success_rate"], pooled[lo]["joint_success_rate"])
+        p_holm = holm_bonferroni(p_raw)
+        summary = {
+            "seeds": args.seeds,
+            "regimes": regimes,
+            "scenarios": [sc.name for sc in scens],
+            "elapsed_s": round(time.perf_counter() - t0, 1),
+            "by_regime": by_regime,
+            "pooled_coupled": pooled,
+            "mcnemar_vs_inter_hist_p_holm": p_holm,
+            "cohens_h_vs_inter_hist": h_vals,
+        }
+        (args.out_dir / "coupled_phys_v3_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(f"=== COUPLED 3D IMPACT PHYSICS ({args.seeds} seeds x 2 mobile tasks x 3 regimes) ===")
+        for lo in lowers:
+            s_soft = by_regime["soft_ball_3.5deg"][lo]["joint_success_rate"] * 100
+            s_live = by_regime["lively_ball_3.5deg"][lo]["joint_success_rate"] * 100
+            s_shk = by_regime["mid_ep_shock"][lo]["joint_success_rate"] * 100
+            s_all = pooled[lo]["joint_success_rate"] * 100
+            err = pooled[lo]["mean_land_err_cm"]
+            print(f"{lo:12s} | Pooled={s_all:5.1f}% | Soft+3.5°={s_soft:5.1f}% | Live+3.5°={s_live:5.1f}% | Shock={s_shk:5.1f}% | Err={err:4.2f}cm | p_Holm={p_holm.get(lo, 1.0):.2e}")
 
     elif args.suite == "latent_probe":
-        run_latent_probe(args.ckpt_dir, args.out_dir / "latent_probe_v2.json", n_episodes=120, workers=args.workers)
+        run_latent_probe(args.ckpt_dir, args.out_dir / "latent_probe_v3.json", n_episodes=160, workers=args.workers)
 
     elif args.suite == "fig1_traces":
-        sc = build_benchmark_scenarios()[0]  # Narrow-Reversal
-        mm_nom = EpisodeMismatch(arm_lag_steps=1, sway_scale=1.0)
-        mm_bias = _sample_uniform_dr_mismatch(503, 3.0)
+        sc = build_benchmark_scenarios(hard_suite=True)[0]  # Tight-Reversal (12 cm tube)
+        mm_nom = EpisodeMismatch(arm_lag_steps=1, sway_scale=1.2)
+        mm_bias = _sample_uniform_dr_mismatch(503, 3.5)
         configs = [
             ("BasePriority_nom", "base_priority", "inter_hist", mm_nom, args.ckpt_dir / "inter_hist_best.pkl"),
             ("BallChasing_nom", "ball_chasing", "inter_hist", mm_nom, args.ckpt_dir / "inter_hist_best.pkl"),
@@ -908,7 +1073,7 @@ def main() -> None:
             res, extra = run_episode_v2(sc, um, lo, 503, mismatch=mm, rl_ckpt_path=ckpt, record_trace=True)
             traces[key] = {"summary": asdict(res), "trace": extra["trace"]}
             print(f"[trace] {key:24s} | surv={res.survived} | max_dev={res.max_dev_cm:.1f}cm | hits={res.total_hits} | err={res.mean_land_err_cm:.2f}cm")
-        (args.out_dir / "fig1_v2_traces.json").write_text(json.dumps(traces, indent=2), encoding="utf-8")
+        (args.out_dir / "fig1_v3_traces.json").write_text(json.dumps(traces, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

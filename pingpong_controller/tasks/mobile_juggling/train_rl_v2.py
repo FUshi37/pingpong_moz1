@@ -30,6 +30,7 @@ from .rl_juggle_v2_env import (
     ACT_DIM,
     ACTOR_OBS_DIM,
     CRITIC_OBS_DIM,
+    HIST_BALL_COLS,
     HIST_FEAT_DIM,
     HIST_LEN,
     PRIV_DIM,
@@ -78,12 +79,12 @@ def init_params(rng: jax.Array, use_history: bool, hidden: int = 256) -> Dict[st
         },
     }
     if use_history:
-        # Lightweight 3-layer 1D-TCN over (32, 37) @ 20 Hz -> 16-D latent
+        # Lightweight 3-layer 1D-TCN over (32, 43) @ 20 Hz -> 16-D latent
         params["enc"] = {
-            "c1": {"w": _ortho_init(keys[6], (5, HIST_FEAT_DIM, 48), s2), "b": jnp.zeros(48, dtype=jnp.float32)},
-            "c2": {"w": _ortho_init(keys[7], (5, 48, 48), s2), "b": jnp.zeros(48, dtype=jnp.float32)},
-            "c3": {"w": _ortho_init(keys[8], (3, 48, 48), s2), "b": jnp.zeros(48, dtype=jnp.float32)},
-            "fc": {"w": _ortho_init(keys[9], (48 * 2, LATENT_DIM), 1.0), "b": jnp.zeros(LATENT_DIM, dtype=jnp.float32)},
+            "c1": {"w": _ortho_init(keys[6], (5, HIST_FEAT_DIM, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
+            "c2": {"w": _ortho_init(keys[7], (5, 64, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
+            "c3": {"w": _ortho_init(keys[8], (3, 64, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
+            "fc": {"w": _ortho_init(keys[9], (64 * 2, LATENT_DIM), 1.0), "b": jnp.zeros(LATENT_DIM, dtype=jnp.float32)},
         }
     return params
 
@@ -169,6 +170,7 @@ class NumpyDirectJointPolicy:
         self.mode: str = str(payload["mode"])
         self.use_history: bool = bool(payload["use_history"])
         self.mask_ball_hist: bool = bool(payload["mask_ball_hist"])
+        self.hist_ball_cols: int = int(payload.get("hist_ball_cols", HIST_BALL_COLS))
         self.params = payload["params"]
         self.obs_mean = np.asarray(payload["obs_mean"], dtype=np.float32)
         self.obs_std = np.asarray(payload["obs_std"], dtype=np.float32)
@@ -186,7 +188,7 @@ class NumpyDirectJointPolicy:
         h = np.asarray(hist_buf, dtype=np.float32)
         if self.mask_ball_hist:
             h = h.copy()
-            h[:, :6] = 0.0
+            h[:, : self.hist_ball_cols] = 0.0
         enc = self.params["enc"]
         h = _elu_np(_conv1d_np(h, enc["c1"]["w"], enc["c1"]["b"], stride=1))
         h = _elu_np(_conv1d_np(h, enc["c2"]["w"], enc["c2"]["b"], stride=2))
@@ -301,7 +303,7 @@ def train(
 
     def _mask_hist(h: jax.Array) -> jax.Array:
         if mask_ball_hist:
-            return h.at[..., :6].set(0.0)
+            return h.at[..., :HIST_BALL_COLS].set(0.0)
         return h
 
     def _norm(x, m, v):
@@ -480,6 +482,7 @@ def train(
             "actor_obs_dim": ACTOR_OBS_DIM,
             "hist_len": HIST_LEN,
             "hist_feat_dim": HIST_FEAT_DIM,
+            "hist_ball_cols": HIST_BALL_COLS,
             "latent_dim": LATENT_DIM,
             "params": p,
             "obs_mean": om,
@@ -492,7 +495,7 @@ def train(
 
     for upd in range(1, num_updates + 1):
         frac = (upd - 1) / max(1, num_updates - 1)
-        lr = jnp.float32(lr_init + (lr_final - lr_init) * frac)
+        lr = jnp.float32(lr_final + 0.5 * (lr_init - lr_final) * (1.0 + math.cos(math.pi * frac)))
         (
             params, opt_state, states, mjx_models, aobs, cobs,
             obs_mean, obs_var, obs_cnt, cobs_mean, cobs_var, cobs_cnt,
@@ -560,11 +563,11 @@ def main() -> None:
     ap.add_argument("--num-envs", type=int, default=2048)
     ap.add_argument("--rollout-len", type=int, default=128)
     ap.add_argument("--num-minibatches", type=int, default=32)
-    ap.add_argument("--num-updates", type=int, default=800)
+    ap.add_argument("--num-updates", type=int, default=1000)
     ap.add_argument("--lr-init", type=float, default=3e-4)
     ap.add_argument("--ent-coef", type=float, default=0.004)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--max-bias-deg", type=float, default=3.2)
+    ap.add_argument("--max-bias-deg", type=float, default=3.5)
     ap.add_argument("--log-every", type=int, default=20)
     args = ap.parse_args()
     train(

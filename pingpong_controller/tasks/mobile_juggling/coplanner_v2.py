@@ -223,75 +223,67 @@ def propagate_landing_covariance_vec(
     vz_arm: np.ndarray,                # [N] vertical paddle strike speed [m/s]
     v_out_xy_hit: np.ndarray,          # [N, 2] outgoing horizontal ball velocity in Hit-k base frame
     v_pad_xy_next_hit: np.ndarray,     # [N, 2] predicted Hit-(k+1) base pad vel in Hit-k base frame
+    l_xy: np.ndarray,                  # [N, 2] planned next-bounce body-frame landing [m]
     t_flight: np.ndarray,              # [N] flight duration T_{k+1} [s]
     dpsi: np.ndarray,                  # [N] base yaw change psi(t_{k+1}) - psi(t_k) [rad]
-    peak_a_lin: np.ndarray,            # [N] peak linear acceleration over horizon [m/s^2]
-    peak_a_ang: np.ndarray,            # [N] peak angular acceleration over horizon [rad/s^2]
+    a_pre_lin: np.ndarray,             # [N] pre-hit linear accel [m/s^2]
+    a_post_lin: np.ndarray,            # [N] post-hit linear accel [m/s^2]
+    a_post_ang: np.ndarray,            # [N] post-hit angular accel [rad/s^2]
     cfg: MobileJugglingConfig,
     *,
     static_mode: bool = False,
 ) -> np.ndarray:
-    """Compute exact 2x2 landing covariance Sigma_{k+1}(a_b, T_{k+1}) in t_{k+1} base frame.
-
-    Propagates xi_k = [dphi_pad, dtheta_pad, de, dv_bx, dv_by]^T analytically through
-    J_xi(T_{k+1}) = R_2(-dpsi) * d(f_hyb)/d(xi_k):
-      Sigma_{k+1} = J_xi Sigma_xi(a_b) J_xi^T + Sigma_pos0.
-    """
+    """Compute exact 2x2 landing covariance Sigma_{k+1}(a_b, T_{k+1}) in t_{k+1} base frame."""
     N = dv_n.shape[0]
     g = cfg.ball.gravity_m_s2
     at = cfg.ball.tangential_transfer_alpha
     T = np.asarray(t_flight, dtype=np.float64)
 
-    # Physical disturbance standard deviations grounded in hardware subsystem ID
     sigma_theta0 = math.radians(cfg.dist.low_level_tilt_err_std_deg + cfg.dist.idle_tilt_rms_deg)
-    k_lin = math.radians(cfg.dist.sway_gain_deg_per_mps2)
-    k_ang = math.radians(cfg.dist.sway_gain_deg_per_radps2)
+    iso_pos_var = (cfg.dist.low_level_pos_err_std_m ** 2 + cfg.dist.obs_pos_noise_std_m ** 2)
     if static_mode:
-        # Stationary-base MRS ablation: ignores maneuver-induced sway & uses nominal T
-        var_theta = np.full(N, sigma_theta0 ** 2, dtype=np.float64)
-        T_eff = np.full(N, cfg.ball.nom_flight_time_s, dtype=np.float64)
-        var_e = np.full(N, cfg.ball.restitution_std ** 2, dtype=np.float64)
-        var_vb = np.full(N, 0.015 ** 2, dtype=np.float64)
-    else:
-        # Maneuver-dependent dynamic orientation disturbance variance (RMS over random impact phase = 0.5 * peak sway)
-        var_theta = sigma_theta0 ** 2 + (0.55 * k_lin * peak_a_lin) ** 2 + (0.55 * k_ang * peak_a_ang) ** 2
-        T_eff = T
-        var_e = np.full(N, cfg.ball.restitution_std ** 2, dtype=np.float64)
-        # Base velocity tracking disturbance grows gently with acceleration transient
-        var_vb = (0.018 + 0.008 * peak_a_lin) ** 2
+        # True Stationary Fixed-Base MRS ablation (Lee et al. 2026): assumes stationary base
+        dv_nom = g * cfg.ball.nom_flight_time_s
+        stat_var = (dv_nom * cfg.ball.nom_flight_time_s * sigma_theta0) ** 2 + iso_pos_var
+        cov = np.zeros((N, 2, 2), dtype=np.float64)
+        cov[:, 0, 0] = stat_var
+        cov[:, 1, 1] = stat_var
+        return cov
 
-    # Analytical Jacobian columns in Hit-k body frame:
-    # Col 1, 2 (tilt dphi, dtheta): J_tilt = dv_n * T_eff * [[0, 1], [-1, 0]]
-    # => J_tilt * diag(var_theta, var_theta) * J_tilt^T = (dv_n * T_eff)^2 * var_theta * I_2
-    iso_tilt_var = (dv_n * T_eff) ** 2 * var_theta
+    # Full 6-D moving-base hybrid Jacobian covariance with motion-dependent chassis sway & tracking
+    k_lin = math.radians(cfg.dist.sway_gain_deg_per_mps2)
+    a_eff = np.sqrt(0.65 * (a_pre_lin ** 2) + 0.35 * (a_post_lin ** 2))
+    var_theta = sigma_theta0 ** 2 + (0.45 * k_lin * a_eff) ** 2
+    var_e = np.full(N, cfg.ball.restitution_std ** 2, dtype=np.float64)
+    var_vb = (0.015 + 0.010 * a_post_lin) ** 2
+    var_wz = (0.018 + 0.012 * a_post_ang) ** 2
 
-    # Col 3 (restitution de): dT/de = 2 * (|v_in_z| + vz_arm) / g
-    # dp_xy / de = (v_out_xy - v_pad_xy_next) * dT/de
+    iso_tilt_var = (dv_n * T) ** 2 * var_theta
+
+    # Col 3 (restitution de): dp_xy / de = (v_out_xy - v_pad_xy_next) * dT/de
     dT_de = 2.0 * (abs(float(v_in_z)) + np.maximum(vz_arm, 0.0)) / g
     rel_v = v_out_xy_hit - v_pad_xy_next_hit  # [N, 2]
-    j_e = rel_v * dT_de[:, None]              # [N, 2]
-
-    # Col 4, 5 (base velocity tracking error dv_b): dp_xy / dv_b = (at * T_eff + tau_track) * I_2
-    # where tau_track ~ 0.09 s is the base FOPDT time constant
-    tau_track = 0.5 * (cfg.base.tc_vx_s + cfg.base.tc_vy_s)
-    iso_vb_var = (at * T_eff + tau_track) ** 2 * var_vb
-
-    # Baseline intercept + sensing position variance
-    iso_pos_var = (cfg.dist.low_level_pos_err_std_m ** 2 + cfg.dist.obs_pos_noise_std_m ** 2)
-
-    iso_total = iso_tilt_var + iso_vb_var + iso_pos_var  # [N]
-
-    # Assemble 2x2 covariance in Hit-k body frame: iso_total * I_2 + var_e * j_e j_e^T
-    # Rotate j_e into Hit-(k+1) body frame via R_2(-dpsi) (isotropic part is rotation-invariant!)
+    j_e = rel_v * dT_de[:, None]
     cd = np.cos(-dpsi)
     sd = np.sin(-dpsi)
     je_rot_x = cd * j_e[:, 0] - sd * j_e[:, 1]
     je_rot_y = sd * j_e[:, 0] + cd * j_e[:, 1]
 
+    # Col 4, 5 (base linear velocity tracking error dv_b): (at * T + tau_track) * I_2
+    tau_track = 0.5 * (cfg.base.tc_vx_s + cfg.base.tc_vy_s)
+    iso_vb_var = (at * T + tau_track) ** 2 * var_vb
+
+    # Col 6 (base yaw-rate error dw_z): lever arm [-l_y, l_x] in Hit-(k+1) body frame
+    yaw_gain = at * T + cfg.base.tc_wz_s
+    jw_x = -yaw_gain * l_xy[:, 1]
+    jw_y = yaw_gain * l_xy[:, 0]
+
+    iso_total = iso_tilt_var + iso_vb_var + iso_pos_var
+
     cov = np.zeros((N, 2, 2), dtype=np.float64)
-    cov[:, 0, 0] = iso_total + var_e * (je_rot_x ** 2)
-    cov[:, 1, 1] = iso_total + var_e * (je_rot_y ** 2)
-    cov[:, 0, 1] = var_e * (je_rot_x * je_rot_y)
+    cov[:, 0, 0] = iso_total + var_e * (je_rot_x ** 2) + var_wz * (jw_x ** 2)
+    cov[:, 1, 1] = iso_total + var_e * (je_rot_y ** 2) + var_wz * (jw_y ** 2)
+    cov[:, 0, 1] = var_e * (je_rot_x * je_rot_y) + var_wz * (jw_x * jw_y)
     cov[:, 1, 0] = cov[:, 0, 1]
     return cov
 
@@ -316,6 +308,8 @@ class SpatiallyConstrainedScenario:
         params: Dict[str, float],
         *,
         tube_half_width_m: float = 0.22,
+        ceiling_z_m: float = 2.25,
+        ceiling_window_s: Optional[Tuple[float, float]] = None,
         pre_juggle_s: float = 2.0,
         settle_after_s: float = 3.0,
         dt_grid: float = 0.005,
@@ -324,6 +318,8 @@ class SpatiallyConstrainedScenario:
         self.kind = kind
         self.params = dict(params)
         self.tube_half_width_m = float(tube_half_width_m)
+        self.ceiling_z_m = float(ceiling_z_m)
+        self.ceiling_window_s = ceiling_window_s
         self.pre_juggle_s = float(pre_juggle_s)
         self.settle_after_s = float(settle_after_s)
         self.dt = float(dt_grid)
@@ -331,6 +327,13 @@ class SpatiallyConstrainedScenario:
         self.maneuver_end_s: float = pre_juggle_s + 3.0
         self.total_duration_s: float = pre_juggle_s + 6.0
         self._build_profile()
+
+    def ceiling_at(self, t: float) -> float:
+        """Active overhead vertical clearance z_ceil(t) [m] (e.g. doorway lintel or open room)."""
+        if self.ceiling_window_s is None:
+            return self.ceiling_z_m
+        t0, t1 = self.ceiling_window_s
+        return self.ceiling_z_m if (t0 <= t <= t1) else 2.25
 
     def _build_profile(self) -> None:
         dt = self.dt
@@ -502,6 +505,82 @@ class SpatiallyConstrainedScenario:
             self._vy_w = np.asarray(vy_list, dtype=np.float64)
             self._wz = np.asarray(wz_list, dtype=np.float64)
 
+        elif self.kind == "double_reversal":
+            v_cmd = float(self.params["v_cmd"])
+            a_cmd = float(self.params["a_cmd"])
+            ang = float(self.params.get("angle_rad", 0.5 * math.pi))
+            t_hold = float(self.params.get("cruise_s", 0.72))
+            t_ramp = v_cmd / max(a_cmd, 0.2)
+            t_list, spd_list = [0.0], [0.0]
+            t_cur = 0.0
+            while t_cur < t_pre:
+                t_cur += dt
+                t_list.append(t_cur)
+                spd_list.append(0.0)
+            self.causal_events = [t_pre]
+            # Back-to-back sharp reversals: +v -> -v -> +0.9*v -> 0
+            segments = [
+                (t_ramp, 0.0, v_cmd),
+                (t_hold, v_cmd, v_cmd),
+                (2.0 * t_ramp, v_cmd, -v_cmd),
+                (t_hold, -v_cmd, -v_cmd),
+                (1.9 * t_ramp, -v_cmd, 0.9 * v_cmd),
+                (t_hold, 0.9 * v_cmd, 0.9 * v_cmd),
+                (t_ramp, 0.9 * v_cmd, 0.0),
+            ]
+            t_mark = t_pre
+            for seg_i, (dur, s0, s1) in enumerate(segments):
+                if seg_i in (2, 4):
+                    self.causal_events.append(t_mark)
+                n_seg = max(1, int(round(dur / dt)))
+                for j in range(1, n_seg + 1):
+                    t_cur += dt
+                    t_list.append(t_cur)
+                    spd_list.append(s0 + (s1 - s0) * (j / n_seg))
+                t_mark += dur
+            self.maneuver_end_s = t_cur
+            t_end = self.maneuver_end_s + self.settle_after_s
+            while t_cur < t_end:
+                t_cur += dt
+                t_list.append(t_cur)
+                spd_list.append(0.0)
+            self.total_duration_s = t_cur
+            self._t = np.asarray(t_list, dtype=np.float64)
+            spd = np.asarray(spd_list, dtype=np.float64)
+            self._vx_w = spd * math.cos(ang)
+            self._vy_w = spd * math.sin(ang)
+            self._wz = np.zeros_like(spd)
+
+        elif self.kind == "chicane_sprint":
+            # Coupled tight-corridor S-chicane: simultaneous high-jerk translation + yaw reversal
+            v_fwd = float(self.params.get("v_fwd", 0.44))
+            y_amp = float(self.params.get("lat_amp_m", 0.44))
+            yaw_amp = float(self.params.get("yaw_amp_rad", 1.15))
+            dur = float(self.params.get("maneuver_s", 4.6))
+            t_total = t_pre + dur + self.settle_after_s
+            self._t = np.arange(0.0, t_total + 1e-9, dt)
+            self.maneuver_end_s = t_pre + dur
+            self.total_duration_s = float(self._t[-1])
+            self.causal_events = [t_pre]
+            tau = np.clip((self._t - t_pre) / dur, 0.0, 1.0)
+            env = np.sin(math.pi * tau) ** 2
+            denv_dt = (2.0 * math.pi / dur) * np.sin(math.pi * tau) * np.cos(math.pi * tau)
+            active = (self._t >= t_pre) & (self._t <= self.maneuver_end_s)
+            self._vx_w = np.where(active, v_fwd * env, 0.0)
+            phi = 3.0 * math.pi * tau
+            dphi_dt = 3.0 * math.pi / dur
+            # Smoothly project combined twist inside 4-wheel polytope envelope
+            self._vy_w = np.where(
+                active,
+                np.clip(y_amp * (denv_dt * np.sin(phi) + env * np.cos(phi) * dphi_dt), -0.45, 0.45),
+                0.0,
+            )
+            self._wz = np.where(
+                active,
+                np.clip(yaw_amp * (denv_dt * np.sin(2.0 * math.pi * tau) + env * np.cos(2.0 * math.pi * tau) * (2.0 * math.pi / dur)), -1.15, 1.15),
+                0.0,
+            )
+
         elif self.kind == "stationary":
             t_total = float(self.params.get("duration_s", 8.0))
             self._t = np.arange(0.0, t_total + 1e-9, dt)
@@ -559,32 +638,50 @@ class SpatiallyConstrainedScenario:
         return x, y, psi, vx, vy, wz
 
 
-def build_benchmark_scenarios() -> List[SpatiallyConstrainedScenario]:
-    """Four representative spatially constrained agile mobile-manipulation scenarios."""
-    return [
+def build_benchmark_scenarios(hard_suite: bool = True) -> List[SpatiallyConstrainedScenario]:
+    """Six 3D spatially constrained agile mobile-manipulation scenarios strictly within the 4-wheel polytope."""
+    base_four = [
         SpatiallyConstrainedScenario(
-            name="Narrow-Reversal",
+            name="Tight-Reversal",
             kind="narrow_reversal",
-            params={"v_cmd": 0.52, "a_cmd": 2.30, "angle_rad": 0.5 * math.pi, "cruise_s": 0.85},
-            tube_half_width_m=0.22,
+            params={"v_cmd": 0.58, "a_cmd": 2.45, "angle_rad": 0.5 * math.pi, "cruise_s": 0.85},
+            tube_half_width_m=0.12 if hard_suite else 0.22,
         ),
         SpatiallyConstrainedScenario(
             name="Sharp-Pivot",
             kind="sharp_pivot",
-            params={"w_cmd": 1.20, "alpha_cmd": 4.6, "turn_angle_rad": math.pi, "n_turns": 2, "pause_s": 0.50},
-            tube_half_width_m=0.22,
+            params={"w_cmd": 1.30, "alpha_cmd": 5.0, "turn_angle_rad": math.pi, "n_turns": 2, "pause_s": 0.40},
+            tube_half_width_m=0.14 if hard_suite else 0.22,
         ),
         SpatiallyConstrainedScenario(
-            name="Obstacle-Slalom",
+            name="Doorway-Slalom",
             kind="obstacle_slalom",
-            params={"v_fwd": 0.42, "lat_amp_m": 0.40, "yaw_amp_rad": 0.92, "maneuver_s": 5.0},
-            tube_half_width_m=0.22,
+            params={"v_fwd": 0.46, "lat_amp_m": 0.44, "yaw_amp_rad": 1.05, "maneuver_s": 4.6},
+            tube_half_width_m=0.14 if hard_suite else 0.22,
+            ceiling_z_m=1.425 if hard_suite else 2.25,
+            ceiling_window_s=(2.6, 5.8) if hard_suite else None,
         ),
         SpatiallyConstrainedScenario(
             name="Sudden-Reversal",
             kind="unannounced_reversal",
-            params={"v_cmd": 0.54, "a_cmd": 2.35, "cruise_s": 0.85},
-            tube_half_width_m=0.22,
+            params={"v_cmd": 0.56, "a_cmd": 2.45, "cruise_s": 0.85},
+            tube_half_width_m=0.15 if hard_suite else 0.22,
+        ),
+    ]
+    if not hard_suite:
+        return base_four
+    return base_four + [
+        SpatiallyConstrainedScenario(
+            name="Chicane-Sprint",
+            kind="chicane_sprint",
+            params={"v_fwd": 0.46, "lat_amp_m": 0.44, "yaw_amp_rad": 1.20, "maneuver_s": 4.4},
+            tube_half_width_m=0.12,
+        ),
+        SpatiallyConstrainedScenario(
+            name="Double-Reversal",
+            kind="double_reversal",
+            params={"v_cmd": 0.58, "a_cmd": 2.45, "angle_rad": 0.5 * math.pi, "cruise_s": 0.72},
+            tube_half_width_m=0.13,
         ),
     ]
 
@@ -635,6 +732,12 @@ class ImpactSynchronizedCoPlanner:
         self._warm_mean: Optional[np.ndarray] = None
         self._last_t_hit: float = 0.5
         self._last_target: Optional[BallisticTarget] = None
+        # Causal command history (2 ticks @ 50 Hz = 40 ms dead time) & internal 2.2 Hz sway observer
+        self._u_cmd_prev1 = np.zeros(3, dtype=np.float64)
+        self._u_cmd_prev2 = np.zeros(3, dtype=np.float64)
+        self._sw_ang = np.zeros(2, dtype=np.float64)   # [roll, pitch] rad (nominal internal observer)
+        self._sw_vel = np.zeros(2, dtype=np.float64)   # [droll, dpitch] rad/s
+        self._last_plan_t: Optional[float] = None
 
         # Safe capture box bounds [x_min, x_max, y_min, y_max]
         a = cfg.arm
@@ -647,6 +750,11 @@ class ImpactSynchronizedCoPlanner:
             self.rng = np.random.default_rng(seed)
         self._warm_mean = None
         self._last_target = None
+        self._u_cmd_prev1 = np.zeros(3, dtype=np.float64)
+        self._u_cmd_prev2 = np.zeros(3, dtype=np.float64)
+        self._sw_ang = np.zeros(2, dtype=np.float64)
+        self._sw_vel = np.zeros(2, dtype=np.float64)
+        self._last_plan_t = None
 
     def _ref_body_twist(self, base: BaseState, ref: BaseRefPoint) -> np.ndarray:
         """Feedback + feedforward reference body twist tracking `ref`."""
@@ -668,19 +776,17 @@ class ImpactSynchronizedCoPlanner:
         u2: np.ndarray,       # [N, 3] post-hit body twist knot
         t_hit: float,
         t_horizon: float,
-        n_steps: int = 18,
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """Vectorized FOPDT + asymmetric accel clamp + 4-wheel polytope base rollout.
+        n_steps: int = 24,
+    ):
+        """Fast vectorized FOPDT + asymmetric accel clamp + 4-wheel polytope base rollout.
 
-        Returns arrays of shape [N, n_steps+1] for (x, y, psi, vx, vy, wz), time grid [n_steps+1],
-        plus peak linear/angular accelerations [N].
+        Returns (x, y, psi, vx, vy, wz, t_grid, a_pre_lin, a_post_lin, a_post_ang).
         """
         N = u1.shape[0]
         b = self.cfg.base
         t_grid = np.linspace(0.0, t_horizon, n_steps + 1)
         dt = t_horizon / n_steps
 
-        # Project knots onto coupled 4-wheel speed polytope
         def _proj(u: np.ndarray) -> np.ndarray:
             vx = np.clip(u[:, 0], -b.v_axis_max_m_s, b.v_axis_max_m_s)
             vy = np.clip(u[:, 1], -b.v_axis_max_m_s, b.v_axis_max_m_s)
@@ -706,26 +812,23 @@ class ImpactSynchronizedCoPlanner:
         vy[:, 0] = base.vy
         wz[:, 0] = base.wz
 
-        # Per-axis FOPDT dead-time delay buffer (matches identified hardware dead times delay_vx/vy/wz)
-        u_hist0 = np.tile(np.array([base.vx, base.vy, base.wz], dtype=np.float64), (N, 1))
-        u_prev1 = u_hist0.copy()
-        u_prev2 = u_hist0.copy()
+        u_prev1 = np.tile(self._u_cmd_prev1, (N, 1))
+        u_prev2 = np.tile(self._u_cmd_prev2, (N, 1))
         d_vec = np.array([b.delay_vx_s, b.delay_vy_s, b.delay_wz_s], dtype=np.float64) / max(dt, 1e-4)
         w2 = np.clip(d_vec - 1.0, 0.0, 1.0)
         w1 = np.clip(d_vec, 0.0, 1.0) - w2
         w0 = np.clip(1.0 - w1 - w2, 0.0, 1.0)
 
-        ax_peak = np.zeros(N, dtype=np.float64)
-        aa_peak = np.zeros(N, dtype=np.float64)
-        t_switch = max(0.04, float(t_hit))
+        a_pre_lin = np.full(N, math.hypot(base.ax, base.ay) * math.exp(-max(0.0, float(t_hit)) / 0.24), dtype=np.float64)
+        a_post_lin = np.zeros(N, dtype=np.float64)
+        a_post_ang = np.zeros(N, dtype=np.float64)
+        t_switch = max(0.03, float(t_hit))
 
         for k in range(n_steps):
             tk = t_grid[k]
-            # Smooth phase transition anchored at impact t_hit
             if tk < t_switch:
                 u_cmd = u1p
             else:
-                # 80 ms linear ramp across knot transition for physical smoothness
                 blend = min(1.0, (tk - t_switch) / 0.08)
                 u_cmd = (1.0 - blend) * u1p + blend * u2p
 
@@ -733,7 +836,6 @@ class ImpactSynchronizedCoPlanner:
             u_prev2 = u_prev1
             u_prev1 = u_cmd
 
-            # FOPDT + asymmetric acceleration/braking clamps
             dvx_raw = (b.gain_vx * u_eff[:, 0] - vx[:, k]) / b.tc_vx_s
             dvy_raw = (b.gain_vy * u_eff[:, 1] - vy[:, k]) / b.tc_vy_s
             dwz_raw = (b.gain_wz * u_eff[:, 2] - wz[:, k]) / b.tc_wz_s
@@ -749,8 +851,12 @@ class ImpactSynchronizedCoPlanner:
             ay = np.clip(dvy_raw, -ay_lim, ay_lim)
             aw = np.clip(dwz_raw, -aw_lim, aw_lim)
 
-            ax_peak = np.maximum(ax_peak, np.hypot(ax, ay))
-            aa_peak = np.maximum(aa_peak, np.abs(aw))
+            a_mag = np.hypot(ax, ay)
+            if tk <= t_switch:
+                a_pre_lin = np.maximum(a_pre_lin, a_mag * math.exp(-max(0.0, t_switch - tk) / 0.24))
+            else:
+                a_post_lin = np.maximum(a_post_lin, a_mag)
+                a_post_ang = np.maximum(a_post_ang, np.abs(aw))
 
             vx_n = vx[:, k] + ax * dt
             vy_n = vy[:, k] + ay * dt
@@ -767,7 +873,7 @@ class ImpactSynchronizedCoPlanner:
             vy[:, k + 1] = vy_n
             wz[:, k + 1] = wz_n
 
-        return x, y, psi, vx, vy, wz, t_grid, ax_peak, aa_peak
+        return x, y, psi, vx, vy, wz, t_grid, a_pre_lin, a_post_lin, a_post_ang
 
     @staticmethod
     def _interp_batch(arr: np.ndarray, t_grid: np.ndarray, t_query: np.ndarray) -> np.ndarray:
@@ -802,17 +908,24 @@ class ImpactSynchronizedCoPlanner:
         if self.mode in ("decoupled", "base_priority", "ball_chasing", "clamped_reactive"):
             return self._plan_baseline(t_now, base, float(t_hit), t_hit_eff, p_hit_w, v_in_w, scenario, t0)
 
-        # ---- Proposed Impact-Synchronized Stochastic Co-Planner (and its 3 Clean Ablations) ----
-        t_max_T = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else b_cfg.max_flight_time_s
-        t_min_T = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else b_cfg.min_flight_time_s
-        t_horizon = min(1.50, t_hit_eff + t_max_T + 0.05)
+        # ---- Proposed 7-D Bilevel Impact-Synchronized Stochastic Co-Planner ----
+        # CEM optimizes 7-D kinodynamics [u_{b,1}(3), u_{b,2}(3), T_{k+1}], while the next-bounce
+        # landing point l_{k+1}^* is solved analytically via exact convex projection onto the
+        # Bonferroni chance-constrained capture polytope W_arm (-) E_eta(Sigma_{k+1})!
+        t_max_T = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else 0.60
+        t_min_T = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else 0.43
+        t_horizon = min(1.45, t_hit_eff + 0.65)
+        # Active overhead ceiling across the upcoming ballistic arc [t_now + t_hit, t_now + t_hit + T]
+        z_ceil_arc = min(
+            scenario.ceiling_at(t_now + t_hit_eff + 0.15),
+            scenario.ceiling_at(t_now + t_hit_eff + 0.28),
+            scenario.ceiling_at(t_now + t_hit_eff + 0.42),
+        )
 
-        # Build causal reference trajectory on rollout grid
-        n_steps = 18
+        n_steps = 24
         t_grid_rel = np.linspace(0.0, t_horizon, n_steps + 1)
         rx, ry, rpsi, rvx_w, rvy_w, rwz = scenario.causal_ref_trajectory(t_now, t_now + t_grid_rel)
 
-        # Reference twists at Hit-k midpoint and post-hit midpoint from CAUSAL trajectory (zero future peek!)
         idx_m1 = int(np.argmin(np.abs(t_grid_rel - 0.5 * t_hit_eff)))
         idx_m2 = int(np.argmin(np.abs(t_grid_rel - min(t_horizon, t_hit_eff + 0.5 * b_cfg.nom_flight_time_s))))
         ref_m1 = BaseRefPoint(rx[idx_m1], ry[idx_m1], rpsi[idx_m1], rvx_w[idx_m1], rvy_w[idx_m1], rwz[idx_m1])
@@ -831,40 +944,54 @@ class ImpactSynchronizedCoPlanner:
             self._warm_mean[0:3] if self._warm_mean is not None else [base.vx, base.vy, base.wz],
             dtype=np.float64,
         )
+        T_prev = float(self._warm_mean[6]) if self._warm_mean is not None else b_cfg.nom_flight_time_s
 
-        # Decision vector z = [u1_vx, u1_vy, u1_wz, u2_vx, u2_vy, u2_wz, lx, ly, T_{k+1}]
-        z_lo = np.array(
-            [-0.70, -0.70, -1.44, -0.70, -0.70, -1.44, self.wx_min + 0.015, self.wy_min + 0.015, t_min_T],
-            dtype=np.float64,
-        )
-        z_hi = np.array(
-            [0.70, 0.70, 1.44, 0.70, 0.70, 1.44, self.wx_max - 0.015, self.wy_max - 0.015, t_max_T],
-            dtype=np.float64,
-        )
+        # 7-D decision vector z = [u1_vx, u1_vy, u1_wz, u2_vx, u2_vy, u2_wz, T_{k+1}]
+        z_lo = np.array([-0.70, -0.70, -1.44, -0.70, -0.70, -1.44, t_min_T], dtype=np.float64)
+        z_hi = np.array([0.70, 0.70, 1.44, 0.70, 0.70, 1.44, t_max_T], dtype=np.float64)
 
         default_mean = np.array(
-            [u_ref1[0], u_ref1[1], u_ref1[2], u_ref2[0], u_ref2[1], u_ref2[2], self.nom_xy[0], self.nom_xy[1], b_cfg.nom_flight_time_s],
+            [u_ref1[0], u_ref1[1], u_ref1[2], u_ref2[0], u_ref2[1], u_ref2[2], b_cfg.nom_flight_time_s],
             dtype=np.float64,
         )
+        u_hold = np.array([base.vx, base.vy, base.wz], dtype=np.float64)
+        seed_calm_post = np.array(
+            [u_hold[0], u_hold[1], u_hold[2], u_ref2[0], u_ref2[1], u_ref2[2], b_cfg.nom_flight_time_s],
+            dtype=np.float64,
+        )
+        seed_short_T = np.array(
+            [u_hold[0], u_hold[1], u_hold[2], u_ref2[0], u_ref2[1], u_ref2[2], t_min_T + 0.015],
+            dtype=np.float64,
+        )
+        seed_long_T = np.array(
+            [0.5 * (u_hold[0] + u_ref1[0]), 0.5 * (u_hold[1] + u_ref1[1]), 0.5 * (u_hold[2] + u_ref1[2]), u_ref2[0], u_ref2[1], u_ref2[2], min(t_max_T, 0.58)],
+            dtype=np.float64,
+        )
+
         if self._warm_mean is None:
             mean = default_mean.copy()
+            ref_jump = 0.0
         else:
             wm = self._warm_mean.copy()
-            # Phase-shift warm start across bounce boundary: old post-hit knot u2 becomes new pre-hit knot u1!
             if float(t_hit) > self._last_t_hit + 0.18:
                 wm[0:3] = wm[3:6]
                 wm[3:6] = u_ref2
-            mean = 0.60 * wm + 0.40 * default_mean
+            ref_jump = float(np.linalg.norm(u_ref1 - wm[0:3]))
+            w_warm = 0.25 if ref_jump > 0.35 else 0.60
+            mean = w_warm * wm + (1.0 - w_warm) * default_mean
             mean = np.clip(mean, z_lo, z_hi)
         self._last_t_hit = float(t_hit)
 
-        std = np.array([0.24, 0.24, 0.40, 0.26, 0.26, 0.40, 0.055, 0.050, 0.060], dtype=np.float64)
+        std = np.array([0.26, 0.26, 0.42, 0.28, 0.28, 0.44, 0.055], dtype=np.float64)
+        if ref_jump > 0.35:
+            std[:6] *= 1.25
         if self.mode == "fixed_T":
-            std[8] = 1e-6
+            std[6] = 1e-6
         if self.mode == "no_impact_sync":
             std[3:6] = 1e-6
 
         best_z = mean.copy()
+        best_l_xy = self.nom_xy.copy()
         best_cost = float("inf")
         best_cov = np.eye(2) * (0.03 ** 2)
         best_vout_body = np.array([0.0, 0.0, 2.55], dtype=np.float64)
@@ -875,45 +1002,52 @@ class ImpactSynchronizedCoPlanner:
         best_p_next_w_xy = base.body_to_world_xy(self.nom_xy)
 
         tube_lim = scenario.tube_half_width_m
-        tube_buf = 0.035  # smooth barrier onset inside physical boundary
+        tube_buf = min(0.035, 0.20 * tube_lim)
         tilt_max_rad = math.radians(a_cfg.max_tilt_deg)
         static_cov_mode = (self.mode == "static_set")
         use_vel_couple = (self.mode != "no_vel_couple")
         single_knot_mode = (self.mode == "no_impact_sync")
+        hit_buf = min(0.048, 0.022 + 0.045 * t_hit_eff)
+        box_cx = 0.5 * (self.wx_min + self.wx_max)
+        box_cy = 0.5 * (self.wy_min + self.wy_max)
+        box_hx = 0.5 * (self.wx_max - self.wx_min)
+        box_hy = 0.5 * (self.wy_max - self.wy_min)
 
         for it in range(self.n_iters):
-            Z = mean[None, :] + self.rng.standard_normal((self.n_samples, 9)) * std[None, :]
+            Z = mean[None, :] + self.rng.standard_normal((self.n_samples, 7)) * std[None, :]
             Z[0] = mean
             Z[1] = default_mean
+            Z[2] = seed_calm_post
+            Z[3] = seed_short_T
+            Z[4] = seed_long_T
             if self._warm_mean is not None:
-                Z[2] = self._warm_mean
+                Z[5] = self._warm_mean
             Z = np.clip(Z, z_lo[None, :], z_hi[None, :])
             if single_knot_mode:
                 Z[:, 3:6] = Z[:, 0:3]
 
             u1 = Z[:, 0:3]
             u2 = Z[:, 3:6]
-            l_xy = Z[:, 6:8]
-            T_next = Z[:, 8]
+            T_next = Z[:, 6]
 
-            # 1. Roll out omnidirectional FOPDT base
-            bx, by, bpsi, bvx, bvy, bwz, t_grid, ax_pk, aa_pk = self._rollout_base_knots_vec(
+            # 1. Fast vectorized FOPDT rollout
+            bx, by, bpsi, bvx, bvy, bwz, t_grid, a_pre_lin, a_post_lin, a_post_ang = self._rollout_base_knots_vec(
                 base, u1, u2, t_hit_eff, t_horizon, n_steps=n_steps
             )
 
             # 2. Spatial feasibility barrier + navigation tracking + smooth velocity regularization
-            err_xy = np.hypot(bx - rx[None, :], by - ry[None, :])        # [N, M]
+            err_xy = np.hypot(bx - rx[None, :], by - ry[None, :])
             epsi = np.arctan2(np.sin(bpsi - rpsi[None, :]), np.cos(bpsi - rpsi[None, :]))
             max_dev = np.max(err_xy, axis=1)
             j_nav = (
-                42.0 * np.mean(err_xy ** 2, axis=1)
-                + 5.0 * np.mean(epsi ** 2, axis=1)
+                26.0 * np.mean(err_xy ** 2, axis=1)
+                + 5.5 * np.mean(epsi ** 2, axis=1)
                 + 0.45 * np.sum((u1 - u_prev[None, :]) ** 2, axis=1)
-                + 0.12 * np.sum((u2 - u1) ** 2, axis=1)
+                + 0.22 * np.sum((u2 - u1) ** 2, axis=1)
             )
-            viol_soft = np.maximum(0.0, max_dev - (tube_lim - tube_buf))
-            viol_hard = np.maximum(0.0, max_dev - tube_lim)
-            j_space = 2200.0 * (viol_soft ** 2) + 25000.0 * (viol_hard ** 2)
+            viol_soft = np.maximum(0.0, max_dev - (tube_lim - tube_buf - 0.015))
+            viol_hard = np.maximum(0.0, max_dev - (tube_lim - 0.015))
+            j_space = 4500.0 * (viol_soft ** 2) + 120000.0 * (viol_hard ** 2)
 
             # 3. Base state at Hit k and Hit k+1
             t_k_arr = np.full(self.n_samples, t_hit_eff, dtype=np.float64)
@@ -933,32 +1067,23 @@ class ImpactSynchronizedCoPlanner:
             bvy_kp1 = self._interp_batch(bvy, t_grid, t_kp1_arr)
             bwz_kp1 = self._interp_batch(bwz, t_grid, t_kp1_arr)
 
-            # Hit-k ball position in base frame at t_k (must lie inside W_arm!)
+            # Hit-k ball position in base frame at t_k
             ck, sk = np.cos(bpsi_k), np.sin(bpsi_k)
             dx_k = p_hit_w[0] - bx_k
             dy_k = p_hit_w[1] - by_k
             hit_bx = ck * dx_k + sk * dy_k
             hit_by = -sk * dx_k + ck * dy_k
 
-            ov_hx = np.maximum(0.0, self.wx_min - hit_bx) + np.maximum(0.0, hit_bx - self.wx_max)
-            ov_hy = np.maximum(0.0, self.wy_min - hit_by) + np.maximum(0.0, hit_by - self.wy_max)
-            j_hit_ws = 4500.0 * (ov_hx ** 2 + ov_hy ** 2) + 8.0 * (
+            ov_hx = np.maximum(0.0, (self.wx_min + hit_buf) - hit_bx) + np.maximum(0.0, hit_bx - (self.wx_max - hit_buf))
+            ov_hy = np.maximum(0.0, (self.wy_min + hit_buf) - hit_by) + np.maximum(0.0, hit_by - (self.wy_max - hit_buf))
+            j_hit_ws = 6000.0 * (ov_hx ** 2 + ov_hy ** 2) + 12.0 * (
                 (hit_bx - self.nom_xy[0]) ** 2 + (hit_by - self.nom_xy[1]) ** 2
             )
 
-            # World landing position at t_{k+1}
+            # 4. Bilevel Exact Convex Projection for Optimal Chance-Constrained Next Landing l_{k+1}^* (Eq. 8):
+            # Step 4a: Compute minimum-tilt unconstrained landing point l_zero_tilt in Hit-(k+1) base frame
+            # (where a zero-tilt vertical bounce would naturally carry the ball under base tangential velocity!)
             c1, s1 = np.cos(bpsi_kp1), np.sin(bpsi_kp1)
-            p_next_w = np.stack(
-                [
-                    bx_kp1 + c1 * l_xy[:, 0] - s1 * l_xy[:, 1],
-                    by_kp1 + s1 * l_xy[:, 0] + c1 * l_xy[:, 1],
-                    np.full(self.n_samples, z_ball_c, dtype=np.float64),
-                ],
-                axis=-1,
-            )
-
-            # Launch velocity & oblique moving-paddle impact map
-            v_out_w = required_launch_vel_vec(p_hit_w[None, :], p_next_w, T_next, b_cfg)
             if use_vel_couple:
                 vpb_bx = bvx_k - bwz_k * hit_by
                 vpb_by = bvy_k + bwz_k * hit_bx
@@ -966,49 +1091,82 @@ class ImpactSynchronizedCoPlanner:
             else:
                 v_pad_base_w = np.zeros((self.n_samples, 3), dtype=np.float64)
 
-            n_w, vz_arm, tilt_rad, dv_n = solve_impact_normal_and_vz_vec(
-                v_in_w[None, :], v_out_w, v_pad_base_w, b_cfg, a_cfg
+            v_zero_xy_w = (1.0 - b_cfg.tangential_transfer_alpha) * v_in_w[:2][None, :] + b_cfg.tangential_transfer_alpha * v_pad_base_w[:, :2]
+            p_zero_w_xy = p_hit_w[:2][None, :] + v_zero_xy_w * T_next[:, None]
+            dx_z = p_zero_w_xy[:, 0] - bx_kp1
+            dy_z = p_zero_w_xy[:, 1] - by_kp1
+            l_zero_x = c1 * dx_z + s1 * dy_z
+            l_zero_y = -s1 * dx_z + c1 * dy_z
+            # Trade off tilt reduction vs workspace centering smoothly before exact chance-constrained projection
+            l_des_x = 0.55 * self.nom_xy[0] + 0.45 * l_zero_x
+            l_des_y = 0.55 * self.nom_xy[1] + 0.45 * l_zero_y
+            l_nom_eval = np.stack([np.clip(l_des_x, self.wx_min + 0.02, self.wx_max - 0.02),
+                                   np.clip(l_des_y, self.wy_min + 0.02, self.wy_max - 0.02)], axis=-1)
+
+            # Step 4b: Evaluate 6-D hybrid landing covariance Sigma_{k+1} & exact shrunk capture box W_arm (-) E_eta(Sigma)
+            p_eval_w = np.stack(
+                [bx_kp1 + c1 * l_nom_eval[:, 0] - s1 * l_nom_eval[:, 1],
+                 by_kp1 + s1 * l_nom_eval[:, 0] + c1 * l_nom_eval[:, 1],
+                 np.full(self.n_samples, z_ball_c, dtype=np.float64)], axis=-1
             )
-            tilt_excess = np.maximum(0.0, tilt_rad - tilt_max_rad)
-            j_imp = 25.0 * (tilt_rad ** 2) + 1800.0 * (tilt_excess ** 2) + 1.5 * ((T_next - b_cfg.nom_flight_time_s) ** 2)
-
-            # 4. Analytical Hybrid Jacobian Covariance Propagation & Polytope Support-Function Chance Constraint (H2)
-            v_out_hit_x = ck * v_out_w[:, 0] + sk * v_out_w[:, 1]
-            v_out_hit_y = -sk * v_out_w[:, 0] + ck * v_out_w[:, 1]
-            v_out_xy_hit = np.stack([v_out_hit_x, v_out_hit_y], axis=-1)
-
-            # Base pad velocity at t_{k+1} rotated into Hit-k body frame
-            vpb1_bx = bvx_kp1 - bwz_kp1 * l_xy[:, 1]
-            vpb1_by = bvy_kp1 + bwz_kp1 * l_xy[:, 0]
+            v_out_e = required_launch_vel_vec(p_hit_w[None, :], p_eval_w, T_next, b_cfg)
+            _, vz_e, _, dv_e = solve_impact_normal_and_vz_vec(v_in_w[None, :], v_out_e, v_pad_base_w, b_cfg, a_cfg)
+            v_out_hit_e = np.stack([ck * v_out_e[:, 0] + sk * v_out_e[:, 1], -sk * v_out_e[:, 0] + ck * v_out_e[:, 1]], axis=-1)
+            vpb1_bx = bvx_kp1 - bwz_kp1 * l_nom_eval[:, 1]
+            vpb1_by = bvy_kp1 + bwz_kp1 * l_nom_eval[:, 0]
             vpb1_wx = c1 * vpb1_bx - s1 * vpb1_by
             vpb1_wy = s1 * vpb1_bx + c1 * vpb1_by
             v_pad_next_hit = np.stack([ck * vpb1_wx + sk * vpb1_wy, -sk * vpb1_wx + ck * vpb1_wy], axis=-1)
-
             dpsi = np.arctan2(np.sin(bpsi_kp1 - bpsi_k), np.cos(bpsi_kp1 - bpsi_k))
-            cov_xy = propagate_landing_covariance_vec(
-                dv_n, float(v_in_w[2]), vz_arm, v_out_xy_hit, v_pad_next_hit,
-                T_next, dpsi, ax_pk, aa_pk, self.cfg, static_mode=static_cov_mode,
-            )
 
-            # Exact polytope support-function margins: d_i - c_i^T l - beta_eta * sqrt(c_i^T Sigma c_i) >= 0
+            cov_xy = propagate_landing_covariance_vec(
+                dv_e, float(v_in_w[2]), vz_e, v_out_hit_e, v_pad_next_hit, l_nom_eval,
+                T_next, dpsi, a_pre_lin, a_post_lin, a_post_ang,
+                self.cfg, static_mode=static_cov_mode,
+            )
             rad_x = self.beta_eta * np.sqrt(np.maximum(cov_xy[:, 0, 0], 1e-10))
             rad_y = self.beta_eta * np.sqrt(np.maximum(cov_xy[:, 1, 1], 1e-10))
-            m_xp = (self.wx_max - l_xy[:, 0]) - rad_x
-            m_xm = (l_xy[:, 0] - self.wx_min) - rad_x
-            m_yp = (self.wy_max - l_xy[:, 1]) - rad_y
-            m_ym = (l_xy[:, 1] - self.wy_min) - rad_y
 
-            viol_cap = (
-                np.maximum(0.0, -m_xp) ** 2
-                + np.maximum(0.0, -m_xm) ** 2
-                + np.maximum(0.0, -m_yp) ** 2
-                + np.maximum(0.0, -m_ym) ** 2
+            # Exact analytical convex projection of l_des onto shrunk chance-constrained box [w_min+rad, w_max-rad]
+            hx_rem = np.maximum(0.0, box_hx - rad_x)
+            hy_rem = np.maximum(0.0, box_hy - rad_y)
+            lx_opt = np.clip(l_des_x, box_cx - hx_rem, box_cx + hx_rem)
+            ly_opt = np.clip(l_des_y, box_cy - hy_rem, box_cy + hy_rem)
+            l_xy = np.stack([lx_opt, ly_opt], axis=-1)
+
+            # Exact world landing & exact oblique moving-paddle impact solve at projected l_{k+1}^*
+            p_next_w = np.stack(
+                [bx_kp1 + c1 * l_xy[:, 0] - s1 * l_xy[:, 1],
+                 by_kp1 + s1 * l_xy[:, 0] + c1 * l_xy[:, 1],
+                 np.full(self.n_samples, z_ball_c, dtype=np.float64)], axis=-1
             )
-            # Exact chance-constrained capture barrier + gentle centering (no artificial anti-acceleration penalty)
+            v_out_w = required_launch_vel_vec(p_hit_w[None, :], p_next_w, T_next, b_cfg)
+            n_w, vz_arm, tilt_rad, dv_n = solve_impact_normal_and_vz_vec(
+                v_in_w[None, :], v_out_w, v_pad_base_w, b_cfg, a_cfg
+            )
+            v_out_hit_x = ck * v_out_w[:, 0] + sk * v_out_w[:, 1]
+            v_out_hit_y = -sk * v_out_w[:, 0] + ck * v_out_w[:, 1]
+
+            tilt_excess = np.maximum(0.0, tilt_rad - tilt_max_rad)
+            j_imp = (
+                25.0 * (tilt_rad ** 2)
+                + 1800.0 * (tilt_excess ** 2)
+                + 10.0 * ((T_next - b_cfg.nom_flight_time_s) ** 2)
+                + 12.0 * ((T_next - T_prev) ** 2)
+            )
+            # Infeasibility penalty if shrunk lateral capture box collapses OR stochastic overhead ceiling exceeded
+            ov_box = np.maximum(0.0, rad_x - box_hx) ** 2 + np.maximum(0.0, rad_y - box_hy) ** 2
+            z_apex_nom = z_ball_c + 0.125 * b_cfg.gravity_m_s2 * (T_next ** 2)
+            # Propagate restitution + vertical strike dispersion into apex height (0 for deterministic Static-MRS!)
+            dT_de_z = 2.0 * (abs(float(v_in_w[2])) + np.maximum(vz_arm, 0.0)) / b_cfg.gravity_m_s2
+            sig_z_apex = 0.0 if static_cov_mode else np.sqrt(
+                (0.25 * b_cfg.gravity_m_s2 * T_next * dT_de_z * (2.5 * b_cfg.restitution_std)) ** 2 + (0.032 ** 2)
+            )
+            ov_ceil = np.maximum(0.0, z_apex_nom + 1.96 * sig_z_apex - z_ceil_arc) ** 2
             j_capture = (
-                4500.0 * viol_cap
-                + 18.0 * ((l_xy[:, 0] - self.nom_xy[0]) ** 2 + (l_xy[:, 1] - self.nom_xy[1]) ** 2)
-                + (0.0 if static_cov_mode else 5.0 * (cov_xy[:, 0, 0] + cov_xy[:, 1, 1]))
+                6000.0 * ov_box
+                + 35000.0 * ov_ceil
+                + 6.0 * ((l_xy[:, 0] - self.nom_xy[0]) ** 2 + (l_xy[:, 1] - self.nom_xy[1]) ** 2)
             )
 
             cost = j_nav + j_space + j_hit_ws + j_imp + j_capture
@@ -1017,15 +1175,18 @@ class ImpactSynchronizedCoPlanner:
             mean = 0.7 * np.mean(elites, axis=0) + 0.3 * mean
             std = np.maximum(
                 0.7 * np.std(elites, axis=0) + 0.3 * std,
-                np.array([0.015, 0.015, 0.025, 0.015, 0.015, 0.025, 0.005, 0.005, 0.005]),
+                np.array([0.015, 0.015, 0.025, 0.015, 0.015, 0.025, 0.005]),
             )
             if self.mode == "fixed_T":
-                std[8] = 1e-6
+                std[6] = 1e-6
+            if single_knot_mode:
+                std[3:6] = 1e-6
 
             if cost[order[0]] < best_cost:
                 idx0 = int(order[0])
                 best_cost = float(cost[idx0])
                 best_z = Z[idx0].copy()
+                best_l_xy = l_xy[idx0].copy()
                 best_cov = cov_xy[idx0].copy()
                 best_vout_body = np.array([v_out_hit_x[idx0], v_out_hit_y[idx0], v_out_w[idx0, 2]], dtype=np.float64)
                 n0 = n_w[idx0]
@@ -1037,13 +1198,15 @@ class ImpactSynchronizedCoPlanner:
 
         self._warm_mean = best_z.copy()
         u_cmd = clip_to_four_wheel_polytope(best_z[0], best_z[1], best_z[2], self.cfg.base)
+        self._u_cmd_prev2 = self._u_cmd_prev1.copy()
+        self._u_cmd_prev1 = np.array(u_cmd, dtype=np.float64)
 
         eigvals = np.linalg.eigvalsh(best_cov)
         sigma_major_cm = self.beta_eta * math.sqrt(max(float(eigvals[-1]), 1e-10)) * 100.0
 
         target = BallisticTarget(
-            p_next_body_xy=best_z[6:8].copy(),
-            t_flight_s=float(best_z[8]),
+            p_next_body_xy=best_l_xy,
+            t_flight_s=float(best_z[6]),
             v_out_des_body=best_vout_body,
             p_hit_pred_body=best_p_hit_body,
             t_hit_s=float(t_hit),
@@ -1117,9 +1280,11 @@ class ImpactSynchronizedCoPlanner:
         # Roll out single trajectory with u_cmd to compute target launch velocity
         u_arr = np.array([[u_cmd[0], u_cmd[1], u_cmd[2]]], dtype=np.float64)
         T_nom = b_cfg.nom_flight_time_s
-        bx, by, bpsi, bvx, bvy, bwz, t_grid, ax_pk, aa_pk = self._rollout_base_knots_vec(
+        bx, by, bpsi, bvx, bvy, bwz, t_grid, _, _, _ = self._rollout_base_knots_vec(
             base, u_arr, u_arr, t_hit_eff, t_hit_eff + T_nom + 0.04, n_steps=14
         )
+        self._u_cmd_prev2 = self._u_cmd_prev1.copy()
+        self._u_cmd_prev1 = np.array(u_cmd, dtype=np.float64)
         t_k_a = np.array([t_hit_eff])
         t_kp1_a = np.array([t_hit_eff + T_nom])
         bx_k = float(self._interp_batch(bx, t_grid, t_k_a)[0])
