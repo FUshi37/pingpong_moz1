@@ -305,6 +305,7 @@ def train(
     ent_coef: float = 0.004,
     vf_coef: float = 0.5,
     id_coef: float = 0.25,
+    hidden: int = 256,
     seed: int = 42,
     max_bias_deg: float = 5.5,
     max_aero_acc: float = 1.35,
@@ -321,7 +322,7 @@ def train(
 
     rng = jax.random.PRNGKey(seed)
     rng, k_param, k_env = jax.random.split(rng, 3)
-    params = init_params(k_param, use_history=use_history)
+    params = init_params(k_param, use_history=use_history, hidden=hidden)
     opt_state = _adam_init(params)
 
     # Running observation normalizer for actor & critic obs
@@ -563,9 +564,9 @@ def train(
             m_host = {k: float(v) for k, v in metrics.items()}
             elapsed = time.perf_counter() - t_start
             sps = (upd * num_envs * rollout_len) / max(elapsed, 1e-3)
-            # Composite score favoring survival + low landing error after burn-in
-            score = m_host["surv_pct"] - 1.5 * m_host["land_cm"] + 0.5 * m_host["hits"]
-            if upd >= max(50, num_updates // 5) and score > best_score and m_host["n_done"] >= 5:
+            # Composite score favoring survival + sharp landing accuracy after burn-in
+            score = m_host["surv_pct"] - 2.0 * m_host["land_cm"] + 0.5 * m_host["hits"]
+            if upd >= max(50, num_updates // 3) and score > best_score and m_host["n_done"] >= 5:
                 best_score = score
                 best_params = jax.tree_util.tree_map(np.asarray, params)
                 best_stats = (np.asarray(obs_mean, dtype=np.float32), np.sqrt(np.asarray(obs_var, dtype=np.float32) + 1e-6))
@@ -613,7 +614,9 @@ def main() -> None:
     ap.add_argument("--num-minibatches", type=int, default=32)
     ap.add_argument("--num-updates", type=int, default=1000)
     ap.add_argument("--lr-init", type=float, default=3e-4)
+    ap.add_argument("--lr-final", type=float, default=2e-5)
     ap.add_argument("--ent-coef", type=float, default=0.004)
+    ap.add_argument("--hidden", type=int, default=256)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--max-bias-deg", type=float, default=5.5)
     ap.add_argument("--max-aero-acc", type=float, default=1.35)
@@ -628,8 +631,10 @@ def main() -> None:
         num_minibatches=args.num_minibatches,
         num_updates=args.num_updates,
         lr_init=args.lr_init,
+        lr_final=args.lr_final,
         ent_coef=args.ent_coef,
         id_coef=args.id_coef,
+        hidden=args.hidden,
         seed=args.seed,
         max_bias_deg=args.max_bias_deg,
         max_aero_acc=args.max_aero_acc,

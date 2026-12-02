@@ -296,7 +296,7 @@ class DirectJointVelJuggleEnv:
         k1, k2, k3 = jax.random.split(rng, 3)
         tx = jax.random.uniform(k1, minval=-0.105, maxval=0.105)
         ty = jax.random.uniform(k2, minval=-0.560, maxval=-0.405)
-        t_fl = jax.random.uniform(k3, minval=0.40, maxval=0.72)
+        t_fl = jax.random.uniform(k3, minval=0.37, maxval=0.72)
         return jnp.array([tx, ty], dtype=jnp.float32), t_fl
 
     def _ballistic_intercept_body(
@@ -559,9 +559,9 @@ class DirectJointVelJuggleEnv:
         is_mob = jax.random.uniform(km1) < self.mobile_prob
         raw_amp = jnp.array(
             [
-                jax.random.uniform(km2, minval=-0.55, maxval=0.55),
-                jax.random.uniform(km3, minval=-0.55, maxval=0.55),
-                jax.random.uniform(km4, minval=-1.25, maxval=1.25),
+                jax.random.uniform(km2, minval=-0.65, maxval=0.65),
+                jax.random.uniform(km3, minval=-0.65, maxval=0.65),
+                jax.random.uniform(km4, minval=-1.40, maxval=1.40),
             ],
             dtype=jnp.float32,
         )
@@ -574,16 +574,16 @@ class DirectJointVelJuggleEnv:
         man_phase = jax.random.uniform(km2, (3,), minval=0.0, maxval=2.0 * math.pi)
         man_t0 = jax.random.uniform(km3, minval=0.35, maxval=1.40)
         man_sharp = jax.random.uniform(km6, minval=1.0, maxval=2.8)
-        # 30% of DR episodes experience a mid-episode non-stationary shift (bias/restitution/aero)
+        # 40% of DR episodes experience a mid-episode non-stationary shift (bias/restitution/aero)
         km8, km9 = jax.random.split(km7)
-        do_shift_ep = self.enable_dr & (jax.random.uniform(km8) < 0.30)
+        do_shift_ep = self.enable_dr & (jax.random.uniform(km8) < 0.40)
         shift_tick = jnp.where(
             do_shift_ep,
-            jax.random.randint(km6, shape=(), minval=500, maxval=960, dtype=jnp.int32),
+            jax.random.randint(km6, shape=(), minval=360, maxval=960, dtype=jnp.int32),
             jnp.int32(99999),
         )
-        # 25% of DR episodes experience a 120-180 ms mid-flight visual occlusion blackout
-        do_occ_ep = self.enable_dr & (jax.random.uniform(km9) < 0.25)
+        # 30% of DR episodes experience a 120-180 ms mid-flight visual occlusion blackout
+        do_occ_ep = self.enable_dr & (jax.random.uniform(km9) < 0.30)
         occ_start = jnp.where(
             do_occ_ep,
             jax.random.randint(km8, shape=(), minval=360, maxval=1100, dtype=jnp.int32),
@@ -790,9 +790,9 @@ class DirectJointVelJuggleEnv:
         )
         flight_apex_pre = jnp.maximum(state.flight_apex_z, p_ball_b[2])
 
-        # Rising contact edge with refractory period > 0.28 s (56 ticks) AND genuine airborne apex (supports T=0.40s doorways!)
-        airborne_ok = (state.hit_count == jnp.int32(0)) | (flight_apex_pre >= self.nom_xyz[2] + 0.13)
-        hit_edge = contact_now & (~state.in_contact) & (ticks_since_hit >= jnp.int32(56)) & airborne_ok
+        # Rising contact edge with refractory period > 0.25 s (50 ticks) AND genuine airborne apex (supports T=0.37s doorways!)
+        airborne_ok = (state.hit_count == jnp.int32(0)) | (flight_apex_pre >= self.nom_xyz[2] + 0.115)
+        hit_edge = contact_now & (~state.in_contact) & (ticks_since_hit >= jnp.int32(50)) & airborne_ok
 
         # Light dense shaping (cannot exceed ~0.16/tick, completely dominated by ballistic hit rewards!)
         p_hit_xy, ttc = self._ballistic_intercept_body(p_ball_b, v_ball_b)
@@ -823,12 +823,12 @@ class DirectJointVelJuggleEnv:
 
         # Dominant landing outcome reward at Hit k+1 (strictly requires true high ballistic flight!)
         prev_T_actual = ticks_since_hit.astype(jnp.float32) * dt
-        valid_landing = hit_edge & (state.hit_count > jnp.int32(0)) & (prev_T_actual >= 0.28) & (flight_apex_pre >= self.nom_xyz[2] + 0.14)
+        valid_landing = hit_edge & (state.hit_count > jnp.int32(0)) & (prev_T_actual >= 0.25) & (flight_apex_pre >= self.nom_xyz[2] + 0.115)
         land_err = jnp.linalg.norm(p_ball_b[:2] - state.hit_target_xy)
         T_err = jnp.abs(prev_T_actual - state.hit_target_T)
         r_land = jnp.where(
             valid_landing,
-            14.0 * jnp.exp(-0.5 * (land_err / 0.048) ** 2) * jnp.exp(-0.5 * (T_err / 0.065) ** 2),
+            18.0 * jnp.exp(-0.5 * (land_err / 0.042) ** 2) * jnp.exp(-0.5 * (T_err / 0.060) ** 2),
             jnp.float32(0.0),
         )
 
@@ -845,11 +845,11 @@ class DirectJointVelJuggleEnv:
             jnp.array([-0.5 * dr_active.aero_acc_xy[0] * state.hit_target_T, -0.5 * dr_active.aero_acc_xy[1] * state.hit_target_T, 0.0], dtype=jnp.float32),
             state.hit_base_psi,
         )
-        good_upward = v_out_actual_hit_b[2] > 1.65
+        good_upward = v_out_actual_hit_b[2] > 1.55
         vout_err = jnp.linalg.norm(v_out_actual_hit_b - (state.hit_vout_des_body + aero_comp_b))
         r_vout = jnp.where(
             do_vout_check & good_upward,
-            4.0 + 12.0 * jnp.exp(-0.5 * (vout_err / 0.20) ** 2),
+            5.0 + 14.0 * jnp.exp(-0.5 * (vout_err / 0.17) ** 2),
             jnp.where(do_vout_check, jnp.float32(-4.0), jnp.float32(0.0)),
         )
 
@@ -881,7 +881,7 @@ class DirectJointVelJuggleEnv:
             (state.hit_count > jnp.int32(0))
             & ((step_n - last_hit_tick_n) > jnp.int32(24))
             & (v_ball_b[2] < -0.15)
-            & (flight_apex_n < self.nom_xyz[2] + 0.13)
+            & (flight_apex_n < self.nom_xyz[2] + 0.115)
         )
         failed = out_ws | stuck_on_pad | weak_bounce
         timeout = step_n >= jnp.int32(self.max_steps)

@@ -1,40 +1,40 @@
 {
   "simultaneous_5d_coupled": {
-    "n_samples": 239,
+    "n_samples": 240,
     "direct_linear_head_r2": {
-      "mount_roll_deg": 0.9813,
-      "mount_pitch_deg": 0.977,
-      "dampratio_delta": 0.7295,
-      "aero_acc_x": 0.9909,
-      "aero_acc_y": 0.9846
+      "mount_roll_deg": 0.9817,
+      "mount_pitch_deg": 0.9844,
+      "dampratio_delta": 0.8479,
+      "aero_acc_x": 0.9937,
+      "aero_acc_y": 0.9896
     },
     "direct_linear_head_mae": {
       "mount_roll_deg": 0.2816,
-      "mount_pitch_deg": 0.3066,
-      "dampratio_delta": 0.0175,
-      "aero_acc_x": 0.0463,
-      "aero_acc_y": 0.0675
+      "mount_pitch_deg": 0.2466,
+      "dampratio_delta": 0.0133,
+      "aero_acc_x": 0.0379,
+      "aero_acc_y": 0.0541
     },
     "cv5_ridge_r2": {
-      "mount_roll_deg": 0.9886,
-      "mount_pitch_deg": 0.9912,
-      "dampratio_delta": 0.862,
-      "aero_acc_x": 0.9937,
-      "aero_acc_y": 0.9942
+      "mount_roll_deg": 0.9937,
+      "mount_pitch_deg": 0.9883,
+      "dampratio_delta": 0.9356,
+      "aero_acc_x": 0.9956,
+      "aero_acc_y": 0.9974
     }
   },
   "prop2_wind_confounding": {
     "zero_wind": {
       "ik_rls_n": 40,
-      "ik_rls_tilt_err_deg": 1.747,
+      "ik_rls_tilt_err_deg": 1.745,
       "histvel_n": 40,
-      "histvel_tilt_err_deg": 0.23
+      "histvel_tilt_err_deg": 0.223
     },
     "wind_1.1mps2": {
-      "ik_rls_n": 23,
-      "ik_rls_tilt_err_deg": 1.871,
+      "ik_rls_n": 24,
+      "ik_rls_tilt_err_deg": 1.83,
       "histvel_n": 40,
-      "histvel_tilt_err_deg": 0.545
+      "histvel_tilt_err_deg": 0.529
     }
   }
 }

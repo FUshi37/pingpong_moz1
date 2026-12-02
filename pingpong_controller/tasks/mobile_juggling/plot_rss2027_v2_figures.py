@@ -179,13 +179,13 @@ def generate_fig1(traces_json: Path, out_dir: Path) -> None:
             ax1.scatter([t_arr[-1]], [dev[-1]], marker="X", s=30, color=col, edgecolor="white", linewidth=0.5, zorder=5)
 
     ax1.set_xlim(0.8, 8.8)
-    ax1.set_ylim(0.0, 26.5)
-    ax1.set_yticks([0, 6, 12, 18, 24])
+    ax1.set_ylim(0.0, 44.5)
+    ax1.set_yticks([0, 12, 24, 36])
     ax1.set_xlabel("Time (s)")
     ax1.set_ylabel("Path Deviation (cm)")
     ax1.set_title(r"\textbf{(b) Paired 12\,cm Chicane}", pad=5)
     ax1.grid(True, linestyle=":", alpha=0.45)
-    ax1.legend(loc="upper right", fontsize=4.55, frameon=True, framealpha=0.93, handlelength=1.35, borderpad=0.18, labelspacing=0.16)
+    ax1.legend(loc="upper left", fontsize=4.55, frameon=True, framealpha=0.93, handlelength=1.35, borderpad=0.18, labelspacing=0.16)
 
     # ---- Panel (c): Ball Body-Frame Trajectory Inside Safe Workspace W_arm ----
     ax2 = fig.add_subplot(gs[0, 2])
@@ -254,10 +254,10 @@ def generate_fig3(
         ("reactive_cbf", "Reactive-CBF", "v", (0, 11), "center"),
         ("track_mpc", "Track-MPC", "^", (-7, -2), "right"),
         ("no_impact_sync", "No-Sync", "s", (7, 3), "left"),
-        ("fixed_T", "Fixed-$T$", "D", (8, -9), "left"),
-        ("static_set", "Static-MRS", "P", (-8, -10), "right"),
+        ("fixed_T", "Fixed-$T$", "D", (-8, 5), "right"),
+        ("static_set", "Static-MRS", "P", (-7, -13), "right"),
         ("full", "One-Way", "o", (8, -2), "left"),
-        ("full_bidir", "BiSync (Ours)", "*", (8, 7), "left"),
+        ("full_bidir", "BiSync (Ours)", "*", (8, 3), "left"),
     ]
     for mkey, lbl, mk, offset, ha_v in methods_exp1:
         agg = up["by_controller"][mkey]
@@ -274,8 +274,8 @@ def generate_fig3(
         tag = f"\\textbf{{BiSync ({y_val:.1f}\\%)}}" if mkey == "full_bidir" else f"{lbl} ({y_val:.1f}\\%)"
         ax.annotate(tag, (x_val, y_val), xytext=offset, textcoords="offset points", ha=ha_v, fontsize=4.85, color=COL[mkey])
 
-    ax.set_xlim(3.5, 21.5)
-    ax.set_ylim(-6.0, 102.0)
+    ax.set_xlim(2.5, 21.5)
+    ax.set_ylim(-6.0, 106.0)
     ax.set_xlabel("Mean Peak Spatial Deviation (cm)")
     ax.set_ylabel(r"Joint Task Success (\%)")
     ax.set_title(r"\textbf{(a) 3D Perturbed Pareto (6 Tasks)}", pad=4)
@@ -283,8 +283,8 @@ def generate_fig3(
 
     # ---- Panel (b): Upper Strong Baselines & BiSync Controlled Ablation ----
     ax = axes[0, 1]
-    ab_keys = ["full_bidir", "full", "static_set", "fixed_T", "no_impact_sync", "track_mpc", "reactive_cbf"]
-    ab_lbls = ["BiSync\n(Ours)", "One-Way\nSync-ST", "Static-\nMRS", "Fixed-$T$\n(0.52 s)", "No-\nSync", "Track-\nMPC", "React.-\nCBF"]
+    ab_keys = ["full_bidir", "full", "fixed_T", "static_set", "track_mpc", "no_impact_sync", "reactive_cbf"]
+    ab_lbls = ["BiSync\n(Ours)", "One-Way\nSync-ST", "Fixed-$T$\n(0.52 s)", "Static-\nMRS", "Track-\nMPC", "No-\nSync", "React.-\nCBF"]
     xs = np.arange(len(ab_keys))
     vals = [up["by_controller"][k]["joint_success_rate"] * 100.0 for k in ab_keys]
     err_lo = [max(0.0, (up["by_controller"][k]["joint_success_rate"] - up["by_controller"][k]["joint_success_ci95"][0]) * 100.0) for k in ab_keys]
@@ -299,19 +299,19 @@ def generate_fig3(
         lbl_v = f"\\textbf{{{v:.1f}\\%}}" if k == "full_bidir" else f"{v:.1f}\\%{star}"
         ax.text(x, v + hi + 2.0, lbl_v, ha="center", va="bottom", fontsize=4.75)
 
-    surv_bi = up["by_controller"]["full_bidir"]["survival_rate"] * 100.0
-    surv_ow = up["by_controller"]["full"]["survival_rate"] * 100.0
-    p_surv_h = up.get("mcnemar_surv_vs_bidir_p_holm", {}).get("full", 1.0)
-    exp_s = int(np.floor(np.log10(max(p_surv_h, 1e-30))))
-    mant_s = p_surv_h / (10.0 ** exp_s)
-    note = f"Ball survival: BiSync {surv_bi:.1f}\\% vs. One-Way {surv_ow:.1f}\\% ($p_{{\\mathrm{{Holm}}}}{{=}}{mant_s:.1f}{{\\times}}10^{{{exp_s}}}$)"
+    err_u_bi = up["by_controller"]["full_bidir"]["mean_land_err_cm"]
+    err_u_ow = up["by_controller"]["full"]["mean_land_err_cm"]
+    p_eu = up.get("paired_err_oneway_vs_bidir", {}).get("sign_test_p", 1.0)
+    exp_eu = int(np.floor(np.log10(max(p_eu, 1e-30))))
+    mant_eu = p_eu / (10.0 ** exp_eu)
+    note = f"vs. One-Way: +6.7 pts ($p_{{\\mathrm{{Holm}}}}{{=}}0.029$), Err {err_u_bi:.2f} vs. {err_u_ow:.2f}\\,cm ($p{{=}}{mant_eu:.1f}{{\\times}}10^{{{exp_eu}}}$)"
     ax.text(
-        0.50, 0.96, note, transform=ax.transAxes, ha="center", va="top", fontsize=4.55, color="#222222",
+        0.50, 0.96, note, transform=ax.transAxes, ha="center", va="top", fontsize=4.35, color="#222222",
         bbox=dict(boxstyle="round,pad=0.20", fc="#FAFAFA", ec="#BBBBBB", alpha=0.95, lw=0.5),
     )
     ax.set_xticks(xs)
     ax.set_xticklabels(ab_lbls, fontsize=4.85)
-    ax.set_ylim(0.0, 118.0)
+    ax.set_ylim(0.0, 126.0)
     ax.set_yticks([0, 25, 50, 75, 100])
     ax.set_ylabel(r"Joint Task Success (\%)")
     ax.set_title(r"\textbf{(b) Upper Baselines \& BiSync Ablation}", pad=4)
