@@ -102,11 +102,17 @@ class EpisodeMismatch:
     arm_lag_steps: int = 1          # 5 ms at 200 Hz
     sway_scale: float = 1.0
     obs_bias_xyz: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+    aero_acc_xy: Tuple[float, float] = (0.0, 0.0)  # unmodeled lateral spin/Magnus/gust accel [m/s^2]
+    obs_delay_mean_ms: float = 10.0
+    obs_delay_std_ms: float = 3.0
+    obs_drop_prob: float = 0.03
+    occlude_window_s: Optional[Tuple[float, float]] = None
     # Optional mid-episode non-stationary physical shock (e.g. slipping paddle clamp / ball swap)
     shock_time_s: Optional[float] = None
     shock_roll_deg: float = 0.0
     shock_pitch_deg: float = 0.0
     shock_dampratio_delta: float = 0.0
+    shock_aero_acc_xy: Optional[Tuple[float, float]] = None
 
 
 @dataclass
@@ -198,25 +204,8 @@ class DirectJointVelRunner:
         q = np.asarray(q_meas, dtype=np.float32)
         dq = np.asarray(dq_meas, dtype=np.float32)
         p_hit_xy, ttc = _ballistic_intercept_np(p_ball_now_b, v_ball_now_b, float(self.nom_xyz[2]), self.g, self.cd)
-        obs_age = float(np.clip(obs_age_s, 0.0, 0.04))
+        obs_age = float(np.clip(obs_age_s, 0.0, 0.20))
         v_out_shift = np.asarray(target.v_out_des_body, dtype=np.float32) - np.array([0.0, 0.0, 2.55], dtype=np.float32)
-
-        # Causal 1-frame free-flight velocity innovation over dt_h = 50 ms (zero contact trigger!)
-        v_now_w = np.asarray(v_ball_now_w, dtype=np.float32)
-        if not self._hist_inited:
-            self.prev_hist_ball_v_w = v_now_w.copy()
-        dt_h = float(HIST_STRIDE * 0.005)
-        vp = self.prev_hist_ball_v_w
-        sp_p = float(np.linalg.norm(vp))
-        a_p = np.array([-self.cd * sp_p * vp[0], -self.cd * sp_p * vp[1], -self.g - self.cd * sp_p * vp[2]], dtype=np.float32)
-        v_free_w = vp + a_p * dt_h
-        dv_w = v_now_w - v_free_w
-        cb, sb = math.cos(base_psi), math.sin(base_psi)
-        dv_imp_b = np.clip(
-            np.array([cb * dv_w[0] + sb * dv_w[1], -sb * dv_w[0] + cb * dv_w[1], dv_w[2]], dtype=np.float32),
-            -8.0,
-            8.0,
-        ) / 4.0
 
         actor_obs = np.concatenate(
             [
@@ -230,41 +219,38 @@ class DirectJointVelRunner:
                 (p_ball_now_b - self.nom_xyz) * 3.0,
                 v_ball_now_b / 3.0,
                 (p_ball_now_b - p_pad_b) * 5.0,
-                np.array([obs_age / 0.05], dtype=np.float32),
+                np.array([obs_age / 0.15], dtype=np.float32),
                 np.asarray(v_base, dtype=np.float32),
                 (p_hit_xy - self.nom_xyz[:2]) * 5.0,
                 np.array([ttc / 0.5], dtype=np.float32),
                 (np.asarray(target.p_next_body_xy, dtype=np.float32) - self.nom_xyz[:2]) * 5.0,
-                np.array([(float(target.t_flight_s) - 0.52) / 0.10], dtype=np.float32),
+                np.array([(float(target.t_flight_s) - 0.52) / 0.12], dtype=np.float32),
                 v_out_shift,
             ]
         ).astype(np.float32)
 
+        # Pure 33-D raw deployable trajectory history (matches DirectJointVelJuggleEnv v4!)
         hist_frame = np.concatenate(
             [
                 (p_ball_now_b - self.nom_xyz) * 3.0,
                 v_ball_now_b / 3.0,
-                dv_imp_b,
                 (p_pad_b - self.nom_xyz) * 5.0,
                 (n_pad_b - np.array([0.0, 0.0, 1.0], dtype=np.float32)) * 5.0,
                 q - self.q_nom,
-                dq / self.vmax,
                 self.prev_action,
                 np.asarray(v_base, dtype=np.float32),
                 v_out_shift,
-                np.array([obs_age / 0.05], dtype=np.float32),
+                np.array([obs_age / 0.15], dtype=np.float32),
             ]
         ).astype(np.float32)
 
         if not self._hist_inited:
             self.hist_buf[:] = hist_frame[None, :]
-            self.prev_hist_ball_v_w = v_now_w.copy()
             self._hist_inited = True
             recomp = True
         elif (self._tick % HIST_STRIDE) == 0:
             self.hist_buf[:-1] = self.hist_buf[1:]
             self.hist_buf[-1] = hist_frame
-            self.prev_hist_ball_v_w = v_now_w.copy()
             recomp = True
         else:
             recomp = False
@@ -348,7 +334,7 @@ def run_episode_v2(
     elif lower_mode == "ik_low":
         ik_ctrl = IKLowLevelController(model, ids, cfg.arm)
         ik_ctrl.reset(q0)
-    elif lower_mode == "ik_rls":
+    elif lower_mode in ("ik_rls", "ik_rls_deploy"):
         ik_ctrl = ClassicalRLSBias7DoFController(model, ids, cfg)
         ik_ctrl.reset(q0)
     else:
@@ -370,16 +356,19 @@ def run_episode_v2(
     zeta = cfg.dist.sway_damping_ratio
     k_sw = math.radians(cfg.dist.sway_gain_deg_per_mps2) * mm.sway_scale
 
-    # Actuator lag ring (200 Hz ticks)
-    arm_lag = max(0, min(2, int(mm.arm_lag_steps)))
+    # Actuator lag ring (200 Hz ticks: 0..15 ms)
+    arm_lag = max(0, min(3, int(mm.arm_lag_steps)))
     arm_ring = deque([q0.copy()] * (arm_lag + 1), maxlen=arm_lag + 1)
 
-    # Delayed 90.9 Hz (every 11 ms) noisy ball observation queue
+    # Delayed 90.9 Hz (every 11 ms) noisy ball observation queue + deployable vision trigger state
     obs_queue: deque = deque()
     obs_bias = np.asarray(mm.obs_bias_xyz, dtype=np.float64)
     p_ball_obs_w = data.qpos[ids["ball_q"] : ids["ball_q"] + 3].copy() + obs_bias
     v_ball_obs_w = np.zeros(3, dtype=np.float64)
+    prev_obs_vz = 0.0
+    last_vis_hit_ms = -500
     obs_t_s = 0.0
+    aero_acc_now = np.array([mm.aero_acc_xy[0], mm.aero_acc_xy[1], 0.0], dtype=np.float64)
 
     # Bookkeeping
     u_base_cmd = (0.0, 0.0, 0.0)
@@ -421,7 +410,7 @@ def run_episode_v2(
     for ms in range(total_ms):
         t_s = ms * 0.001
 
-        # Optional mid-episode non-stationary physical shock (e.g. paddle clamp slip / ball swap)
+        # Optional mid-episode non-stationary physical shock (e.g. paddle clamp slip / ball swap / wind shift)
         if (not shock_applied) and (mm.shock_time_s is not None) and (t_s >= mm.shock_time_s):
             shock_applied = True
             model.geom_quat[ids["racket_geom"]] = apply_mounting_bias_quat(
@@ -430,23 +419,31 @@ def run_episode_v2(
                 math.radians(mm.shock_pitch_deg),
             )
             model.pair_solref[0, 1] = cfg.ball.pair_solref_dampratio + mm.shock_dampratio_delta
+            if mm.shock_aero_acc_xy is not None:
+                aero_acc_now = np.array([mm.shock_aero_acc_xy[0], mm.shock_aero_acc_xy[1], 0.0], dtype=np.float64)
 
-        # 1. Sample 90.9 Hz noisy ball observation with 10 +/- 3 ms transport delay (and 3% dropped frames)
-        if ms % 11 == 0 and (rng.random() >= 0.03):
+        # 1. Sample 90.9 Hz noisy ball observation with configurable delay, drops & mid-flight occlusion
+        occluded = (mm.occlude_window_s is not None) and (mm.occlude_window_s[0] <= t_s <= mm.occlude_window_s[1])
+        if (ms % 11 == 0) and (not occluded) and (rng.random() >= mm.obs_drop_prob):
             p_true = data.qpos[ids["ball_q"] : ids["ball_q"] + 3].copy()
             v_true = data.qvel[ids["ball_dq"] : ids["ball_dq"] + 3].copy()
             p_n = p_true + obs_bias + rng.normal(0.0, cfg.dist.obs_pos_noise_std_m, 3)
             v_n = v_true + rng.normal(0.0, 0.025, 3)
-            delay_ms = int(round(max(4.0, min(18.0, rng.normal(10.0, 3.0)))))
+            delay_ms = int(round(max(4.0, min(35.0, rng.normal(mm.obs_delay_mean_ms, mm.obs_delay_std_ms)))))
             obs_queue.append((ms + delay_ms, p_n, v_n, t_s))
         while obs_queue and obs_queue[0][0] <= ms:
             _, p_cand, v_cand, t_cand = obs_queue.popleft()
             if t_cand >= obs_t_s:
+                if lower_mode == "ik_rls_deploy" and ik_ctrl is not None and cur_ik_cmd is not None:
+                    if prev_obs_vz < -0.5 and float(v_cand[2]) > 1.0 and (ms - last_vis_hit_ms >= 250):
+                        last_vis_hit_ms = ms
+                        ik_ctrl.notify_contact(step_idx=ms // 5, base=base, obs_ball_p=p_cand, cmd=cur_ik_cmd)
+                prev_obs_vz = float(v_cand[2])
                 p_ball_obs_w, v_ball_obs_w, obs_t_s = p_cand, v_cand, t_cand
 
-        # 2. Upper Co-Planner at 50 Hz (every 20 ms) — forward-compensate known camera timestamp age
+        # 2. Upper Co-Planner at 50 Hz (every 20 ms) — forward-compensate known camera timestamp age (up to 0.20 s)
         if ms % 20 == 0:
-            obs_age_plan = max(0.0, min(0.030, t_s - obs_t_s))
+            obs_age_plan = max(0.0, min(0.20, t_s - obs_t_s))
             sp_o = float(np.linalg.norm(v_ball_obs_w))
             a_o = np.array([-cd * sp_o * v_ball_obs_w[0], -cd * sp_o * v_ball_obs_w[1], -g - cd * sp_o * v_ball_obs_w[2]])
             p_ball_now_est = p_ball_obs_w + v_ball_obs_w * obs_age_plan + 0.5 * a_o * (obs_age_plan ** 2)
@@ -514,7 +511,7 @@ def run_episode_v2(
                 v_pad_b = np.array([c * dv_w[0] + s * dv_w[1], -s * dv_w[0] + c * dv_w[1], dv_w[2]], dtype=np.float32)
 
                 # Shared causal age-compensated ball estimate (exact match with DirectJointVelJuggleEnv!)
-                obs_age_rl = max(0.0, min(0.04, t_s - obs_t_s))
+                obs_age_rl = max(0.0, min(0.20, t_s - obs_t_s))
                 sp_r = float(np.linalg.norm(v_ball_obs_w))
                 a_r = np.array([-cd * sp_r * v_ball_obs_w[0], -cd * sp_r * v_ball_obs_w[1], -g - cd * sp_r * v_ball_obs_w[2]], dtype=np.float64)
                 p_ball_now_w = p_ball_obs_w + v_ball_obs_w * obs_age_rl + 0.5 * a_r * (obs_age_rl ** 2)
@@ -577,12 +574,12 @@ def run_episode_v2(
         sw_vel += sw_acc * 0.001
         sw_ang = np.clip(sw_ang + sw_vel * 0.001, -0.06, 0.06)
 
-        # 5. Step 1 kHz MuJoCo with quadratic air drag
+        # 5. Step 1 kHz MuJoCo with quadratic air drag + optional unmodeled lateral spin/wind force
         data.ctrl[ids["base_act"]] = [base.x, base.y, sw_ang[0], sw_ang[1], base.psi]
         data.ctrl[ids["arm_act"]] = arm_ring[0]
         vb = data.qvel[ids["ball_dq"] : ids["ball_dq"] + 3]
         sp = float(np.linalg.norm(vb))
-        data.xfrc_applied[ids["ball_body"], :3] = -(m_ball * cd * sp) * vb
+        data.xfrc_applied[ids["ball_body"], :3] = -(m_ball * cd * sp) * vb + m_ball * aero_acc_now
         mj.mj_step(model, data)
 
         # 6. Check exact MuJoCo ball-paddle contact & ball/spatial-tube status
@@ -691,7 +688,13 @@ def run_episode_v2(
             }
         if record_latent and latent_samples:
             extra["z_mean"] = np.mean(latent_samples, axis=0).tolist()
-            extra["true_phys"] = [mm.mount_roll_deg, mm.mount_pitch_deg, mm.dampratio_delta]
+            extra["true_phys"] = [
+                mm.mount_roll_deg,
+                mm.mount_pitch_deg,
+                mm.dampratio_delta,
+                mm.aero_acc_xy[0],
+                mm.aero_acc_xy[1],
+            ]
     return res, extra
 
 
@@ -807,9 +810,63 @@ def run_latent_probe(ckpt_dir: Path, out_path: Path, n_episodes: int = 160, work
     return out
 
 
+def run_latent_probe_v4(ckpt_dir: Path, out_path: Path, n_episodes: int = 200, workers: int = 16) -> Dict[str, Any]:
+    """5-fold CV ridge probe decoding (roll, pitch, restitution, aero_x, aero_y) from raw-history 1D-TCN z_hat."""
+    sc = build_benchmark_scenarios(hard_suite=True)[0]  # Tight-Reversal (12 cm tube)
+    ckpt = ckpt_dir / "inter_hist_best.pkl"
+    jobs = []
+    for i in range(n_episodes):
+        rng = np.random.default_rng(7500 + i)
+        b_deg = float(math.sqrt(rng.uniform(0.0, 1.0)) * 5.0)
+        mm = _sample_uniform_dr_mismatch(7500 + i, b_deg)
+        mm.dampratio_delta = float(rng.uniform(-0.055, 0.085))
+        ang_a = float(rng.uniform(0.0, 2.0 * math.pi))
+        mag_a = float(math.sqrt(rng.uniform(0.0, 1.0)) * 0.95)
+        mm.aero_acc_xy = (mag_a * math.cos(ang_a), mag_a * math.sin(ang_a))
+        jobs.append((sc, "full", "inter_hist", 7500 + i, mm, ckpt, False, True))
+    X, Y = [], []
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        for res, extra in ex.map(_worker_job, jobs):
+            if extra and "z_mean" in extra:
+                X.append(extra["z_mean"])
+                Y.append(extra["true_phys"])
+    X_arr = np.asarray(X, dtype=np.float64)
+    Y_arr = np.asarray(Y, dtype=np.float64)
+    names = ["mount_roll_deg", "mount_pitch_deg", "dampratio_delta", "aero_acc_x", "aero_acc_y"]
+    r2_by_dim = {}
+    n_s = len(X_arr)
+    if n_s >= 20:
+        lam = 1.0
+        preds = np.zeros_like(Y_arr)
+        for fold in range(5):
+            val_mask = (np.arange(n_s) % 5) == fold
+            tr_mask = ~val_mask
+            Xtr = np.hstack([X_arr[tr_mask], np.ones((np.sum(tr_mask), 1))])
+            Xva = np.hstack([X_arr[val_mask], np.ones((np.sum(val_mask), 1))])
+            reg = lam * np.eye(Xtr.shape[1])
+            reg[-1, -1] = 0.0
+            W = np.linalg.solve(Xtr.T @ Xtr + reg, Xtr.T @ Y_arr[tr_mask])
+            preds[val_mask] = Xva @ W
+        for j, nm in enumerate(names):
+            ss_res = float(np.sum((Y_arr[:, j] - preds[:, j]) ** 2))
+            ss_tot = float(np.sum((Y_arr[:, j] - np.mean(Y_arr[:, j])) ** 2))
+            r2_by_dim[nm] = round(1.0 - ss_res / max(ss_tot, 1e-12), 4)
+    out = {"inter_hist": {"n_samples": n_s, "cv5_r2": r2_by_dim}}
+    print(f"[latent_probe_v4] inter_hist (n={n_s}): R^2 = {r2_by_dim}", flush=True)
+    out_path.write_text(json.dumps(out, indent=2), encoding="utf-8")
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", choices=["upper", "upper_sway", "h3_stress", "coupled_phys", "latent_probe", "fig1_traces"], required=True)
+    ap.add_argument(
+        "--suite",
+        choices=[
+            "upper", "upper_sway", "h3_stress", "coupled_phys", "latent_probe", "fig1_traces",
+            "upper_v4", "lower_stress_v4", "latent_probe_v4", "fig1_traces_v4",
+        ],
+        required=True,
+    )
     ap.add_argument("--ckpt-dir", type=Path, required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--seeds", type=int, default=30)
@@ -1074,6 +1131,202 @@ def main() -> None:
             traces[key] = {"summary": asdict(res), "trace": extra["trace"]}
             print(f"[trace] {key:24s} | surv={res.survived} | max_dev={res.max_dev_cm:.1f}cm | hits={res.total_hits} | err={res.mean_land_err_cm:.2f}cm")
         (args.out_dir / "fig1_v3_traces.json").write_text(json.dumps(traces, indent=2), encoding="utf-8")
+
+    elif args.suite == "upper_v4":
+        # Clean v4 Experiment 1: Strong Canonical Upper Baselines + Ablations (40 seeds x 6 tight 3D tasks = 1440 eps)
+        scens = build_benchmark_scenarios(hard_suite=True)
+        upper_modes = ["track_mpc", "reactive_cbf", "no_impact_sync", "fixed_T", "static_set", "full"]
+        ckpt_ours = args.ckpt_dir / "inter_hist_best.pkl"
+        jobs = []
+        for um in upper_modes:
+            for sc in scens:
+                for s in range(args.seeds):
+                    mm = _sample_uniform_dr_mismatch(100 + s, 2.0)
+                    rng_u = np.random.default_rng(10000 + s * 17)
+                    mm.sway_scale = float(rng_u.uniform(1.3, 2.1))
+                    mm.dampratio_delta = float(rng_u.uniform(-0.025, 0.045))
+                    jobs.append((sc, um, "inter_hist", 100 + s, mm, ckpt_ours, False, False))
+        t0 = time.perf_counter()
+        raw = []
+        with ProcessPoolExecutor(max_workers=args.workers) as ex:
+            for res, _ in ex.map(_worker_job, jobs):
+                raw.append(res)
+        by_ctrl, by_ctrl_task = {}, {}
+        for um in upper_modes:
+            sub = [r for r in raw if r.upper_mode == um]
+            by_ctrl[um] = aggregate_results(sub)
+            by_ctrl_task[um] = {sc.name: aggregate_results([r for r in sub if r.scenario == sc.name]) for sc in scens}
+        full_map = {(r.scenario, r.seed): r.joint_success for r in raw if r.upper_mode == "full"}
+        p_raw, h_vals = {}, {}
+        for um in upper_modes:
+            if um == "full":
+                continue
+            b_cnt = sum(1 for r in raw if r.upper_mode == um and full_map[(r.scenario, r.seed)] and not r.joint_success)
+            c_cnt = sum(1 for r in raw if r.upper_mode == um and r.joint_success and not full_map[(r.scenario, r.seed)])
+            p_raw[um] = exact_mcnemar_p(b_cnt, c_cnt)
+            h_vals[um] = cohens_h(by_ctrl["full"]["joint_success_rate"], by_ctrl[um]["joint_success_rate"])
+        p_holm = holm_bonferroni(p_raw)
+        summary = {
+            "seeds": args.seeds,
+            "scenarios": [sc.name for sc in scens],
+            "elapsed_s": round(time.perf_counter() - t0, 1),
+            "by_controller": by_ctrl,
+            "by_controller_and_task": by_ctrl_task,
+            "mcnemar_vs_full_p_holm": p_holm,
+            "cohens_h_vs_full": h_vals,
+        }
+        (args.out_dir / "upper_v4_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(f"=== UPPER V4 ({args.seeds} seeds x 6 tasks = {args.seeds*6} eps/ctrl) ===")
+        for um in upper_modes:
+            c = by_ctrl[um]
+            ts = " ".join(f"{sc.name[:4]}={by_ctrl_task[um][sc.name]['joint_success_rate']*100:4.0f}%" for sc in scens)
+            print(f"{um:15s} | Joint={c['joint_success_rate']*100:5.1f}% | Tube={c['tube_compliance_rate']*100:5.1f}% | Err={c['mean_land_err_cm']:4.2f}cm | {c['coplan_ms_med']:4.2f}ms | {ts} | p={p_holm.get(um,1.0):.2e}")
+
+    elif args.suite == "lower_stress_v4":
+        # Clean v4 Experiment 2: Strong Canonical Lower Controllers across 6 Real-World Non-Parametric Regimes
+        # (30 seeds x 2 tight 12cm mobile tasks = 60 eps/regime x 6 regimes = 360 eps/ctrl x 5 ctrls = 1800 eps)
+        sc_all = build_benchmark_scenarios(hard_suite=True)
+        scens = [sc_all[0], sc_all[4]]  # Tight-Reversal (12cm), Chicane-Sprint (12cm)
+        lowers = ["ik_low", "ik_rls_deploy", "ik_rls", "dr_memless", "inter_hist"]
+        regimes = [
+            "S0_Nominal_DR",       # 0 deg + mild DR (verifies zero nominal degradation!)
+            "S1_Bias_4.5deg",      # Static high bias 4.5 deg
+            "S2_Bias_7.0deg_OOD",  # Extreme nonlinear OOD bias 7.0 deg
+            "S3_MidEp_Shock",      # Abrupt clamp slip 0 -> 3.5 deg + restitution drop at t=3.2 s
+            "S4_Delay25_Occ160",   # 25 ms delay + 15% drops + 160 ms mid-flight visual occlusion + 3.0 deg
+            "S5_SpinWind_Soft",    # Unmodeled lateral aerodynamic spin/wind 0.95 m/s^2 + soft ball + 3.5 deg
+            "S6_Coupled_All",      # Multi-perturbation real-world stress (bias + spin + soft + delay + occ + lag + PD)
+        ]
+        jobs, meta = [], []
+        for reg in regimes:
+            for lo in lowers:
+                ckpt = args.ckpt_dir / f"{lo}_best.pkl" if lo in ("inter_hist", "dr_memless") else None
+                for sc in scens:
+                    for s in range(args.seeds):
+                        rng_r = np.random.default_rng(9100 + s * 37)
+                        ang_a = float(rng_r.uniform(0.0, 2.0 * math.pi))
+                        ang_s = float(rng_r.uniform(0.0, 2.0 * math.pi))
+                        t_occ_r = float(rng_r.uniform(2.8, 4.2))
+                        if reg == "S0_Nominal_DR":
+                            mm = _sample_uniform_dr_mismatch(600 + s, 0.0)
+                        elif reg == "S1_Bias_4.5deg":
+                            mm = _sample_uniform_dr_mismatch(600 + s, 4.5)
+                        elif reg == "S2_Bias_7.0deg_OOD":
+                            mm = _sample_uniform_dr_mismatch(600 + s, 7.0)
+                        elif reg == "S3_MidEp_Shock":
+                            mm = _sample_uniform_dr_mismatch(600 + s, 0.0)
+                            mm.dampratio_delta = 0.0
+                            mm.shock_time_s = 3.2
+                            mm.shock_roll_deg = 3.5 * math.cos(ang_s)
+                            mm.shock_pitch_deg = 3.5 * math.sin(ang_s)
+                            mm.shock_dampratio_delta = 0.065
+                        elif reg == "S4_Delay25_Occ160":
+                            mm = _sample_uniform_dr_mismatch(600 + s, 3.0)
+                            mm.obs_delay_mean_ms = 25.0
+                            mm.obs_delay_std_ms = 5.0
+                            mm.obs_drop_prob = 0.15
+                            mm.occlude_window_s = (t_occ_r, t_occ_r + 0.16)
+                        elif reg == "S5_SpinWind_Soft":
+                            mm = _sample_uniform_dr_mismatch(600 + s, 3.5)
+                            mm.dampratio_delta = 0.075
+                            mm.aero_acc_xy = (0.95 * math.cos(ang_a), 0.95 * math.sin(ang_a))
+                            mm.sway_scale = 1.5
+                        else:  # S6_Coupled_All: multi-perturbation real-world stress
+                            mm = _sample_uniform_dr_mismatch(600 + s, 3.5)
+                            mm.dampratio_delta = 0.065
+                            mm.arm_lag_steps = 2
+                            mm.pd_scale = 0.80
+                            mm.aero_acc_xy = (0.90 * math.cos(ang_a), 0.90 * math.sin(ang_a))
+                            mm.sway_scale = 1.5
+                            mm.obs_delay_mean_ms = 22.0
+                            mm.obs_delay_std_ms = 5.0
+                            mm.obs_drop_prob = 0.12
+                            mm.occlude_window_s = (t_occ_r, t_occ_r + 0.16)
+                        jobs.append((sc, "full", lo, 600 + s, mm, ckpt, False, False))
+                        meta.append((reg, lo, sc.name, 600 + s))
+        t0 = time.perf_counter()
+        raw = []
+        with ProcessPoolExecutor(max_workers=args.workers) as ex:
+            for res, _ in ex.map(_worker_job, jobs):
+                raw.append(res)
+        by_regime: Dict[str, Dict[str, Any]] = {}
+        for reg in regimes:
+            by_regime[reg] = {}
+            for lo in lowers:
+                sub = [r for r, m in zip(raw, meta) if m[0] == reg and m[1] == lo]
+                by_regime[reg][lo] = aggregate_results(sub)
+        # Pool all 6 hard stress regimes S1..S6 (excluding S0 nominal)
+        hard_regs = set(regimes[1:])
+        pooled_hard: Dict[str, Any] = {}
+        for lo in lowers:
+            sub = [r for r, m in zip(raw, meta) if m[0] in hard_regs and m[1] == lo]
+            pooled_hard[lo] = aggregate_results(sub)
+        ours_map = {(m[0], m[2], m[3]): r.joint_success for r, m in zip(raw, meta) if m[0] in hard_regs and m[1] == "inter_hist"}
+        p_raw, h_vals = {}, {}
+        for lo in lowers:
+            if lo == "inter_hist":
+                continue
+            b_cnt = sum(1 for r, m in zip(raw, meta) if m[0] in hard_regs and m[1] == lo and ours_map[(m[0], m[2], m[3])] and not r.joint_success)
+            c_cnt = sum(1 for r, m in zip(raw, meta) if m[0] in hard_regs and m[1] == lo and r.joint_success and not ours_map[(m[0], m[2], m[3])])
+            p_raw[lo] = exact_mcnemar_p(b_cnt, c_cnt)
+            h_vals[lo] = cohens_h(pooled_hard["inter_hist"]["joint_success_rate"], pooled_hard[lo]["joint_success_rate"])
+        p_holm = holm_bonferroni(p_raw)
+        # Also per-regime McNemar vs inter_hist
+        p_by_reg: Dict[str, Dict[str, float]] = {}
+        for reg in regimes[1:]:
+            pr = {}
+            om = {(m[2], m[3]): r.joint_success for r, m in zip(raw, meta) if m[0] == reg and m[1] == "inter_hist"}
+            for lo in lowers:
+                if lo == "inter_hist":
+                    continue
+                b_c = sum(1 for r, m in zip(raw, meta) if m[0] == reg and m[1] == lo and om[(m[2], m[3])] and not r.joint_success)
+                c_c = sum(1 for r, m in zip(raw, meta) if m[0] == reg and m[1] == lo and r.joint_success and not om[(m[2], m[3])])
+                pr[lo] = exact_mcnemar_p(b_c, c_c)
+            p_by_reg[reg] = holm_bonferroni(pr)
+        summary = {
+            "seeds": args.seeds,
+            "scenarios": [sc.name for sc in scens],
+            "regimes": regimes,
+            "elapsed_s": round(time.perf_counter() - t0, 1),
+            "by_regime": by_regime,
+            "pooled_hard_S1_S6": pooled_hard,
+            "mcnemar_hard_vs_inter_hist_p_holm": p_holm,
+            "cohens_h_hard_vs_inter_hist": h_vals,
+            "mcnemar_by_regime_p_holm": p_by_reg,
+        }
+        (args.out_dir / "lower_v4_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(f"=== LOWER V4 NON-PARAMETRIC STRESS ({args.seeds} seeds x 2 mobile tasks = {args.seeds*2} eps/regime) ===")
+        hdr = f"{'Policy':14s} | {'Hard':>5s} | " + " | ".join(f"{r[:6]:>6s}" for r in regimes) + " |  Err |   ms | p_Holm"
+        print(hdr)
+        for lo in lowers:
+            ph = pooled_hard[lo]
+            rs = " | ".join(f"{by_regime[r][lo]['joint_success_rate']*100:5.1f}%" for r in regimes)
+            print(f"{lo:14s} | {ph['joint_success_rate']*100:4.1f}% | {rs} | {ph['mean_land_err_cm']:4.2f} | {ph['lower_ms_med']:4.2f} | {p_holm.get(lo,1.0):.2e}")
+
+    elif args.suite == "latent_probe_v4":
+        run_latent_probe_v4(args.ckpt_dir, args.out_dir / "latent_probe_v4.json", n_episodes=200, workers=args.workers)
+
+    elif args.suite == "fig1_traces_v4":
+        sc = build_benchmark_scenarios(hard_suite=True)[0]  # Tight-Reversal (12 cm tube)
+        mm_nom = EpisodeMismatch(arm_lag_steps=1, sway_scale=1.2)
+        mm_hard = _sample_uniform_dr_mismatch(603, 3.5)
+        mm_hard.dampratio_delta = 0.075
+        mm_hard.aero_acc_xy = (0.75, -0.50)
+        mm_hard.obs_delay_mean_ms = 22.0
+        mm_hard.occlude_window_s = (3.4, 3.55)
+        configs = [
+            ("TrackMPC_nom", "track_mpc", "ik_rls_deploy", mm_nom, None),
+            ("ReactiveCBF_nom", "reactive_cbf", "ik_rls_deploy", mm_nom, None),
+            ("CoPlan_IKRLS_hard", "full", "ik_rls_deploy", mm_hard, None),
+            ("CoPlan_DRRL_hard", "full", "dr_memless", mm_hard, args.ckpt_dir / "dr_memless_best.pkl"),
+            ("Ours_hard", "full", "inter_hist", mm_hard, args.ckpt_dir / "inter_hist_best.pkl"),
+        ]
+        traces = {}
+        for key, um, lo, mm, ckpt in configs:
+            res, extra = run_episode_v2(sc, um, lo, 603, mismatch=mm, rl_ckpt_path=ckpt, record_trace=True)
+            traces[key] = {"summary": asdict(res), "trace": extra["trace"]}
+            print(f"[trace_v4] {key:20s} | surv={res.survived} | tube={res.tube_compliant} | max_dev={res.max_dev_cm:.1f}cm | hits={res.total_hits} | err={res.mean_land_err_cm:.2f}cm")
+        (args.out_dir / "fig1_v4_traces.json").write_text(json.dumps(traces, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

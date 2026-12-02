@@ -33,16 +33,16 @@ from .model import build_mobile_7dof_model
 
 
 ACTOR_OBS_DIM = 59
-PRIV_DIM = 10
+PRIV_DIM = 12
 CRITIC_EXTRA_DIM = 6   # true ball pos/vel error in base frame
-CRITIC_OBS_DIM = ACTOR_OBS_DIM + PRIV_DIM + CRITIC_EXTRA_DIM  # 75
+CRITIC_OBS_DIM = ACTOR_OBS_DIM + PRIV_DIM + CRITIC_EXTRA_DIM  # 77
 ACT_DIM = 7
 
 HIST_LEN = 32          # 32 frames @ 20 Hz = 1.60 s (~3 bounces)
 HIST_STRIDE = 10       # push 1 frame every 10 control ticks (10 * 5 ms = 50 ms)
-HIST_FEAT_DIM = 43     # 9 (ball pos/vel + causal 3D impulse innovation) + 6 (pad_fk) + 7 (q) + 7 (dq) + 7 (act) + 3 (v_base) + 3 (v_out_des) + 1 (age)
-HIST_BALL_SLICE = slice(0, 9)
-HIST_BALL_COLS = 9
+HIST_FEAT_DIM = 33     # 6 (ball pos/vel) + 6 (pad_fk) + 7 (q) + 7 (act) + 3 (v_base) + 3 (v_out_des) + 1 (age)
+HIST_BALL_SLICE = slice(0, 6)
+HIST_BALL_COLS = 6
 
 
 def _quat_mul_jax(q1: jax.Array, q2: jax.Array) -> jax.Array:
@@ -73,9 +73,10 @@ class EnvDRParams(NamedTuple):
     dampratio: jax.Array        # solref[1]
     friction: jax.Array         # pair_friction[0]
     pd_scale: jax.Array         # multiplicative PD stiffness/damping scale
-    lag_steps: jax.Array        # int32 in {0, 1, 2}
+    lag_steps: jax.Array        # int32 in {0, 1, 2, 3}
     obs_bias: jax.Array         # (3,) m
     sway_scale: jax.Array       # multiplier on chassis sway
+    aero_acc_xy: jax.Array      # (2,) m/s^2 unmodeled lateral spin/Magnus/gust acceleration
 
 
 class EnvState(NamedTuple):
@@ -96,22 +97,23 @@ class EnvState(NamedTuple):
     man_phase: jax.Array        # (3,) rad
     man_t0: jax.Array           # s
     man_sharp: jax.Array        # scalar waveform sharpness in [1.0, 2.8]
-    # Direct joint-velocity reference state & command delay ring
+    # Direct joint-velocity reference state & command delay ring (0..15 ms)
     q_ref: jax.Array            # (7,) bounded position reference
-    ctrl_ring: jax.Array        # (3, 7) command delay ring
+    ctrl_ring: jax.Array        # (4, 7) command delay ring
     prev_action: jax.Array      # (7,)
     # Upper-planner next-bounce ballistic target g_k
     target_next_xy: jax.Array   # (2,) desired body-frame landing [m]
     target_T: jax.Array         # scalar desired flight duration [s]
-    # Delayed 90.9 Hz jittered ball observation ring (6 slots @ 200 Hz = 0..25 ms)
-    ball_obs_ring: jax.Array    # (6, 7) [p_w(3), v_w(3), t_sample(1)]
+    # Delayed jittered & occasionally occluded ball observation ring (8 slots @ 200 Hz = 0..35 ms)
+    ball_obs_ring: jax.Array    # (8, 7) [p_w(3), v_w(3), t_sample(1)]
     ball_obs_p: jax.Array       # (3,) latest delayed world ball pos
     ball_obs_v: jax.Array       # (3,) latest delayed world ball vel
     ball_obs_t: jax.Array       # scalar timestamp of delayed sample
-    prev_hist_ball_v_w: jax.Array  # (3,) age-compensated world ball vel at previous 20 Hz history push
-    # Mid-episode non-stationary perturbation tick (99999 = disabled)
+    # Mid-episode non-stationary perturbation & mid-flight visual occlusion ticks (99999 = disabled)
     shift_tick: jax.Array       # int32
-    # Continuous 20 Hz strided cross-bounce interaction history ring (32 x 43)
+    occ_start_tick: jax.Array   # int32
+    occ_end_tick: jax.Array     # int32
+    # Continuous 20 Hz strided raw trajectory history ring (32 x 33)
     hist_buf: jax.Array         # (HIST_LEN, HIST_FEAT_DIM)
     # Simulator-side hit/outcome bookkeeping (ONLY used for training reward, never actor obs!)
     in_contact: jax.Array       # bool
@@ -142,7 +144,7 @@ class DirectJointVelJuggleEnv:
         *,
         enable_dr: bool = True,
         episode_s: float = 8.0,
-        max_bias_deg: float = 3.5,
+        max_bias_deg: float = 5.5,
         mobile_prob: float = 0.80,
         ref_err_horizon_s: float = 0.025,
     ) -> None:
@@ -205,26 +207,32 @@ class DirectJointVelJuggleEnv:
                 lag_steps=jnp.int32(0),
                 obs_bias=jnp.zeros(3, dtype=jnp.float32),
                 sway_scale=jnp.float32(1.0),
+                aero_acc_xy=jnp.zeros(2, dtype=jnp.float32),
             )
-        k1, k2, k3, k4, k5, k6, k7, k8, k9 = jax.random.split(rng, 9)
-        # Uniform over bias disk (15% near zero so nominal 0 deg stays razor-sharp)
+        k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12 = jax.random.split(rng, 12)
+        # Uniform over bias disk up to max_bias_rad (12% zero so nominal stays razor-sharp)
         u_zero = jax.random.uniform(k1)
         ang = jax.random.uniform(k2, minval=0.0, maxval=2.0 * math.pi)
         rad = jnp.where(
-            u_zero < 0.15,
+            u_zero < 0.12,
             jnp.float32(0.0),
             self.max_bias_rad * jnp.sqrt(jax.random.uniform(k3, minval=0.0, maxval=1.0)),
         )
         m_roll = rad * jnp.cos(ang)
         m_pitch = rad * jnp.sin(ang)
 
-        # Broad restitution / ball-swap DR: dampratio delta in [-0.050, +0.085] -> e in [0.53, 0.81]
-        dampratio = jnp.float32(self.nom_dampratio) + jax.random.uniform(k4, minval=-0.050, maxval=0.085)
-        friction = jnp.float32(self.nom_friction) + jax.random.uniform(k5, minval=-0.07, maxval=0.10)
-        pd_scale = jax.random.uniform(k6, minval=0.86, maxval=1.14)
-        lag_steps = jax.random.randint(k7, shape=(), minval=0, maxval=3, dtype=jnp.int32)
+        # Broad restitution / ball-swap DR: dampratio delta in [-0.060, +0.095] -> e in [0.50, 0.84]
+        dampratio = jnp.float32(self.nom_dampratio) + jax.random.uniform(k4, minval=-0.060, maxval=0.095)
+        friction = jnp.float32(self.nom_friction) + jax.random.uniform(k5, minval=-0.08, maxval=0.12)
+        pd_scale = jax.random.uniform(k6, minval=0.74, maxval=1.24)
+        lag_steps = jax.random.randint(k7, shape=(), minval=0, maxval=4, dtype=jnp.int32)  # 0..15 ms
         obs_bias = jax.random.uniform(k8, shape=(3,), minval=-0.003, maxval=0.003)
-        sway_scale = jax.random.uniform(k9, minval=0.65, maxval=1.65)
+        sway_scale = jax.random.uniform(k9, minval=0.65, maxval=1.85)
+        # Unmodeled lateral aerodynamic / spin / Magnus acceleration disk up to 1.0 m/s^2 (20% zero)
+        u_aero = jax.random.uniform(k10)
+        ang_a = jax.random.uniform(k11, minval=0.0, maxval=2.0 * math.pi)
+        mag_a = jnp.where(u_aero < 0.20, jnp.float32(0.0), jnp.float32(1.0) * jnp.sqrt(jax.random.uniform(k12)))
+        aero_acc_xy = jnp.array([mag_a * jnp.cos(ang_a), mag_a * jnp.sin(ang_a)], dtype=jnp.float32)
         return EnvDRParams(
             mount_roll=m_roll,
             mount_pitch=m_pitch,
@@ -234,6 +242,7 @@ class DirectJointVelJuggleEnv:
             lag_steps=lag_steps,
             obs_bias=obs_bias,
             sway_scale=sway_scale,
+            aero_acc_xy=aero_acc_xy,
         )
 
     def make_env_mjx_model(self, dr: EnvDRParams):
@@ -257,19 +266,21 @@ class DirectJointVelJuggleEnv:
         )
 
     def encode_privileged(self, dr: EnvDRParams) -> jax.Array:
-        """10-D normalized privileged physical vector e_phys."""
+        """12-D normalized privileged physical vector e_phys."""
         return jnp.array(
             [
-                dr.mount_roll / math.radians(3.5),
-                dr.mount_pitch / math.radians(3.5),
-                (dr.dampratio - self.nom_dampratio) / 0.06,
-                (dr.friction - self.nom_friction) / 0.08,
-                (dr.pd_scale - 1.0) / 0.14,
-                dr.lag_steps.astype(jnp.float32) / 2.0,
-                (dr.sway_scale - 1.0) / 0.50,
+                dr.mount_roll / math.radians(5.0),
+                dr.mount_pitch / math.radians(5.0),
+                (dr.dampratio - self.nom_dampratio) / 0.08,
+                (dr.friction - self.nom_friction) / 0.10,
+                (dr.pd_scale - 1.0) / 0.25,
+                dr.lag_steps.astype(jnp.float32) / 3.0,
+                (dr.sway_scale - 1.0) / 0.60,
                 dr.obs_bias[0] / 0.003,
                 dr.obs_bias[1] / 0.003,
                 dr.obs_bias[2] / 0.003,
+                dr.aero_acc_xy[0] / 1.0,
+                dr.aero_acc_xy[1] / 1.0,
             ],
             dtype=jnp.float32,
         )
@@ -282,7 +293,7 @@ class DirectJointVelJuggleEnv:
         k1, k2, k3 = jax.random.split(rng, 3)
         tx = jax.random.uniform(k1, minval=-0.105, maxval=0.105)
         ty = jax.random.uniform(k2, minval=-0.560, maxval=-0.405)
-        t_fl = jax.random.uniform(k3, minval=0.44, maxval=0.64)
+        t_fl = jax.random.uniform(k3, minval=0.40, maxval=0.72)
         return jnp.array([tx, ty], dtype=jnp.float32), t_fl
 
     def _ballistic_intercept_body(
@@ -430,8 +441,9 @@ class DirectJointVelJuggleEnv:
         v_pad_b = self._world_to_body_vec(cvel_w - v_pad_base_w, psi)
 
         # Causal age-compensated ball observation in current base frame (identical across ALL policies!)
+        # Propagates cleanly up to 0.20 s through variable delay, frame drops, and brief mid-flight occlusions.
         t_now = state.step_idx.astype(jnp.float32) * jnp.float32(self.control_dt)
-        obs_age = jnp.clip(t_now - state.ball_obs_t, 0.0, 0.04)
+        obs_age = jnp.clip(t_now - state.ball_obs_t, 0.0, 0.20)
         sp_o = jnp.linalg.norm(state.ball_obs_v)
         a_o = jnp.array(
             [
@@ -449,21 +461,6 @@ class DirectJointVelJuggleEnv:
             [state.base_vx - state.base_wz * p_ball_obs_b[1], state.base_vy + state.base_wz * p_ball_obs_b[0], 0.0],
             dtype=jnp.float32,
         )
-
-        # Causal 1-frame free-flight velocity innovation over dt_h = 50 ms (zero contact trigger!)
-        dt_h = jnp.float32(HIST_STRIDE * self.control_dt)
-        v_prev_w = state.prev_hist_ball_v_w
-        sp_prev = jnp.linalg.norm(v_prev_w)
-        a_prev = jnp.array(
-            [
-                -jnp.float32(self.cd) * sp_prev * v_prev_w[0],
-                -jnp.float32(self.cd) * sp_prev * v_prev_w[1],
-                -jnp.float32(self.g) - jnp.float32(self.cd) * sp_prev * v_prev_w[2],
-            ],
-            dtype=jnp.float32,
-        )
-        v_free_pred_w = v_prev_w + a_prev * dt_h
-        dv_imp_b = jnp.clip(self._world_to_body_vec(v_ball_now_w - v_free_pred_w, psi), -8.0, 8.0) / 4.0
 
         # Analytical ballistic intercept & desired launch velocity (deployable, zero IK)
         p_hit_xy, ttc = self._ballistic_intercept_body(p_ball_obs_b, v_ball_obs_b)
@@ -484,36 +481,34 @@ class DirectJointVelJuggleEnv:
                 (p_ball_obs_b - self.nom_xyz) * 3.0,                          # 3
                 v_ball_obs_b / 3.0,                                           # 3
                 (p_ball_obs_b - p_pad_b) * 5.0,                               # 3
-                jnp.array([obs_age / 0.05], dtype=jnp.float32),               # 1
+                jnp.array([obs_age / 0.15], dtype=jnp.float32),               # 1
                 v_base,                                                       # 3
                 (p_hit_xy - self.nom_xyz[:2]) * 5.0,                          # 2
                 jnp.array([ttc / 0.5], dtype=jnp.float32),                    # 1
                 (state.target_next_xy - self.nom_xyz[:2]) * 5.0,              # 2
-                jnp.array([(state.target_T - 0.52) / 0.10], dtype=jnp.float32),  # 1
+                jnp.array([(state.target_T - 0.52) / 0.12], dtype=jnp.float32),  # 1
                 v_out_des_b - jnp.array([0.0, 0.0, 2.55], dtype=jnp.float32), # 3
             ]
         )
 
-        # 43-D continuous interaction history frame:
-        #   cols 0:9  = exteroceptive ball pos/vel + causal 3D impulse innovation (masked to 0 for Proprio-RMA)
-        #   cols 9:43 = proprioceptive arm/FK/base + commanded ballistic intent + obs age
+        # Pure 33-D raw deployable trajectory history (zero hand-crafted impulse formulas, zero contact triggers!):
+        #   cols 0:6  = ball pos & vel in body frame (exteroceptive; masked to 0 for proprio-only ablation)
+        #   cols 6:33 = nominal FK pose/normal, joint pos, prev action, base twist, launch intent, obs age
         hist_frame = jnp.concatenate(
             [
-                (p_ball_obs_b - self.nom_xyz) * 3.0,                              # 0:3  age-comp ball pos
-                v_ball_obs_b / 3.0,                                               # 3:6  age-comp ball vel
-                dv_imp_b,                                                         # 6:9  causal 3D impulse innovation
-                (p_pad_b - self.nom_xyz) * 5.0,                                   # 9:12 nominal FK pad pos
-                (n_pad_b - jnp.array([0.0, 0.0, 1.0], dtype=jnp.float32)) * 5.0,  # 12:15 nominal FK pad normal
-                q - self.q_nom,                                                   # 15:22 q
-                dq / self.vmax,                                                   # 22:29 dq
-                state.prev_action,                                                # 29:36 prev_action
-                v_base,                                                           # 36:39 base twist
-                v_out_des_b - jnp.array([0.0, 0.0, 2.55], dtype=jnp.float32),     # 39:42 commanded ballistic intent
-                jnp.array([obs_age / 0.05], dtype=jnp.float32),                   # 42:43 obs age
+                (p_ball_obs_b - self.nom_xyz) * 3.0,                              # 0:3  ball pos
+                v_ball_obs_b / 3.0,                                               # 3:6  ball vel
+                (p_pad_b - self.nom_xyz) * 5.0,                                   # 6:9  nominal FK pad pos
+                (n_pad_b - jnp.array([0.0, 0.0, 1.0], dtype=jnp.float32)) * 5.0,  # 9:12 nominal FK pad normal
+                q - self.q_nom,                                                   # 12:19 q
+                state.prev_action,                                                # 19:26 prev_action
+                v_base,                                                           # 26:29 base twist
+                v_out_des_b - jnp.array([0.0, 0.0, 2.55], dtype=jnp.float32),     # 29:32 commanded launch intent
+                jnp.array([obs_age / 0.15], dtype=jnp.float32),                   # 32:33 obs age
             ]
         )
 
-        # Privileged state for Critic
+        # Privileged state for Critic (77-D)
         priv = self.encode_privileged(state.dr)
         p_ball_true_b = self._world_to_body_pos(d.qpos[self.ball_q : self.ball_q + 3], bx, by, psi)
         v_ball_true_b = self._world_to_body_vec(d.qvel[self.ball_dq : self.ball_dq + 3], psi) - jnp.array(
@@ -522,7 +517,7 @@ class DirectJointVelJuggleEnv:
         )
         critic_extra = jnp.concatenate([(p_ball_true_b - p_ball_obs_b) * 10.0, (v_ball_true_b - v_ball_obs_b) * 2.0])
         critic_obs = jnp.concatenate([actor_obs, priv, critic_extra])
-        return actor_obs, critic_obs, priv, hist_frame, v_ball_now_w
+        return actor_obs, critic_obs, priv, hist_frame
 
     # ------------------------------------------------------------------
     # Reset & Step
@@ -537,13 +532,13 @@ class DirectJointVelJuggleEnv:
         kq1, kq2 = jax.random.split(k_q)
         q0 = jnp.clip(self.q_nom + jax.random.uniform(kq1, (7,), minval=-0.04, maxval=0.04), self.q_min, self.q_max)
 
-        # Initial ball above paddle descending cleanly so Bounce 1 occurs within ~0.2-0.35 s
-        kb1, kb2, kb3 = jax.random.split(k_b, 3)
-        bx0 = self.nom_xyz[0] + jax.random.uniform(kb1, minval=-0.055, maxval=0.055)
-        by0 = self.nom_xyz[1] + jax.random.uniform(kb2, minval=-0.055, maxval=0.055)
-        bz0 = self.nom_xyz[2] + jax.random.uniform(kb3, minval=0.22, maxval=0.40)
-        bvx0 = jax.random.uniform(kb1, minval=-0.18, maxval=0.18)
-        bvy0 = jax.random.uniform(kb2, minval=-0.18, maxval=0.18)
+        # Initial ball above paddle descending cleanly (wider off-center agile intercepts!)
+        kb1, kb2, kb3, kb4, kb5 = jax.random.split(k_b, 5)
+        bx0 = self.nom_xyz[0] + jax.random.uniform(kb1, minval=-0.080, maxval=0.080)
+        by0 = self.nom_xyz[1] + jax.random.uniform(kb2, minval=-0.080, maxval=0.080)
+        bz0 = self.nom_xyz[2] + jax.random.uniform(kb3, minval=0.22, maxval=0.42)
+        bvx0 = jax.random.uniform(kb4, minval=-0.32, maxval=0.32)
+        bvy0 = jax.random.uniform(kb5, minval=-0.32, maxval=0.32)
         bvz0 = jax.random.uniform(kb3, minval=-1.0, maxval=0.5)
 
         qpos = d.qpos.at[self.base_q].set(jnp.zeros(5, dtype=jnp.float32))
@@ -576,13 +571,23 @@ class DirectJointVelJuggleEnv:
         man_phase = jax.random.uniform(km2, (3,), minval=0.0, maxval=2.0 * math.pi)
         man_t0 = jax.random.uniform(km3, minval=0.35, maxval=1.40)
         man_sharp = jax.random.uniform(km6, minval=1.0, maxval=2.8)
-        # 25% of DR episodes experience a mid-episode non-stationary shift in bias/restitution
-        do_shift_ep = self.enable_dr & (jax.random.uniform(km7) < 0.25)
+        # 30% of DR episodes experience a mid-episode non-stationary shift (bias/restitution/aero)
+        km8, km9 = jax.random.split(km7)
+        do_shift_ep = self.enable_dr & (jax.random.uniform(km8) < 0.30)
         shift_tick = jnp.where(
             do_shift_ep,
-            jax.random.randint(km6, shape=(), minval=560, maxval=960, dtype=jnp.int32),
+            jax.random.randint(km6, shape=(), minval=500, maxval=960, dtype=jnp.int32),
             jnp.int32(99999),
         )
+        # 25% of DR episodes experience a 120-180 ms mid-flight visual occlusion blackout
+        do_occ_ep = self.enable_dr & (jax.random.uniform(km9) < 0.25)
+        occ_start = jnp.where(
+            do_occ_ep,
+            jax.random.randint(km8, shape=(), minval=360, maxval=1100, dtype=jnp.int32),
+            jnp.int32(99999),
+        )
+        occ_len = jax.random.randint(km9, shape=(), minval=24, maxval=37, dtype=jnp.int32)  # 120..180 ms
+        occ_end = occ_start + occ_len
 
         target_xy, target_T = self._sample_target(k_tgt)
         p_ball0 = jnp.array([bx0, by0, bz0], dtype=jnp.float32) + dr.obs_bias
@@ -606,16 +611,17 @@ class DirectJointVelJuggleEnv:
             man_t0=man_t0,
             man_sharp=man_sharp,
             q_ref=q0,
-            ctrl_ring=jnp.tile(q0[None, :], (3, 1)),
+            ctrl_ring=jnp.tile(q0[None, :], (4, 1)),
             prev_action=jnp.zeros(7, dtype=jnp.float32),
             target_next_xy=target_xy,
             target_T=target_T,
-            ball_obs_ring=jnp.tile(obs_entry[None, :], (6, 1)),
+            ball_obs_ring=jnp.tile(obs_entry[None, :], (8, 1)),
             ball_obs_p=p_ball0,
             ball_obs_v=v_ball0,
             ball_obs_t=jnp.float32(0.0),
-            prev_hist_ball_v_w=v_ball0,
             shift_tick=shift_tick,
+            occ_start_tick=occ_start,
+            occ_end_tick=occ_end,
             hist_buf=jnp.zeros((HIST_LEN, HIST_FEAT_DIM), dtype=jnp.float32),
             in_contact=jnp.bool_(False),
             last_hit_tick=jnp.int32(-100),
@@ -634,7 +640,7 @@ class DirectJointVelJuggleEnv:
             ep_apex_sum=jnp.float32(0.0),
             rng=k_next,
         )
-        actor_obs, critic_obs, priv, hist_frame, _ = self.build_obs(state)
+        actor_obs, critic_obs, priv, hist_frame = self.build_obs(state)
         state = state._replace(hist_buf=jnp.tile(hist_frame[None, :], (HIST_LEN, 1)))
         return state, mjx_m, actor_obs, critic_obs, priv
 
@@ -648,7 +654,7 @@ class DirectJointVelJuggleEnv:
         dt = jnp.float32(self.control_dt)
         b = self.cfg.base
 
-        # 0. Optional mid-episode non-stationary shift in mounting bias / restitution (25% of DR episodes)
+        # 0. Optional mid-episode non-stationary shift in mounting bias / restitution / aero force (30% of DR episodes)
         do_shift = (state.step_idx == state.shift_tick) & jnp.bool_(self.enable_dr)
         dr_fresh = self.sample_dr(k_shift)
         dr_active = EnvDRParams(
@@ -660,6 +666,7 @@ class DirectJointVelJuggleEnv:
             lag_steps=state.dr.lag_steps,
             obs_bias=state.dr.obs_bias,
             sway_scale=state.dr.sway_scale,
+            aero_acc_xy=jnp.where(do_shift, dr_fresh.aero_acc_xy, state.dr.aero_acc_xy),
         )
         mjx_m_shifted = self.make_env_mjx_model(dr_active)
         mjx_m = jax.tree_util.tree_map(lambda a_, b_: jnp.where(do_shift, a_, b_), mjx_m_shifted, mjx_m)
@@ -708,11 +715,16 @@ class DirectJointVelJuggleEnv:
         ctrl_vec = state.mjx_data.ctrl.at[self.base_act].set(base_ctrl).at[self.arm_act].set(q_cmd_active)
         d0 = state.mjx_data.replace(ctrl=ctrl_vec)
 
+        aero_f = jnp.array(
+            [self.cfg.ball.mass_kg * dr_active.aero_acc_xy[0], self.cfg.ball.mass_kg * dr_active.aero_acc_xy[1], 0.0],
+            dtype=jnp.float32,
+        )
+
         def _substep(carry, _):
             dd, touched = carry
             v_b = dd.qvel[self.ball_dq : self.ball_dq + 3]
             sp = jnp.linalg.norm(v_b)
-            drag_f = -jnp.float32(self.cfg.ball.mass_kg * self.cd) * sp * v_b
+            drag_f = -jnp.float32(self.cfg.ball.mass_kg * self.cd) * sp * v_b + aero_f
             xfrc = dd.xfrc_applied.at[self.ids["ball_body"], :3].set(drag_f)
             dd = dd.replace(xfrc_applied=xfrc)
             dd = mjx.step(mjx_m, dd)
@@ -726,7 +738,7 @@ class DirectJointVelJuggleEnv:
 
         (d_next, contact_now), _ = jax.lax.scan(_substep, (d0, jnp.bool_(False)), None, length=self.n_substeps)
 
-        # 4. Update delayed asynchronous 90.9 Hz noisy ball observation with realistic 5-20 ms jitter & drops
+        # 4. Update delayed asynchronous noisy ball observation with 5-30 ms jitter, dropouts & brief occlusions
         step_n = state.step_idx + jnp.int32(1)
         t_next = step_n.astype(jnp.float32) * dt
         p_ball_w = d_next.qpos[self.ball_q : self.ball_q + 3]
@@ -735,10 +747,10 @@ class DirectJointVelJuggleEnv:
         ko1, ko2, ko3, ko4 = jax.random.split(k_obs, 4)
         p_noisy = p_ball_w + dr_active.obs_bias + jax.random.normal(ko1, (3,)) * jnp.float32(self.cfg.dist.obs_pos_noise_std_m)
         v_noisy = v_ball_w + jax.random.normal(ko2, (3,)) * jnp.float32(0.028)
-        # Asynchronous ~90.9 Hz capture rate (p=0.455 per 5 ms tick, with occasional 1-2 frame drops)
+        in_occ = (step_n >= state.occ_start_tick) & (step_n <= state.occ_end_tick)
         if self.enable_dr:
-            do_cam = jax.random.uniform(ko3) < jnp.float32(0.44)
-            delay_idx = jax.random.randint(ko4, shape=(), minval=1, maxval=5, dtype=jnp.int32)  # 5..20 ms jitter
+            do_cam = (~in_occ) & (jax.random.uniform(ko3) < jnp.float32(0.40))
+            delay_idx = jax.random.randint(ko4, shape=(), minval=1, maxval=7, dtype=jnp.int32)  # 5..30 ms jitter
         else:
             do_cam = (step_n % jnp.int32(2)) == jnp.int32(0)
             delay_idx = jnp.int32(2)  # 10 ms nominal
@@ -746,8 +758,7 @@ class DirectJointVelJuggleEnv:
         newest = jnp.where(do_cam, new_entry, state.ball_obs_ring[0])
         ball_obs_ring_n = jnp.concatenate([newest[None, :], state.ball_obs_ring[:-1]], axis=0)
         delayed_entry = ball_obs_ring_n[delay_idx]
-        # Monotonic causal camera queue (never regress timestamp when delay jitters!)
-        is_newer = delayed_entry[6] >= state.ball_obs_t
+        is_newer = (~in_occ) & (delayed_entry[6] >= state.ball_obs_t)
         ball_obs_p_n = jnp.where(is_newer, delayed_entry[:3], state.ball_obs_p)
         ball_obs_v_n = jnp.where(is_newer, delayed_entry[3:6], state.ball_obs_v)
         ball_obs_t_n = jnp.where(is_newer, delayed_entry[6], state.ball_obs_t)
@@ -776,8 +787,8 @@ class DirectJointVelJuggleEnv:
         )
         flight_apex_pre = jnp.maximum(state.flight_apex_z, p_ball_b[2])
 
-        # Rising contact edge with refractory period > 0.28 s (56 ticks) AND genuine airborne apex
-        airborne_ok = (state.hit_count == jnp.int32(0)) | (flight_apex_pre >= self.nom_xyz[2] + 0.16)
+        # Rising contact edge with refractory period > 0.28 s (56 ticks) AND genuine airborne apex (supports T=0.40s doorways!)
+        airborne_ok = (state.hit_count == jnp.int32(0)) | (flight_apex_pre >= self.nom_xyz[2] + 0.13)
         hit_edge = contact_now & (~state.in_contact) & (ticks_since_hit >= jnp.int32(56)) & airborne_ok
 
         # Light dense shaping (cannot exceed ~0.16/tick, completely dominated by ballistic hit rewards!)
@@ -809,7 +820,7 @@ class DirectJointVelJuggleEnv:
 
         # Dominant landing outcome reward at Hit k+1 (strictly requires true high ballistic flight!)
         prev_T_actual = ticks_since_hit.astype(jnp.float32) * dt
-        valid_landing = hit_edge & (state.hit_count > jnp.int32(0)) & (prev_T_actual >= 0.30) & (flight_apex_pre >= self.nom_xyz[2] + 0.17)
+        valid_landing = hit_edge & (state.hit_count > jnp.int32(0)) & (prev_T_actual >= 0.28) & (flight_apex_pre >= self.nom_xyz[2] + 0.14)
         land_err = jnp.linalg.norm(p_ball_b[:2] - state.hit_target_xy)
         T_err = jnp.abs(prev_T_actual - state.hit_target_T)
         r_land = jnp.where(
@@ -818,12 +829,21 @@ class DirectJointVelJuggleEnv:
             jnp.float32(0.0),
         )
 
-        # Dominant post-impact ballistic launch reward checked 25 ms (5 ticks) after hit_edge
+        # Dominant post-impact ballistic launch reward checked 25 ms (5 ticks) after hit_edge.
+        # Compensates privileged aerodynamic lateral drift (-0.5 * a_aero * T) in the reward ONLY so
+        # r_vout and r_land agree 100% under unmodeled spin/wind (actor stays strictly blind to aero!).
         do_vout_check = state.pending_vout_check & ((step_n - state.last_hit_tick) == jnp.int32(5))
-        v_ball_at_hit_w = v_ball_w + jnp.array([0.0, 0.0, self.g * 0.025], dtype=jnp.float32)
+        v_ball_at_hit_w = v_ball_w + jnp.array(
+            [-dr_active.aero_acc_xy[0] * 0.025, -dr_active.aero_acc_xy[1] * 0.025, self.g * 0.025],
+            dtype=jnp.float32,
+        )
         v_out_actual_hit_b = self._world_to_body_vec(v_ball_at_hit_w, state.hit_base_psi)
-        good_upward = v_out_actual_hit_b[2] > 1.85
-        vout_err = jnp.linalg.norm(v_out_actual_hit_b - state.hit_vout_des_body)
+        aero_comp_b = self._world_to_body_vec(
+            jnp.array([-0.5 * dr_active.aero_acc_xy[0] * state.hit_target_T, -0.5 * dr_active.aero_acc_xy[1] * state.hit_target_T, 0.0], dtype=jnp.float32),
+            state.hit_base_psi,
+        )
+        good_upward = v_out_actual_hit_b[2] > 1.65
+        vout_err = jnp.linalg.norm(v_out_actual_hit_b - (state.hit_vout_des_body + aero_comp_b))
         r_vout = jnp.where(
             do_vout_check & good_upward,
             4.0 + 12.0 * jnp.exp(-0.5 * (vout_err / 0.20) ** 2),
@@ -858,7 +878,7 @@ class DirectJointVelJuggleEnv:
             (state.hit_count > jnp.int32(0))
             & ((step_n - last_hit_tick_n) > jnp.int32(24))
             & (v_ball_b[2] < -0.15)
-            & (flight_apex_n < self.nom_xyz[2] + 0.16)
+            & (flight_apex_n < self.nom_xyz[2] + 0.13)
         )
         failed = out_ws | stuck_on_pad | weak_bounce
         timeout = step_n >= jnp.int32(self.max_steps)
@@ -867,7 +887,7 @@ class DirectJointVelJuggleEnv:
         r_alive = jnp.where(failed, jnp.float32(-6.0), jnp.float32(0.015))
         reward = r_alive + r_xy + r_z + r_up + r_reg + r_land + r_vout
 
-        # Assemble next state & push strided 20 Hz interaction history frame (NO contact trigger!)
+        # Assemble next state & push strided 20 Hz raw trajectory history frame (NO contact trigger!)
         next_state = EnvState(
             mjx_data=d_next,
             dr=dr_active,
@@ -893,8 +913,9 @@ class DirectJointVelJuggleEnv:
             ball_obs_p=ball_obs_p_n,
             ball_obs_v=ball_obs_v_n,
             ball_obs_t=ball_obs_t_n,
-            prev_hist_ball_v_w=state.prev_hist_ball_v_w,
             shift_tick=state.shift_tick,
+            occ_start_tick=state.occ_start_tick,
+            occ_end_tick=state.occ_end_tick,
             hist_buf=state.hist_buf,
             in_contact=contact_now,
             last_hit_tick=last_hit_tick_n,
@@ -913,12 +934,11 @@ class DirectJointVelJuggleEnv:
             ep_apex_sum=state.ep_apex_sum + jnp.where(valid_landing, flight_apex_pre - self.nom_xyz[2], jnp.float32(0.0)),
             rng=rng,
         )
-        actor_obs, critic_obs, priv, hist_frame, v_ball_now_w = self.build_obs(next_state)
+        actor_obs, critic_obs, priv, hist_frame = self.build_obs(next_state)
         push_hist = (step_n % jnp.int32(HIST_STRIDE)) == jnp.int32(0)
         hist_shifted = jnp.concatenate([next_state.hist_buf[1:], hist_frame[None, :]], axis=0)
         next_state = next_state._replace(
             hist_buf=jnp.where(push_hist, hist_shifted, next_state.hist_buf),
-            prev_hist_ball_v_w=jnp.where(push_hist, v_ball_now_w, next_state.prev_hist_ball_v_w),
         )
 
         info = {

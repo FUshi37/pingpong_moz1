@@ -1,0 +1,28 @@
+{
+  "inter_hist": {
+    "n_samples": 194,
+    "cv5_r2": {
+      "mount_roll_deg": 0.5355,
+      "mount_pitch_deg": 0.6675,
+      "dampratio_delta": 0.5869,
+      "aero_acc_x": 0.3641,
+      "aero_acc_y": 0.4892
+    }
+  },
+  "isolated_bias_restitution": {
+    "n_samples": 120,
+    "cv5_r2": {
+      "mount_roll_deg": 0.9893,
+      "mount_pitch_deg": 0.9859,
+      "dampratio_delta": 0.6183
+    }
+  },
+  "isolated_aero_restitution": {
+    "n_samples": 120,
+    "cv5_r2": {
+      "dampratio_delta": 0.6973,
+      "aero_acc_x": 0.9814,
+      "aero_acc_y": 0.9881
+    }
+  }
+}
