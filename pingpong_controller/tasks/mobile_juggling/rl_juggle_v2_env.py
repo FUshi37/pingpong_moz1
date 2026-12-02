@@ -34,6 +34,7 @@ from .model import build_mobile_7dof_model
 
 ACTOR_OBS_DIM = 59
 PRIV_DIM = 12
+PHYS_ID_DIM = 5        # [mount_roll, mount_pitch, aero_body_x, aero_body_y, dampratio_delta]
 CRITIC_EXTRA_DIM = 6   # true ball pos/vel error in base frame
 CRITIC_OBS_DIM = ACTOR_OBS_DIM + PRIV_DIM + CRITIC_EXTRA_DIM  # 77
 ACT_DIM = 7
@@ -145,12 +146,14 @@ class DirectJointVelJuggleEnv:
         enable_dr: bool = True,
         episode_s: float = 8.0,
         max_bias_deg: float = 5.5,
+        max_aero_acc: float = 1.35,
         mobile_prob: float = 0.80,
         ref_err_horizon_s: float = 0.025,
     ) -> None:
         self.cfg = cfg
         self.enable_dr = bool(enable_dr)
         self.max_bias_rad = math.radians(max_bias_deg)
+        self.max_aero_acc = float(max_aero_acc)
         self.mobile_prob = float(mobile_prob)
         self.control_dt = 0.005          # 200 Hz exact match with deployment
         self.n_substeps = 5              # 5 * 1 ms = 5 ms
@@ -228,10 +231,10 @@ class DirectJointVelJuggleEnv:
         lag_steps = jax.random.randint(k7, shape=(), minval=0, maxval=4, dtype=jnp.int32)  # 0..15 ms
         obs_bias = jax.random.uniform(k8, shape=(3,), minval=-0.003, maxval=0.003)
         sway_scale = jax.random.uniform(k9, minval=0.65, maxval=1.85)
-        # Unmodeled lateral aerodynamic / spin / Magnus acceleration disk up to 1.0 m/s^2 (20% zero)
+        # Unmodeled lateral aerodynamic / spin / Magnus acceleration disk up to max_aero_acc (20% zero)
         u_aero = jax.random.uniform(k10)
         ang_a = jax.random.uniform(k11, minval=0.0, maxval=2.0 * math.pi)
-        mag_a = jnp.where(u_aero < 0.20, jnp.float32(0.0), jnp.float32(1.0) * jnp.sqrt(jax.random.uniform(k12)))
+        mag_a = jnp.where(u_aero < 0.20, jnp.float32(0.0), jnp.float32(self.max_aero_acc) * jnp.sqrt(jax.random.uniform(k12)))
         aero_acc_xy = jnp.array([mag_a * jnp.cos(ang_a), mag_a * jnp.sin(ang_a)], dtype=jnp.float32)
         return EnvDRParams(
             mount_roll=m_roll,
@@ -941,6 +944,29 @@ class DirectJointVelJuggleEnv:
             hist_buf=jnp.where(push_hist, hist_shifted, next_state.hist_buf),
         )
 
+        # 5-D body-frame physical identification target for joint linear decoder g_omega(z_t) -> upper BiSync-CoPlan
+        c_p = jnp.cos(psi_n)
+        s_p = jnp.sin(psi_n)
+        aero_bx = c_p * dr_active.aero_acc_xy[0] + s_p * dr_active.aero_acc_xy[1]
+        aero_by = -s_p * dr_active.aero_acc_xy[0] + c_p * dr_active.aero_acc_xy[1]
+        phys_id_target = jnp.array(
+            [
+                dr_active.mount_roll / math.radians(5.0),
+                dr_active.mount_pitch / math.radians(5.0),
+                aero_bx / 1.0,
+                aero_by / 1.0,
+                (dr_active.dampratio - self.nom_dampratio) / 0.08,
+            ],
+            dtype=jnp.float32,
+        )
+        # Observability mask matching Proposition 2: flight curvature after 0.20s, contact bias/restitution after 1st hit
+        aero_obs_ok = (step_n >= jnp.int32(40)).astype(jnp.float32)
+        contact_obs_ok = (hit_count_n >= jnp.int32(1)).astype(jnp.float32)
+        phys_id_mask = jnp.array(
+            [contact_obs_ok, contact_obs_ok, aero_obs_ok, aero_obs_ok, contact_obs_ok],
+            dtype=jnp.float32,
+        )
+
         info = {
             "ep_return": next_state.ep_return,
             "hit_count": next_state.hit_count,
@@ -949,6 +975,8 @@ class DirectJointVelJuggleEnv:
             "apex_sum": next_state.ep_apex_sum,
             "dropped": failed,
             "timed_out": timeout & (~failed),
+            "phys_id_target": phys_id_target,
+            "phys_id_mask": phys_id_mask,
         }
 
         # Auto-reset finished environments cleanly inside jit

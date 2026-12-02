@@ -33,6 +33,7 @@ from .rl_juggle_v2_env import (
     HIST_BALL_COLS,
     HIST_FEAT_DIM,
     HIST_LEN,
+    PHYS_ID_DIM,
     PRIV_DIM,
     DirectJointVelJuggleEnv,
 )
@@ -79,12 +80,16 @@ def init_params(rng: jax.Array, use_history: bool, hidden: int = 256) -> Dict[st
         },
     }
     if use_history:
-        # Lightweight 3-layer 1D-TCN over (32, 43) @ 20 Hz -> 16-D latent
+        # Lightweight 3-layer 1D-TCN over (32, 33) @ 20 Hz -> 16-D latent + 85-param linear physics decoder head
         params["enc"] = {
             "c1": {"w": _ortho_init(keys[6], (5, HIST_FEAT_DIM, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
             "c2": {"w": _ortho_init(keys[7], (5, 64, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
             "c3": {"w": _ortho_init(keys[8], (3, 64, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
             "fc": {"w": _ortho_init(keys[9], (64 * 2, LATENT_DIM), 1.0), "b": jnp.zeros(LATENT_DIM, dtype=jnp.float32)},
+        }
+        params["id_head"] = {
+            "w": _ortho_init(keys[10], (LATENT_DIM, PHYS_ID_DIM), 0.5),
+            "b": jnp.zeros(PHYS_ID_DIM, dtype=jnp.float32),
         }
     return params
 
@@ -115,18 +120,19 @@ def actor_forward_jax(
     obs: jax.Array,
     hist: jax.Array,
     use_history: bool,
-) -> Tuple[jax.Array, jax.Array]:
+) -> Tuple[jax.Array, jax.Array, jax.Array]:
     if use_history:
         z = encode_history_jax(params["enc"], hist)
         x = jnp.concatenate([obs, z], axis=-1)
     else:
+        z = jnp.zeros((obs.shape[0], LATENT_DIM), dtype=jnp.float32)
         x = obs
     pi = params["pi"]
     x = jnp.tanh(x @ pi["l1"]["w"] + pi["l1"]["b"])
     x = jnp.tanh(x @ pi["l2"]["w"] + pi["l2"]["b"])
     mean = x @ pi["out"]["w"] + pi["out"]["b"]
     log_std = jnp.clip(pi["log_std"], -2.2, 0.3)
-    return mean, log_std
+    return mean, log_std, z
 
 
 def critic_forward_jax(params: Dict[str, Any], cobs: jax.Array) -> jax.Array:
@@ -197,6 +203,35 @@ class NumpyDirectJointPolicy:
         z = np.tanh(pooled @ enc["fc"]["w"] + enc["fc"]["b"]).astype(np.float32)
         self._cached_z = z
         return z
+
+    def decode_physics(self, z: np.ndarray | None = None) -> Dict[str, float]:
+        """Linearly decode 5-D body-frame physical state theta_hat = W_id z_t + b_id for upward BiSync coupling."""
+        if (not self.use_history) or ("id_head" not in self.params):
+            return {
+                "mount_roll_rad": 0.0,
+                "mount_pitch_rad": 0.0,
+                "aero_body_x": 0.0,
+                "aero_body_y": 0.0,
+                "dampratio_delta": 0.0,
+                "e_eff": 0.678,
+            }
+        zv = self._cached_z if z is None else np.asarray(z, dtype=np.float32)
+        head = self.params["id_head"]
+        raw = (zv @ head["w"] + head["b"]).astype(np.float64)
+        mount_roll = float(np.clip(raw[0] * math.radians(5.0), -math.radians(9.5), math.radians(9.5)))
+        mount_pitch = float(np.clip(raw[1] * math.radians(5.0), -math.radians(9.5), math.radians(9.5)))
+        aero_bx = float(np.clip(raw[2] * 1.0, -2.0, 2.0))
+        aero_by = float(np.clip(raw[3] * 1.0, -2.0, 2.0))
+        dr_delta = float(np.clip(raw[4] * 0.08, -0.075, 0.115))
+        e_eff = float(np.clip(0.678 - 1.32 * dr_delta, 0.50, 0.85))
+        return {
+            "mount_roll_rad": mount_roll,
+            "mount_pitch_rad": mount_pitch,
+            "aero_body_x": aero_bx,
+            "aero_body_y": aero_by,
+            "dampratio_delta": dr_delta,
+            "e_eff": e_eff,
+        }
 
     def act(self, actor_obs: np.ndarray, hist_buf: np.ndarray | None = None, recompute_z: bool = True) -> np.ndarray:
         obs_n = np.clip((np.asarray(actor_obs, dtype=np.float32) - self.obs_mean) / self.obs_std, -8.0, 8.0)
@@ -269,8 +304,10 @@ def train(
     clip_eps: float = 0.2,
     ent_coef: float = 0.004,
     vf_coef: float = 0.5,
+    id_coef: float = 0.25,
     seed: int = 42,
-    max_bias_deg: float = 3.2,
+    max_bias_deg: float = 5.5,
+    max_aero_acc: float = 1.35,
     log_every: int = 20,
 ) -> Path:
     assert mode in ("inter_hist", "proprio_rma", "dr_memless", "no_dr"), f"Unknown mode: {mode}"
@@ -280,7 +317,7 @@ def train(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     cfg = load_verified_config()
-    env = DirectJointVelJuggleEnv(cfg, enable_dr=enable_dr, max_bias_deg=max_bias_deg)
+    env = DirectJointVelJuggleEnv(cfg, enable_dr=enable_dr, max_bias_deg=max_bias_deg, max_aero_acc=max_aero_acc)
 
     rng = jax.random.PRNGKey(seed)
     rng, k_param, k_env = jax.random.split(rng, 3)
@@ -333,7 +370,7 @@ def train(
             ao_n = _norm(ao, obs_mean, obs_var)
             co_n = _norm(co, cobs_mean, cobs_var)
             h_in = _mask_hist(st.hist_buf)
-            mean, log_std = actor_forward_jax(params, ao_n, h_in, use_history)
+            mean, log_std, _ = actor_forward_jax(params, ao_n, h_in, use_history)
             std = jnp.exp(log_std)
             act = mean + std * jax.random.normal(k_act, mean.shape, dtype=jnp.float32)
             logp = -0.5 * jnp.sum(((act - mean) / std) ** 2 + 2.0 * log_std + math.log(2.0 * math.pi), axis=-1)
@@ -389,6 +426,8 @@ def train(
         ao_f = _norm(b_ao, obs_mean, obs_var).reshape(B, ACTOR_OBS_DIM)
         co_f = _norm(b_co, cobs_mean, cobs_var).reshape(B, CRITIC_OBS_DIM)
         h_f = b_h.reshape(B, HIST_LEN, HIST_FEAT_DIM) if use_history else jnp.zeros((1, 1, 1), dtype=jnp.float32)
+        id_tgt_f = b_info["phys_id_target"].reshape(B, PHYS_ID_DIM) if use_history else jnp.zeros((1, PHYS_ID_DIM), dtype=jnp.float32)
+        id_msk_f = b_info["phys_id_mask"].reshape(B, PHYS_ID_DIM) if use_history else jnp.zeros((1, PHYS_ID_DIM), dtype=jnp.float32)
         act_f = b_act.reshape(B, ACT_DIM)
         logp_f = b_logp.reshape(B)
         adv_f = adv.reshape(B)
@@ -406,13 +445,15 @@ def train(
                 ao_m = ao_f[idx]
                 co_m = co_f[idx]
                 h_m = h_f[idx] if use_history else h_f
+                id_t_m = id_tgt_f[idx] if use_history else id_tgt_f
+                id_k_m = id_msk_f[idx] if use_history else id_msk_f
                 act_m = act_f[idx]
                 old_lp = logp_f[idx]
                 adv_m = adv_f[idx]
                 ret_m = ret_f[idx]
 
                 def _loss_fn(pp):
-                    mean, log_std = actor_forward_jax(pp, ao_m, h_m, use_history)
+                    mean, log_std, z_m = actor_forward_jax(pp, ao_m, h_m, use_history)
                     std = jnp.exp(log_std)
                     lp = -0.5 * jnp.sum(((act_m - mean) / std) ** 2 + 2.0 * log_std + math.log(2.0 * math.pi), axis=-1)
                     ratio = jnp.exp(lp - old_lp)
@@ -422,13 +463,19 @@ def train(
                     ent = jnp.mean(jnp.sum(log_std + 0.5 * math.log(2.0 * math.pi * math.e), axis=-1))
                     v_pred = critic_forward_jax(pp, co_m)
                     v_loss = 0.5 * jnp.mean((v_pred - ret_m) ** 2)
-                    loss = pg_loss + vf_coef * v_loss - ent_coef * ent
+                    if use_history and id_coef > 0.0:
+                        theta_hat = z_m @ pp["id_head"]["w"] + pp["id_head"]["b"]
+                        id_sq = ((theta_hat - id_t_m) ** 2) * id_k_m
+                        id_loss = jnp.sum(id_sq) / jnp.maximum(jnp.sum(id_k_m), 1.0)
+                    else:
+                        id_loss = jnp.float32(0.0)
+                    loss = pg_loss + vf_coef * v_loss - ent_coef * ent + id_coef * id_loss
                     approx_kl = jnp.mean(old_lp - lp)
-                    return loss, (pg_loss, v_loss, ent, approx_kl)
+                    return loss, (pg_loss, v_loss, ent, approx_kl, id_loss)
 
                 (loss, aux), grads = jax.value_and_grad(_loss_fn, has_aux=True)(p_m)
                 p_m, os_m, gn = _adam_step(p_m, grads, os_m, lr)
-                return (p_m, os_m), (loss, aux[0], aux[1], aux[2], aux[3], gn)
+                return (p_m, os_m), (loss, aux[0], aux[1], aux[2], aux[3], aux[4], gn)
 
             (p, os_), stats = jax.lax.scan(_mb_step, (p, os_), perm)
             return (p, os_, rk), stats
@@ -454,6 +501,7 @@ def train(
             "pg_loss": jnp.mean(stats[1]),
             "v_loss": jnp.mean(stats[2]),
             "kl": jnp.mean(stats[4]),
+            "id_loss": jnp.mean(stats[5]),
             "std": jnp.mean(jnp.exp(params["pi"]["log_std"])),
         }
         return (
@@ -534,7 +582,7 @@ def train(
                 f"upd={upd:4d}/{num_updates} | {elapsed:6.1f}s | {sps/1e3:6.1f}k sps | "
                 f"surv={m_host['surv_pct']:5.1f}% | hits={m_host['hits']:4.1f} | "
                 f"apex={m_host['apex_cm']:4.1f}cm | land={m_host['land_cm']:4.2f}cm | "
-                f"ret={m_host['ep_ret']:6.1f} | kl={m_host['kl']:.4f} | std={m_host['std']:.2f}",
+                f"ret={m_host['ep_ret']:6.1f} | id={m_host['id_loss']:.4f} | kl={m_host['kl']:.4f} | std={m_host['std']:.2f}",
                 flush=True,
             )
 
@@ -567,7 +615,9 @@ def main() -> None:
     ap.add_argument("--lr-init", type=float, default=3e-4)
     ap.add_argument("--ent-coef", type=float, default=0.004)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--max-bias-deg", type=float, default=3.5)
+    ap.add_argument("--max-bias-deg", type=float, default=5.5)
+    ap.add_argument("--max-aero-acc", type=float, default=1.35)
+    ap.add_argument("--id-coef", type=float, default=0.25)
     ap.add_argument("--log-every", type=int, default=20)
     args = ap.parse_args()
     train(
@@ -579,8 +629,10 @@ def main() -> None:
         num_updates=args.num_updates,
         lr_init=args.lr_init,
         ent_coef=args.ent_coef,
+        id_coef=args.id_coef,
         seed=args.seed,
         max_bias_deg=args.max_bias_deg,
+        max_aero_acc=args.max_aero_acc,
         log_every=args.log_every,
     )
 

@@ -1,0 +1,2086 @@
+{
+  "seeds": 40,
+  "scenarios": [
+    "Tight-Reversal",
+    "Sharp-Pivot",
+    "Doorway-Slalom",
+    "Sudden-Reversal",
+    "Chicane-Sprint",
+    "Spin-Reversal"
+  ],
+  "elapsed_s": 220.1,
+  "by_controller": {
+    "track_mpc": {
+      "n": 240,
+      "joint_success_rate": 0.25416666666666665,
+      "joint_success_ci95": [
+        0.20325441583962553,
+        0.3128245947983075
+      ],
+      "survival_rate": 0.5041666666666667,
+      "tube_compliance_rate": 0.6041666666666666,
+      "pos_rmse_cm": 3.919702836736192,
+      "yaw_rmse_deg": 3.2423880647365038,
+      "max_dev_cm": 11.86897830479348,
+      "mean_land_err_cm": 6.956841695222506,
+      "mean_T_flight_s": 0.46943831811236,
+      "T_low_accel_s": 0.5201000000000001,
+      "T_high_accel_s": 0.5201000000000002,
+      "sigma_low_accel_cm": 7.299999999999998,
+      "sigma_high_accel_cm": 7.299999999999997,
+      "coplan_ms_med": 0.31496924930252135,
+      "lower_ms_med": 0.0819010310806334,
+      "bounce_err_cm_by_idx": [
+        8.845,
+        6.237,
+        5.4,
+        4.168,
+        6.892,
+        7.95,
+        8.601,
+        9.141
+      ],
+      "bounce_counts_by_idx": [
+        240,
+        240,
+        240,
+        240,
+        219,
+        213,
+        192,
+        168
+      ]
+    },
+    "reactive_cbf": {
+      "n": 240,
+      "joint_success_rate": 0.0375,
+      "joint_success_ci95": [
+        0.01985214331374839,
+        0.06972023263219351
+      ],
+      "survival_rate": 0.23333333333333334,
+      "tube_compliance_rate": 0.5458333333333333,
+      "pos_rmse_cm": 7.201852623370391,
+      "yaw_rmse_deg": 4.429295208405274,
+      "max_dev_cm": 16.862976861572342,
+      "mean_land_err_cm": 5.8486881427547965,
+      "mean_T_flight_s": 0.46474943062738633,
+      "T_low_accel_s": 0.5201000000000001,
+      "T_high_accel_s": 0.5201000000000001,
+      "sigma_low_accel_cm": 7.299999999999999,
+      "sigma_high_accel_cm": 7.299999999999997,
+      "coplan_ms_med": 0.2810157311614603,
+      "lower_ms_med": 0.06938050501048565,
+      "bounce_err_cm_by_idx": [
+        5.793,
+        4.105,
+        4.723,
+        4.339,
+        5.481,
+        5.573,
+        8.469,
+        7.578
+      ],
+      "bounce_counts_by_idx": [
+        240,
+        240,
+        202,
+        180,
+        168,
+        160,
+        144,
+        114
+      ]
+    },
+    "no_impact_sync": {
+      "n": 240,
+      "joint_success_rate": 0.30416666666666664,
+      "joint_success_ci95": [
+        0.24942599916230834,
+        0.3650776194814688
+      ],
+      "survival_rate": 0.7916666666666666,
+      "tube_compliance_rate": 0.5541666666666667,
+      "pos_rmse_cm": 5.153510151227057,
+      "yaw_rmse_deg": 12.132250176861058,
+      "max_dev_cm": 12.505865273844853,
+      "mean_land_err_cm": 8.141530950090411,
+      "mean_T_flight_s": 0.47244540643323535,
+      "T_low_accel_s": 0.5321749071255459,
+      "T_high_accel_s": 0.5356562229448192,
+      "sigma_low_accel_cm": 4.449631454114525,
+      "sigma_high_accel_cm": 4.738534756992181,
+      "coplan_ms_med": 4.133307229494676,
+      "lower_ms_med": 0.12843700824305415,
+      "bounce_err_cm_by_idx": [
+        7.725,
+        7.069,
+        6.91,
+        8.566,
+        9.421,
+        7.661,
+        10.585,
+        11.134
+      ],
+      "bounce_counts_by_idx": [
+        240,
+        240,
+        240,
+        234,
+        223,
+        222,
+        212,
+        201
+      ]
+    },
+    "fixed_T": {
+      "n": 240,
+      "joint_success_rate": 0.6041666666666666,
+      "joint_success_ci95": [
+        0.5411234183615983,
+        0.6639278483172435
+      ],
+      "survival_rate": 0.6875,
+      "tube_compliance_rate": 1.0,
+      "pos_rmse_cm": 4.2057782353143045,
+      "yaw_rmse_deg": 8.483879958770645,
+      "max_dev_cm": 9.290429416199263,
+      "mean_land_err_cm": 6.999944953176983,
+      "mean_T_flight_s": 0.4690401531091984,
+      "T_low_accel_s": 0.5201000000000002,
+      "T_high_accel_s": 0.5201000000000001,
+      "sigma_low_accel_cm": 5.086523171436821,
+      "sigma_high_accel_cm": 5.741456746804257,
+      "coplan_ms_med": 4.195553221506998,
+      "lower_ms_med": 0.13187946751713753,
+      "bounce_err_cm_by_idx": [
+        7.337,
+        6.427,
+        5.497,
+        5.554,
+        7.691,
+        6.83,
+        7.902,
+        9.07
+      ],
+      "bounce_counts_by_idx": [
+        240,
+        240,
+        238,
+        235,
+        220,
+        206,
+        191,
+        188
+      ]
+    },
+    "static_set": {
+      "n": 240,
+      "joint_success_rate": 0.6666666666666666,
+      "joint_success_ci95": [
+        0.6048146243471211,
+        0.723267402339026
+      ],
+      "survival_rate": 0.7,
+      "tube_compliance_rate": 0.9958333333333333,
+      "pos_rmse_cm": 3.811728369406566,
+      "yaw_rmse_deg": 7.592995399156582,
+      "max_dev_cm": 8.878816114295267,
+      "mean_land_err_cm": 6.566568072039583,
+      "mean_T_flight_s": 0.4751367097732094,
+      "T_low_accel_s": 0.5296047619848964,
+      "T_high_accel_s": 0.5538163063155291,
+      "sigma_low_accel_cm": 4.058026453552045,
+      "sigma_high_accel_cm": 4.058026453552045,
+      "coplan_ms_med": 4.282104520825669,
+      "lower_ms_med": 0.1268985215574503,
+      "bounce_err_cm_by_idx": [
+        7.407,
+        6.278,
+        5.485,
+        5.253,
+        7.149,
+        6.138,
+        7.396,
+        9.177
+      ],
+      "bounce_counts_by_idx": [
+        240,
+        240,
+        240,
+        235,
+        230,
+        217,
+        210,
+        199
+      ]
+    },
+    "full": {
+      "n": 240,
+      "joint_success_rate": 0.6958333333333333,
+      "joint_success_ci95": [
+        0.6349223805185311,
+        0.7505740008376915
+      ],
+      "survival_rate": 0.7375,
+      "tube_compliance_rate": 0.9916666666666667,
+      "pos_rmse_cm": 3.8815049859770068,
+      "yaw_rmse_deg": 7.8855588920935995,
+      "max_dev_cm": 9.056767825415012,
+      "mean_land_err_cm": 6.5392333422314035,
+      "mean_T_flight_s": 0.4715165397627879,
+      "T_low_accel_s": 0.5217014094345935,
+      "T_high_accel_s": 0.5415172563518794,
+      "sigma_low_accel_cm": 5.063031446884713,
+      "sigma_high_accel_cm": 6.180335590351808,
+      "coplan_ms_med": 4.337470250902697,
+      "lower_ms_med": 0.12091849930584431,
+      "bounce_err_cm_by_idx": [
+        7.407,
+        6.278,
+        5.485,
+        5.254,
+        7.045,
+        6.053,
+        7.249,
+        8.621
+      ],
+      "bounce_counts_by_idx": [
+        240,
+        240,
+        240,
+        235,
+        229,
+        219,
+        213,
+        205
+      ]
+    },
+    "full_bidir": {
+      "n": 240,
+      "joint_success_rate": 0.7541666666666667,
+      "joint_success_ci95": [
+        0.6959703060101055,
+        0.8043547846862689
+      ],
+      "survival_rate": 0.85,
+      "tube_compliance_rate": 0.9958333333333333,
+      "pos_rmse_cm": 4.234162263637898,
+      "yaw_rmse_deg": 10.681278748122997,
+      "max_dev_cm": 9.333726338987226,
+      "mean_land_err_cm": 5.94134636908377,
+      "mean_T_flight_s": 0.4617903433464688,
+      "T_low_accel_s": 0.4995395905302609,
+      "T_high_accel_s": 0.5296406717331827,
+      "sigma_low_accel_cm": 4.936492516388369,
+      "sigma_high_accel_cm": 6.321667302533441,
+      "coplan_ms_med": 4.539350280538201,
+      "lower_ms_med": 0.11508743045851588,
+      "bounce_err_cm_by_idx": [
+        6.788,
+        5.541,
+        4.685,
+        4.3,
+        7.007,
+        7.017,
+        6.03,
+        7.555
+      ],
+      "bounce_counts_by_idx": [
+        240,
+        240,
+        240,
+        240,
+        239,
+        238,
+        232,
+        228
+      ]
+    }
+  },
+  "by_controller_and_task": {
+    "track_mpc": {
+      "Tight-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.65,
+        "joint_success_ci95": [
+          0.49505880837257693,
+          0.7786547112682372
+        ],
+        "survival_rate": 0.65,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 2.279993877819441,
+        "yaw_rmse_deg": 0.0,
+        "max_dev_cm": 6.557295274067869,
+        "mean_land_err_cm": 6.467593728466378,
+        "mean_T_flight_s": 0.47144402573529415,
+        "T_low_accel_s": 0.5201,
+        "T_high_accel_s": 0.5201,
+        "sigma_low_accel_cm": 7.299999999999997,
+        "sigma_high_accel_cm": 7.3,
+        "coplan_ms_med": 0.29552303021773696,
+        "lower_ms_med": 0.07535592885687947,
+        "bounce_err_cm_by_idx": [
+          8.845,
+          6.237,
+          5.396,
+          3.903,
+          8.368,
+          9.915,
+          7.848,
+          5.964
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          38,
+          38,
+          26,
+          26
+        ]
+      },
+      "Sharp-Pivot": {
+        "n": 40,
+        "joint_success_rate": 0.325,
+        "joint_success_ci95": [
+          0.20084502231782697,
+          0.47982253810122333
+        ],
+        "survival_rate": 0.325,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 0.0,
+        "yaw_rmse_deg": 3.6262529074680856,
+        "max_dev_cm": 0.0,
+        "mean_land_err_cm": 8.113429690733037,
+        "mean_T_flight_s": 0.4672891168885463,
+        "T_low_accel_s": 0.5201000000000002,
+        "T_high_accel_s": null,
+        "sigma_low_accel_cm": 7.299999999999997,
+        "sigma_high_accel_cm": null,
+        "coplan_ms_med": 0.3245135012548417,
+        "lower_ms_med": 0.09489397052675486,
+        "bounce_err_cm_by_idx": [
+          8.845,
+          6.237,
+          5.405,
+          4.272,
+          6.016,
+          8.505,
+          10.049,
+          10.962
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          37
+        ]
+      },
+      "Doorway-Slalom": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.075,
+        "tube_compliance_rate": 0.475,
+        "pos_rmse_cm": 4.334292308189137,
+        "yaw_rmse_deg": 3.7389121701702295,
+        "max_dev_cm": 16.060507009764205,
+        "mean_land_err_cm": 6.2510200470480495,
+        "mean_T_flight_s": 0.466176201203767,
+        "T_low_accel_s": 0.5201,
+        "T_high_accel_s": 0.5201,
+        "sigma_low_accel_cm": 7.3,
+        "sigma_high_accel_cm": 7.3,
+        "coplan_ms_med": 0.3048244980163872,
+        "lower_ms_med": 0.078704790212214,
+        "bounce_err_cm_by_idx": [
+          8.845,
+          6.237,
+          5.401,
+          4.168,
+          4.897,
+          5.825,
+          5.876,
+          7.496
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          37,
+          30,
+          24
+        ]
+      },
+      "Sudden-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.55,
+        "joint_success_ci95": [
+          0.39829091798932054,
+          0.6929469218909508
+        ],
+        "survival_rate": 0.55,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.023012269990925,
+        "yaw_rmse_deg": 0.0,
+        "max_dev_cm": 8.931486486130064,
+        "mean_land_err_cm": 6.628758803810456,
+        "mean_T_flight_s": 0.46756769345238103,
+        "T_low_accel_s": 0.5201,
+        "T_high_accel_s": 0.5201,
+        "sigma_low_accel_cm": 7.3,
+        "sigma_high_accel_cm": 7.3,
+        "coplan_ms_med": 0.31254702480509877,
+        "lower_ms_med": 0.08064496796578169,
+        "bounce_err_cm_by_idx": [
+          8.845,
+          6.237,
+          5.401,
+          4.592,
+          10.106,
+          10.044,
+          9.542,
+          8.429
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          24,
+          22,
+          22,
+          22
+        ]
+      },
+      "Chicane-Sprint": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.6,
+        "tube_compliance_rate": 0.0,
+        "pos_rmse_cm": 9.18931642471269,
+        "yaw_rmse_deg": 6.687791306373033,
+        "max_dev_cm": 26.85256429009703,
+        "mean_land_err_cm": 6.888751662420731,
+        "mean_T_flight_s": 0.4686029573934837,
+        "T_low_accel_s": 0.5201,
+        "T_high_accel_s": 0.5201,
+        "sigma_low_accel_cm": 7.3,
+        "sigma_high_accel_cm": 7.3,
+        "coplan_ms_med": 0.3073550178669393,
+        "lower_ms_med": 0.07667200407013297,
+        "bounce_err_cm_by_idx": [
+          8.845,
+          6.237,
+          5.401,
+          4.157,
+          4.875,
+          5.725,
+          8.635,
+          11.942
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          25
+        ]
+      },
+      "Spin-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.825,
+        "tube_compliance_rate": 0.15,
+        "pos_rmse_cm": 4.691602139704958,
+        "yaw_rmse_deg": 5.4013720044076745,
+        "max_dev_cm": 12.812016768701705,
+        "mean_land_err_cm": 7.391496238856382,
+        "mean_T_flight_s": 0.4755499140006879,
+        "T_low_accel_s": 0.5201000000000002,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 7.299999999999997,
+        "sigma_high_accel_cm": 7.3,
+        "coplan_ms_med": 0.3249734581913799,
+        "lower_ms_med": 0.09116146247833967,
+        "bounce_err_cm_by_idx": [
+          8.845,
+          6.237,
+          5.396,
+          3.917,
+          8.576,
+          8.635,
+          9.23,
+          9.152
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          37,
+          36,
+          34,
+          34
+        ]
+      }
+    },
+    "reactive_cbf": {
+      "Tight-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.225,
+        "joint_success_ci95": [
+          0.12316091323540743,
+          0.37503096742310027
+        ],
+        "survival_rate": 0.45,
+        "tube_compliance_rate": 0.7,
+        "pos_rmse_cm": 4.915816793129527,
+        "yaw_rmse_deg": 0.0,
+        "max_dev_cm": 11.133912840756617,
+        "mean_land_err_cm": 5.1306105162481455,
+        "mean_T_flight_s": 0.4655558238636363,
+        "T_low_accel_s": 0.5201,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 7.299999999999999,
+        "sigma_high_accel_cm": 7.300000000000002,
+        "coplan_ms_med": 0.27625501388683915,
+        "lower_ms_med": 0.0709695159457624,
+        "bounce_err_cm_by_idx": [
+          5.793,
+          4.109,
+          4.581,
+          4.359,
+          5.163,
+          5.112,
+          7.427,
+          7.01
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          33,
+          30,
+          25,
+          21,
+          21,
+          20
+        ]
+      },
+      "Sharp-Pivot": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.0,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 6.044145555243562,
+        "yaw_rmse_deg": 10.134173815058753,
+        "max_dev_cm": 11.252645535455637,
+        "mean_land_err_cm": 6.330445885601859,
+        "mean_T_flight_s": 0.4675078480547231,
+        "T_low_accel_s": 0.5200999999999998,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 7.3000000000000025,
+        "sigma_high_accel_cm": 7.300000000000002,
+        "coplan_ms_med": 0.2774584572762251,
+        "lower_ms_med": 0.06761099211871624,
+        "bounce_err_cm_by_idx": [
+          5.792,
+          4.103,
+          4.79,
+          4.306,
+          5.099,
+          5.483,
+          15.354,
+          17.736
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          34,
+          30,
+          30,
+          30,
+          21,
+          7
+        ]
+      },
+      "Doorway-Slalom": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.1,
+        "tube_compliance_rate": 0.55,
+        "pos_rmse_cm": 7.238027220620587,
+        "yaw_rmse_deg": 5.987139002631497,
+        "max_dev_cm": 19.320374418470873,
+        "mean_land_err_cm": 5.713089304631995,
+        "mean_T_flight_s": 0.46213623575985413,
+        "T_low_accel_s": 0.5200999999999999,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 7.300000000000002,
+        "sigma_high_accel_cm": 7.300000000000002,
+        "coplan_ms_med": 0.2669027599040419,
+        "lower_ms_med": 0.0669147411826998,
+        "bounce_err_cm_by_idx": [
+          5.792,
+          4.103,
+          4.791,
+          4.333,
+          4.674,
+          4.751,
+          7.118,
+          4.348
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          34,
+          30,
+          30,
+          30,
+          24,
+          20
+        ]
+      },
+      "Sudden-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.475,
+        "tube_compliance_rate": 0.325,
+        "pos_rmse_cm": 7.7893952950769485,
+        "yaw_rmse_deg": 0.0,
+        "max_dev_cm": 18.835066362156528,
+        "mean_land_err_cm": 5.785842436060871,
+        "mean_T_flight_s": 0.46393641369047617,
+        "T_low_accel_s": 0.5201,
+        "T_high_accel_s": 0.5200999999999998,
+        "sigma_low_accel_cm": 7.299999999999999,
+        "sigma_high_accel_cm": 7.300000000000002,
+        "coplan_ms_med": 0.2904010470956564,
+        "lower_ms_med": 0.07050452404655516,
+        "bounce_err_cm_by_idx": [
+          5.792,
+          4.103,
+          4.791,
+          4.276,
+          8.117,
+          7.257,
+          6.222,
+          7.745
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          34,
+          30,
+          29,
+          28,
+          28,
+          25
+        ]
+      },
+      "Chicane-Sprint": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.2,
+        "tube_compliance_rate": 0.275,
+        "pos_rmse_cm": 9.981739748215096,
+        "yaw_rmse_deg": 6.628707103182071,
+        "max_dev_cm": 24.418260869367472,
+        "mean_land_err_cm": 6.386758189285919,
+        "mean_T_flight_s": 0.4641855144964685,
+        "T_low_accel_s": 0.5201,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 7.300000000000002,
+        "sigma_high_accel_cm": 7.300000000000002,
+        "coplan_ms_med": 0.2912839991040528,
+        "lower_ms_med": 0.07128401193767786,
+        "bounce_err_cm_by_idx": [
+          5.793,
+          4.109,
+          4.588,
+          4.379,
+          4.257,
+          4.675,
+          7.478,
+          9.831
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          33,
+          30,
+          29,
+          29,
+          28,
+          20
+        ]
+      },
+      "Spin-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.175,
+        "tube_compliance_rate": 0.425,
+        "pos_rmse_cm": 7.241991127936622,
+        "yaw_rmse_deg": 3.825751329559323,
+        "max_dev_cm": 16.217601143226926,
+        "mean_land_err_cm": 5.74538252469999,
+        "mean_T_flight_s": 0.4651747478991597,
+        "T_low_accel_s": 0.5201,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 7.299999999999998,
+        "sigma_high_accel_cm": 7.300000000000002,
+        "coplan_ms_med": 0.2804039977490902,
+        "lower_ms_med": 0.07001453195698559,
+        "bounce_err_cm_by_idx": [
+          5.792,
+          4.103,
+          4.787,
+          4.379,
+          5.586,
+          6.295,
+          8.487,
+          5.563
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          34,
+          30,
+          25,
+          22,
+          22,
+          22
+        ]
+      }
+    },
+    "no_impact_sync": {
+      "Tight-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.675,
+        "tube_compliance_rate": 0.15,
+        "pos_rmse_cm": 6.153299074206552,
+        "yaw_rmse_deg": 9.257689301845527,
+        "max_dev_cm": 17.302105163262297,
+        "mean_land_err_cm": 8.571811867363444,
+        "mean_T_flight_s": 0.47269660714285705,
+        "T_low_accel_s": 0.5401379636724236,
+        "T_high_accel_s": 0.5417136215162371,
+        "sigma_low_accel_cm": 4.539920944632564,
+        "sigma_high_accel_cm": 4.650503862591423,
+        "coplan_ms_med": 4.781792929861695,
+        "lower_ms_med": 0.13261308777146041,
+        "bounce_err_cm_by_idx": [
+          7.734,
+          7.14,
+          8.141,
+          11.956,
+          13.284,
+          8.191,
+          12.463,
+          12.625
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          37,
+          34,
+          34,
+          31,
+          27
+        ]
+      },
+      "Sharp-Pivot": {
+        "n": 40,
+        "joint_success_rate": 0.35,
+        "joint_success_ci95": [
+          0.2213452887317629,
+          0.5049411916274231
+        ],
+        "survival_rate": 0.85,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.505271682540932,
+        "yaw_rmse_deg": 17.576535823205745,
+        "max_dev_cm": 7.7904397462673725,
+        "mean_land_err_cm": 9.240161407528523,
+        "mean_T_flight_s": 0.482239182900433,
+        "T_low_accel_s": 0.5416637331555763,
+        "T_high_accel_s": 0.5452913005695359,
+        "sigma_low_accel_cm": 4.537504143833066,
+        "sigma_high_accel_cm": 4.642932581487771,
+        "coplan_ms_med": 4.196138499537483,
+        "lower_ms_med": 0.12630195124074817,
+        "bounce_err_cm_by_idx": [
+          7.729,
+          7.161,
+          6.364,
+          7.044,
+          7.831,
+          7.247,
+          10.07,
+          11.646
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      },
+      "Doorway-Slalom": {
+        "n": 40,
+        "joint_success_rate": 0.925,
+        "joint_success_ci95": [
+          0.8013576647568946,
+          0.9741639742254119
+        ],
+        "survival_rate": 0.95,
+        "tube_compliance_rate": 0.975,
+        "pos_rmse_cm": 5.72359979238864,
+        "yaw_rmse_deg": 16.763652142679867,
+        "max_dev_cm": 12.846079490986375,
+        "mean_land_err_cm": 6.4425460436640005,
+        "mean_T_flight_s": 0.44729426760374136,
+        "T_low_accel_s": 0.4858543201286416,
+        "T_high_accel_s": 0.4419339446400984,
+        "sigma_low_accel_cm": 3.777993877330612,
+        "sigma_high_accel_cm": 3.3089343637891098,
+        "coplan_ms_med": 4.099120997125283,
+        "lower_ms_med": 0.12775350478477776,
+        "bounce_err_cm_by_idx": [
+          7.729,
+          7.161,
+          6.667,
+          7.023,
+          7.797,
+          6.735,
+          6.275,
+          7.769
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      },
+      "Sudden-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.55,
+        "joint_success_ci95": [
+          0.39829091798932054,
+          0.6929469218909508
+        ],
+        "survival_rate": 0.575,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.9091956737672815,
+        "yaw_rmse_deg": 3.284253235914224,
+        "max_dev_cm": 10.418239559513543,
+        "mean_land_err_cm": 7.588756927662487,
+        "mean_T_flight_s": 0.47643145833333334,
+        "T_low_accel_s": 0.5525419445701615,
+        "T_high_accel_s": 0.628824386237359,
+        "sigma_low_accel_cm": 4.913487146613239,
+        "sigma_high_accel_cm": 6.810776325918573,
+        "coplan_ms_med": 4.832589038414881,
+        "lower_ms_med": 0.140727759571746,
+        "bounce_err_cm_by_idx": [
+          7.675,
+          6.932,
+          6.136,
+          6.905,
+          9.119,
+          8.288,
+          13.702,
+          13.333
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          33,
+          32,
+          27,
+          23
+        ]
+      },
+      "Chicane-Sprint": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.8,
+        "tube_compliance_rate": 0.1,
+        "pos_rmse_cm": 5.407265441208466,
+        "yaw_rmse_deg": 15.532354783028907,
+        "max_dev_cm": 13.017719417005077,
+        "mean_land_err_cm": 7.802193433696585,
+        "mean_T_flight_s": 0.4785901258354219,
+        "T_low_accel_s": 0.5361927715140816,
+        "T_high_accel_s": 0.5356133152096009,
+        "sigma_low_accel_cm": 4.44243543101384,
+        "sigma_high_accel_cm": 4.578045995761839,
+        "coplan_ms_med": 4.116111784242094,
+        "lower_ms_med": 0.12490927474573255,
+        "bounce_err_cm_by_idx": [
+          7.734,
+          7.14,
+          6.6,
+          6.857,
+          8.076,
+          9.009,
+          11.778,
+          12.617
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          38,
+          35
+        ]
+      },
+      "Spin-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.0,
+        "joint_success_ci95": [
+          0.0,
+          0.08762160119728665
+        ],
+        "survival_rate": 0.9,
+        "tube_compliance_rate": 0.1,
+        "pos_rmse_cm": 5.222429243250474,
+        "yaw_rmse_deg": 10.379015774492089,
+        "max_dev_cm": 13.660608266034455,
+        "mean_land_err_cm": 9.203716020627425,
+        "mean_T_flight_s": 0.4774207967836258,
+        "T_low_accel_s": 0.5378497822311294,
+        "T_high_accel_s": 0.5247106021315967,
+        "sigma_low_accel_cm": 4.505343658312072,
+        "sigma_high_accel_cm": 4.344373692853393,
+        "coplan_ms_med": 4.134795744903386,
+        "lower_ms_med": 0.12573599815368652,
+        "bounce_err_cm_by_idx": [
+          7.747,
+          6.882,
+          7.555,
+          12.132,
+          11.116,
+          6.596,
+          10.728,
+          10.339
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          37,
+          36,
+          36,
+          36,
+          36
+        ]
+      }
+    },
+    "fixed_T": {
+      "Tight-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.825,
+        "joint_success_ci95": [
+          0.6805000966821229,
+          0.9125458625396408
+        ],
+        "survival_rate": 0.825,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.3617446396602766,
+        "yaw_rmse_deg": 2.5608173748563736,
+        "max_dev_cm": 7.913858438174053,
+        "mean_land_err_cm": 6.063834101724289,
+        "mean_T_flight_s": 0.4695563988095238,
+        "T_low_accel_s": 0.5200999999999999,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 4.992157857699711,
+        "sigma_high_accel_cm": 5.633829155588246,
+        "coplan_ms_med": 4.105831030756235,
+        "lower_ms_med": 0.12569292448461056,
+        "bounce_err_cm_by_idx": [
+          7.33,
+          6.244,
+          5.7,
+          5.188,
+          7.332,
+          6.673,
+          4.765,
+          7.192
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          39,
+          39,
+          38,
+          36,
+          35,
+          34
+        ]
+      },
+      "Sharp-Pivot": {
+        "n": 40,
+        "joint_success_rate": 0.275,
+        "joint_success_ci95": [
+          0.16108016247667337,
+          0.42834955806210573
+        ],
+        "survival_rate": 0.775,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 5.234428662891716,
+        "yaw_rmse_deg": 19.927495978985455,
+        "max_dev_cm": 9.958048003366786,
+        "mean_land_err_cm": 8.459610026574726,
+        "mean_T_flight_s": 0.4711282121954133,
+        "T_low_accel_s": 0.5201000000000002,
+        "T_high_accel_s": 0.5201,
+        "sigma_low_accel_cm": 4.826673089322611,
+        "sigma_high_accel_cm": 5.497218268576612,
+        "coplan_ms_med": 4.199223505565897,
+        "lower_ms_med": 0.13161648530513048,
+        "bounce_err_cm_by_idx": [
+          7.37,
+          6.462,
+          5.433,
+          5.716,
+          6.275,
+          6.476,
+          10.378,
+          11.038
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          38,
+          38,
+          38,
+          38
+        ]
+      },
+      "Doorway-Slalom": {
+        "n": 40,
+        "joint_success_rate": 0.1,
+        "joint_success_ci95": [
+          0.03957952868260636,
+          0.230517752275223
+        ],
+        "survival_rate": 0.1,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.016713548776146,
+        "yaw_rmse_deg": 7.3264011373403815,
+        "max_dev_cm": 8.65314762799591,
+        "mean_land_err_cm": 7.885195740504528,
+        "mean_T_flight_s": 0.46191574632604243,
+        "T_low_accel_s": 0.5200999999999999,
+        "T_high_accel_s": 0.5201,
+        "sigma_low_accel_cm": 5.8290430287464705,
+        "sigma_high_accel_cm": 6.359264201586575,
+        "coplan_ms_med": 4.219166963594034,
+        "lower_ms_med": 0.15208456898108125,
+        "bounce_err_cm_by_idx": [
+          7.37,
+          6.462,
+          5.622,
+          6.428,
+          11.078,
+          10.155,
+          11.703,
+          12.509
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          34,
+          25,
+          13,
+          11
+        ]
+      },
+      "Sudden-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.75,
+        "joint_success_ci95": [
+          0.5980603857923197,
+          0.858128813609037
+        ],
+        "survival_rate": 0.75,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.83375027029757,
+        "yaw_rmse_deg": 3.480553253770381,
+        "max_dev_cm": 11.278997923582073,
+        "mean_land_err_cm": 6.414068315694917,
+        "mean_T_flight_s": 0.46869881222943716,
+        "T_low_accel_s": 0.5200999999999999,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 4.773327793720504,
+        "sigma_high_accel_cm": 5.76731756378955,
+        "coplan_ms_med": 4.527719953330234,
+        "lower_ms_med": 0.13636145740747452,
+        "bounce_err_cm_by_idx": [
+          7.331,
+          6.684,
+          5.31,
+          5.145,
+          9.246,
+          7.948,
+          9.332,
+          9.272
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          38,
+          35,
+          33,
+          31,
+          31
+        ]
+      },
+      "Chicane-Sprint": {
+        "n": 40,
+        "joint_success_rate": 0.9,
+        "joint_success_ci95": [
+          0.769482247724777,
+          0.9604204713173937
+        ],
+        "survival_rate": 0.9,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.845947684768979,
+        "yaw_rmse_deg": 13.391726667439466,
+        "max_dev_cm": 9.114268825032514,
+        "mean_land_err_cm": 5.696241916067736,
+        "mean_T_flight_s": 0.4718202472089314,
+        "T_low_accel_s": 0.5201000000000001,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 5.14302368528643,
+        "sigma_high_accel_cm": 5.936183347556533,
+        "coplan_ms_med": 4.12545123253949,
+        "lower_ms_med": 0.12149446411058307,
+        "bounce_err_cm_by_idx": [
+          7.33,
+          6.244,
+          5.561,
+          5.087,
+          5.798,
+          4.482,
+          7.03,
+          7.812
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          39,
+          39,
+          39,
+          39,
+          39,
+          39
+        ]
+      },
+      "Spin-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.775,
+        "joint_success_ci95": [
+          0.6249690325768998,
+          0.8768390867645927
+        ],
+        "survival_rate": 0.775,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.942084605491145,
+        "yaw_rmse_deg": 4.216285340231816,
+        "max_dev_cm": 8.824255679044246,
+        "mean_land_err_cm": 7.480719618495703,
+        "mean_T_flight_s": 0.47112150188584206,
+        "T_low_accel_s": 0.5201000000000001,
+        "T_high_accel_s": 0.5200999999999999,
+        "sigma_low_accel_cm": 4.991623687153335,
+        "sigma_high_accel_cm": 5.246012349892913,
+        "coplan_ms_med": 5.186656257137656,
+        "lower_ms_med": 0.1372110564261675,
+        "bounce_err_cm_by_idx": [
+          7.292,
+          6.467,
+          5.361,
+          5.723,
+          6.907,
+          6.565,
+          6.641,
+          8.897
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          36,
+          35,
+          35,
+          35
+        ]
+      }
+    },
+    "static_set": {
+      "Tight-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.925,
+        "joint_success_ci95": [
+          0.8013576647568946,
+          0.9741639742254119
+        ],
+        "survival_rate": 0.95,
+        "tube_compliance_rate": 0.975,
+        "pos_rmse_cm": 3.125546481874948,
+        "yaw_rmse_deg": 2.5422888701797737,
+        "max_dev_cm": 8.067031662623284,
+        "mean_land_err_cm": 5.86858671973727,
+        "mean_T_flight_s": 0.4795586607142857,
+        "T_low_accel_s": 0.5255760865236538,
+        "T_high_accel_s": 0.5606117112207374,
+        "sigma_low_accel_cm": 4.058026453552043,
+        "sigma_high_accel_cm": 4.058026453552041,
+        "coplan_ms_med": 4.627383430488408,
+        "lower_ms_med": 0.13015646254643798,
+        "bounce_err_cm_by_idx": [
+          7.544,
+          6.315,
+          5.686,
+          5.569,
+          7.068,
+          6.428,
+          6.108,
+          9.539
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          39,
+          39,
+          39,
+          39
+        ]
+      },
+      "Sharp-Pivot": {
+        "n": 40,
+        "joint_success_rate": 0.3,
+        "joint_success_ci95": [
+          0.18074845229746528,
+          0.45430018818144935
+        ],
+        "survival_rate": 0.475,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.125620262091731,
+        "yaw_rmse_deg": 12.57166506726917,
+        "max_dev_cm": 8.342677308379885,
+        "mean_land_err_cm": 7.876885206069121,
+        "mean_T_flight_s": 0.4761997076112293,
+        "T_low_accel_s": 0.5470296334132803,
+        "T_high_accel_s": 0.5708953184488581,
+        "sigma_low_accel_cm": 4.058026453552043,
+        "sigma_high_accel_cm": 4.058026453552041,
+        "coplan_ms_med": 4.4012377329636365,
+        "lower_ms_med": 0.13737502740696073,
+        "bounce_err_cm_by_idx": [
+          7.321,
+          6.07,
+          5.343,
+          5.554,
+          6.876,
+          6.393,
+          9.554,
+          10.062
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          38,
+          33,
+          32,
+          28
+        ]
+      },
+      "Doorway-Slalom": {
+        "n": 40,
+        "joint_success_rate": 0.275,
+        "joint_success_ci95": [
+          0.16108016247667337,
+          0.42834955806210573
+        ],
+        "survival_rate": 0.275,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.562884262348991,
+        "yaw_rmse_deg": 10.999424543793008,
+        "max_dev_cm": 8.151809246844115,
+        "mean_land_err_cm": 6.2822082901220515,
+        "mean_T_flight_s": 0.46562478967304627,
+        "T_low_accel_s": 0.5170838981440268,
+        "T_high_accel_s": 0.5174632974364859,
+        "sigma_low_accel_cm": 4.058026453552042,
+        "sigma_high_accel_cm": 4.058026453552042,
+        "coplan_ms_med": 4.385219741379842,
+        "lower_ms_med": 0.13135600602254272,
+        "bounce_err_cm_by_idx": [
+          7.321,
+          6.07,
+          5.491,
+          4.952,
+          5.104,
+          5.216,
+          5.439,
+          8.249
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          38,
+          33,
+          29,
+          26
+        ]
+      },
+      "Sudden-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.75,
+        "joint_success_ci95": [
+          0.5980603857923197,
+          0.858128813609037
+        ],
+        "survival_rate": 0.75,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.654081801934237,
+        "yaw_rmse_deg": 2.8284809549751557,
+        "max_dev_cm": 10.812570568049413,
+        "mean_land_err_cm": 6.822682130155092,
+        "mean_T_flight_s": 0.4748076488095238,
+        "T_low_accel_s": 0.5379441521489884,
+        "T_high_accel_s": 0.602266447712943,
+        "sigma_low_accel_cm": 4.058026453552042,
+        "sigma_high_accel_cm": 4.058026453552044,
+        "coplan_ms_med": 4.273388505680487,
+        "lower_ms_med": 0.1346964854747057,
+        "bounce_err_cm_by_idx": [
+          7.333,
+          6.451,
+          5.441,
+          5.506,
+          10.536,
+          7.379,
+          11.02,
+          11.281
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          37,
+          35,
+          33,
+          31
+        ]
+      },
+      "Chicane-Sprint": {
+        "n": 40,
+        "joint_success_rate": 0.95,
+        "joint_success_ci95": [
+          0.8349612263085903,
+          0.9861793326138516
+        ],
+        "survival_rate": 0.95,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.740622958923577,
+        "yaw_rmse_deg": 13.207064913560561,
+        "max_dev_cm": 9.05524583808923,
+        "mean_land_err_cm": 5.587215831697313,
+        "mean_T_flight_s": 0.4772840643274853,
+        "T_low_accel_s": 0.5244360578342452,
+        "T_high_accel_s": 0.5357091725818567,
+        "sigma_low_accel_cm": 4.058026453552043,
+        "sigma_high_accel_cm": 4.058026453552041,
+        "coplan_ms_med": 4.189745988696814,
+        "lower_ms_med": 0.1180394901894033,
+        "bounce_err_cm_by_idx": [
+          7.544,
+          6.304,
+          5.571,
+          4.628,
+          5.641,
+          4.977,
+          6.73,
+          8.117
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          39,
+          39,
+          39,
+          39
+        ]
+      },
+      "Spin-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.8,
+        "joint_success_ci95": [
+          0.652426936536005,
+          0.895000102745623
+        ],
+        "survival_rate": 0.8,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.6616144492659126,
+        "yaw_rmse_deg": 3.409048045161822,
+        "max_dev_cm": 8.843562061785672,
+        "mean_land_err_cm": 6.961830254456652,
+        "mean_T_flight_s": 0.4773453875036857,
+        "T_low_accel_s": 0.5258983181465064,
+        "T_high_accel_s": 0.533777450741615,
+        "sigma_low_accel_cm": 4.058026453552043,
+        "sigma_high_accel_cm": 4.058026453552041,
+        "coplan_ms_med": 4.213193256873637,
+        "lower_ms_med": 0.11803704546764493,
+        "bounce_err_cm_by_idx": [
+          7.381,
+          6.456,
+          5.379,
+          5.303,
+          7.781,
+          6.468,
+          5.93,
+          8.105
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          39,
+          38,
+          38,
+          36
+        ]
+      }
+    },
+    "full": {
+      "Tight-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.9,
+        "joint_success_ci95": [
+          0.769482247724777,
+          0.9604204713173937
+        ],
+        "survival_rate": 0.925,
+        "tube_compliance_rate": 0.975,
+        "pos_rmse_cm": 3.1807210840594218,
+        "yaw_rmse_deg": 2.609111695167024,
+        "max_dev_cm": 8.04716666932805,
+        "mean_land_err_cm": 5.943570351923777,
+        "mean_T_flight_s": 0.4808572023809524,
+        "T_low_accel_s": 0.5268982733290943,
+        "T_high_accel_s": 0.559966736158583,
+        "sigma_low_accel_cm": 5.065786951119006,
+        "sigma_high_accel_cm": 6.413989994343948,
+        "coplan_ms_med": 4.325569490902126,
+        "lower_ms_med": 0.11914048809558153,
+        "bounce_err_cm_by_idx": [
+          7.544,
+          6.315,
+          5.686,
+          5.569,
+          7.135,
+          6.447,
+          6.107,
+          9.78
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          39,
+          39,
+          39,
+          39
+        ]
+      },
+      "Sharp-Pivot": {
+        "n": 40,
+        "joint_success_rate": 0.325,
+        "joint_success_ci95": [
+          0.20084502231782697,
+          0.47982253810122333
+        ],
+        "survival_rate": 0.525,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.082139133624612,
+        "yaw_rmse_deg": 12.736159104681727,
+        "max_dev_cm": 8.397965932793644,
+        "mean_land_err_cm": 7.798520914494446,
+        "mean_T_flight_s": 0.47600289662028794,
+        "T_low_accel_s": 0.5442086946728578,
+        "T_high_accel_s": 0.5690727371188291,
+        "sigma_low_accel_cm": 5.3345213638168145,
+        "sigma_high_accel_cm": 6.597424178501782,
+        "coplan_ms_med": 4.36159799573943,
+        "lower_ms_med": 0.12166745727881789,
+        "bounce_err_cm_by_idx": [
+          7.321,
+          6.07,
+          5.343,
+          5.554,
+          6.865,
+          6.393,
+          9.554,
+          10.052
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          38,
+          33,
+          32,
+          28
+        ]
+      },
+      "Doorway-Slalom": {
+        "n": 40,
+        "joint_success_rate": 0.475,
+        "joint_success_ci95": [
+          0.329354701126789,
+          0.6250263789330753
+        ],
+        "survival_rate": 0.5,
+        "tube_compliance_rate": 0.975,
+        "pos_rmse_cm": 3.919619003723395,
+        "yaw_rmse_deg": 12.435046918504158,
+        "max_dev_cm": 9.228681199399189,
+        "mean_land_err_cm": 5.86836597127794,
+        "mean_T_flight_s": 0.44186370087149685,
+        "T_low_accel_s": 0.46738076830361325,
+        "T_high_accel_s": 0.4440107101528364,
+        "sigma_low_accel_cm": 4.520892052804283,
+        "sigma_high_accel_cm": 4.729585774126348,
+        "coplan_ms_med": 5.5386491876561195,
+        "lower_ms_med": 0.13181823305785656,
+        "bounce_err_cm_by_idx": [
+          7.321,
+          6.07,
+          5.491,
+          4.959,
+          4.71,
+          4.96,
+          4.752,
+          4.673
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          38,
+          36,
+          33,
+          33
+        ]
+      },
+      "Sudden-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.725,
+        "joint_success_ci95": [
+          0.5716504419378943,
+          0.8389198375233267
+        ],
+        "survival_rate": 0.725,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.682307115614561,
+        "yaw_rmse_deg": 2.859059382808687,
+        "max_dev_cm": 10.81713378542597,
+        "mean_land_err_cm": 6.905549833112053,
+        "mean_T_flight_s": 0.475000625,
+        "T_low_accel_s": 0.5397201960076298,
+        "T_high_accel_s": 0.6020896109229026,
+        "sigma_low_accel_cm": 5.201029285431369,
+        "sigma_high_accel_cm": 7.214074043102731,
+        "coplan_ms_med": 4.277754487702623,
+        "lower_ms_med": 0.12209702981635928,
+        "bounce_err_cm_by_idx": [
+          7.333,
+          6.451,
+          5.441,
+          5.506,
+          10.536,
+          7.38,
+          11.022,
+          11.082
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          37,
+          35,
+          33,
+          30
+        ]
+      },
+      "Chicane-Sprint": {
+        "n": 40,
+        "joint_success_rate": 0.95,
+        "joint_success_ci95": [
+          0.8349612263085903,
+          0.9861793326138516
+        ],
+        "survival_rate": 0.95,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.754351270532749,
+        "yaw_rmse_deg": 13.29072924097784,
+        "max_dev_cm": 9.05339394070297,
+        "mean_land_err_cm": 5.6546232349380245,
+        "mean_T_flight_s": 0.4776443713450293,
+        "T_low_accel_s": 0.5248389639129303,
+        "T_high_accel_s": 0.5361598270221078,
+        "sigma_low_accel_cm": 5.1912097346567565,
+        "sigma_high_accel_cm": 6.414194214631725,
+        "coplan_ms_med": 4.314188263379037,
+        "lower_ms_med": 0.11675324640236795,
+        "bounce_err_cm_by_idx": [
+          7.544,
+          6.304,
+          5.571,
+          4.628,
+          5.605,
+          4.985,
+          6.689,
+          8.259
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          39,
+          39,
+          39,
+          39
+        ]
+      },
+      "Spin-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.8,
+        "joint_success_ci95": [
+          0.652426936536005,
+          0.895000102745623
+        ],
+        "survival_rate": 0.8,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.669892308307302,
+        "yaw_rmse_deg": 3.383247010422162,
+        "max_dev_cm": 8.79626542484024,
+        "mean_land_err_cm": 7.06476974764219,
+        "mean_T_flight_s": 0.4777304423589611,
+        "T_low_accel_s": 0.5268078534758027,
+        "T_high_accel_s": 0.5337506115880675,
+        "sigma_low_accel_cm": 5.061347969413338,
+        "sigma_high_accel_cm": 5.649040509994663,
+        "coplan_ms_med": 4.27891974686645,
+        "lower_ms_med": 0.11251447722315788,
+        "bounce_err_cm_by_idx": [
+          7.381,
+          6.456,
+          5.379,
+          5.302,
+          7.548,
+          6.267,
+          5.91,
+          8.215
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          39,
+          38,
+          37,
+          37,
+          36
+        ]
+      }
+    },
+    "full_bidir": {
+      "Tight-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.95,
+        "joint_success_ci95": [
+          0.8349612263085903,
+          0.9861793326138516
+        ],
+        "survival_rate": 0.95,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.426159712095031,
+        "yaw_rmse_deg": 4.04913288127387,
+        "max_dev_cm": 8.058291717401115,
+        "mean_land_err_cm": 5.738375242811841,
+        "mean_T_flight_s": 0.4653785311624651,
+        "T_low_accel_s": 0.5063572891892605,
+        "T_high_accel_s": 0.5559184425020388,
+        "sigma_low_accel_cm": 4.989654066538096,
+        "sigma_high_accel_cm": 6.68229746359353,
+        "coplan_ms_med": 4.51797095593065,
+        "lower_ms_med": 0.11508743045851588,
+        "bounce_err_cm_by_idx": [
+          6.934,
+          5.591,
+          4.916,
+          4.799,
+          7.801,
+          8.129,
+          4.983,
+          8.096
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          39,
+          38,
+          38
+        ]
+      },
+      "Sharp-Pivot": {
+        "n": 40,
+        "joint_success_rate": 0.375,
+        "joint_success_ci95": [
+          0.24222979167233266,
+          0.5296756086269889
+        ],
+        "survival_rate": 0.925,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 5.27814525491943,
+        "yaw_rmse_deg": 22.412529581808865,
+        "max_dev_cm": 10.11789797873222,
+        "mean_land_err_cm": 7.558079990288152,
+        "mean_T_flight_s": 0.47425575992847735,
+        "T_low_accel_s": 0.5191628322900604,
+        "T_high_accel_s": 0.5576626856144647,
+        "sigma_low_accel_cm": 5.104895185329881,
+        "sigma_high_accel_cm": 6.8628229770783635,
+        "coplan_ms_med": 4.587310977512971,
+        "lower_ms_med": 0.11574052041396499,
+        "bounce_err_cm_by_idx": [
+          6.663,
+          5.675,
+          4.82,
+          4.219,
+          6.215,
+          6.355,
+          7.577,
+          9.527
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          39
+        ]
+      },
+      "Doorway-Slalom": {
+        "n": 40,
+        "joint_success_rate": 0.45,
+        "joint_success_ci95": [
+          0.3070530781090492,
+          0.6017090820106794
+        ],
+        "survival_rate": 0.475,
+        "tube_compliance_rate": 0.975,
+        "pos_rmse_cm": 4.1436931087076685,
+        "yaw_rmse_deg": 14.526234714853109,
+        "max_dev_cm": 9.19506235301798,
+        "mean_land_err_cm": 5.249543905974499,
+        "mean_T_flight_s": 0.43565189733877235,
+        "T_low_accel_s": 0.45272658953199835,
+        "T_high_accel_s": 0.4378676164416756,
+        "sigma_low_accel_cm": 4.56504970217191,
+        "sigma_high_accel_cm": 4.795782620011186,
+        "coplan_ms_med": 4.628996975952759,
+        "lower_ms_med": 0.11841824743896723,
+        "bounce_err_cm_by_idx": [
+          6.663,
+          5.675,
+          5.011,
+          4.03,
+          3.811,
+          5.074,
+          4.521,
+          4.121
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          39,
+          39
+        ]
+      },
+      "Sudden-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.825,
+        "joint_success_ci95": [
+          0.6805000966821229,
+          0.9125458625396408
+        ],
+        "survival_rate": 0.825,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.757229089248714,
+        "yaw_rmse_deg": 3.9863083761950904,
+        "max_dev_cm": 10.598377015357432,
+        "mean_land_err_cm": 5.9646704461838835,
+        "mean_T_flight_s": 0.46752607055322126,
+        "T_low_accel_s": 0.5135171439474772,
+        "T_high_accel_s": 0.5998938792742537,
+        "sigma_low_accel_cm": 4.977912080918058,
+        "sigma_high_accel_cm": 7.936454778127893,
+        "coplan_ms_med": 4.544729978078976,
+        "lower_ms_med": 0.1163080451078713,
+        "bounce_err_cm_by_idx": [
+          6.751,
+          5.311,
+          4.087,
+          4.372,
+          11.255,
+          9.315,
+          9.49,
+          9.758
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          39,
+          39,
+          35,
+          33
+        ]
+      },
+      "Chicane-Sprint": {
+        "n": 40,
+        "joint_success_rate": 0.95,
+        "joint_success_ci95": [
+          0.8349612263085903,
+          0.9861793326138516
+        ],
+        "survival_rate": 0.95,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 3.728296043894093,
+        "yaw_rmse_deg": 14.5453217761742,
+        "max_dev_cm": 8.976696065621095,
+        "mean_land_err_cm": 4.840815481850715,
+        "mean_T_flight_s": 0.4632821783625731,
+        "T_low_accel_s": 0.5014488625777037,
+        "T_high_accel_s": 0.5145215853943281,
+        "sigma_low_accel_cm": 5.059126260648589,
+        "sigma_high_accel_cm": 6.093061816840077,
+        "coplan_ms_med": 5.126714502694085,
+        "lower_ms_med": 0.12198477634228766,
+        "bounce_err_cm_by_idx": [
+          6.934,
+          5.591,
+          4.67,
+          3.645,
+          5.581,
+          5.03,
+          4.371,
+          8.073
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      },
+      "Spin-Reversal": {
+        "n": 40,
+        "joint_success_rate": 0.975,
+        "joint_success_ci95": [
+          0.8711863103652591,
+          0.9955731684973186
+        ],
+        "survival_rate": 0.975,
+        "tube_compliance_rate": 1.0,
+        "pos_rmse_cm": 4.071450372962448,
+        "yaw_rmse_deg": 4.568145158432847,
+        "max_dev_cm": 9.056032903793511,
+        "mean_land_err_cm": 6.296593147393532,
+        "mean_T_flight_s": 0.46464762273330384,
+        "T_low_accel_s": 0.5040248256450657,
+        "T_high_accel_s": 0.5119798211723351,
+        "sigma_low_accel_cm": 4.922317802723677,
+        "sigma_high_accel_cm": 5.559584159549593,
+        "coplan_ms_med": 4.456588765606284,
+        "lower_ms_med": 0.10757648851722479,
+        "bounce_err_cm_by_idx": [
+          6.784,
+          5.402,
+          4.604,
+          4.733,
+          7.483,
+          8.288,
+          5.58,
+          6.094
+        ],
+        "bounce_counts_by_idx": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          39
+        ]
+      }
+    }
+  },
+  "mcnemar_vs_bidir_p_holm": {
+    "reactive_cbf": 2.0045735325691467e-51,
+    "track_mpc": 1.1808511615362555e-27,
+    "no_impact_sync": 1.6911894288519496e-16,
+    "fixed_T": 9.550886213800791e-06,
+    "static_set": 0.027867750048575585,
+    "full": 0.09795444051950737
+  },
+  "mcnemar_vs_bidir_p_raw": {
+    "track_mpc": 2.361702323072511e-28,
+    "reactive_cbf": 3.3409558876152446e-52,
+    "no_impact_sync": 4.227973572129874e-17,
+    "fixed_T": 3.183628737933597e-06,
+    "static_set": 0.013933875024287792,
+    "full": 0.09795444051950737
+  },
+  "mcnemar_surv_vs_bidir_p_holm": {
+    "reactive_cbf": 1.0945334274393397e-36,
+    "track_mpc": 2.5993049519088795e-17,
+    "fixed_T": 1.0825118812035628e-06,
+    "static_set": 2.1208462627637036e-05,
+    "full": 0.0014598090218695368,
+    "no_impact_sync": 0.1353851052994308
+  },
+  "mcnemar_surv_vs_bidir_p_raw": {
+    "track_mpc": 5.198609903817759e-18,
+    "reactive_cbf": 1.8242223790655662e-37,
+    "no_impact_sync": 0.1353851052994308,
+    "fixed_T": 2.706279703008907e-07,
+    "static_set": 7.069487542545679e-06,
+    "full": 0.0007299045109347684
+  },
+  "cohens_h_vs_bidir": {
+    "track_mpc": 1.0472510153305448,
+    "reactive_cbf": 1.7142839031749053,
+    "no_impact_sync": 0.935690588239785,
+    "fixed_T": 0.32337771691474604,
+    "static_set": 0.19341139972336152,
+    "full": 0.1308060301151821
+  },
+  "paired_err_oneway_vs_bidir": {
+    "n_common_survived": 160,
+    "mean_diff_cm": 0.553,
+    "sign_test_p": 2.388213447098244e-06,
+    "n_bidir_lower": 110,
+    "n_oneway_lower": 50
+  }
+}

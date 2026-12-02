@@ -99,6 +99,18 @@ class BallisticTarget:
 
 
 @dataclass
+class InferredPhysics:
+    """Online 5-D non-parametric physical state decoded from lower 1D-TCN latent z_t."""
+    mount_roll_rad: float = 0.0
+    mount_pitch_rad: float = 0.0
+    aero_acc_w_xy: Tuple[float, float] = (0.0, 0.0)
+    e_eff: float = 0.678
+    obs_age_s: float = 0.0
+    confidence: float = 0.0
+    contact_confidence: Optional[float] = None
+
+
+@dataclass
 class CoPlanOutput:
     u_base_cmd: Tuple[float, float, float]  # body-frame [vx_cmd, vy_cmd, wz_cmd] in P_wheel
     target: BallisticTarget
@@ -118,12 +130,15 @@ def predict_ball_intercept(
     ball: BallContactParams,
     dt_step: float = 0.005,
     max_horizon_s: float = 0.90,
+    aero_acc_w_xy: Tuple[float, float] = (0.0, 0.0),
 ) -> Tuple[float, np.ndarray, np.ndarray]:
-    """RK2 ballistic integration to descending crossing of z = z_plane."""
+    """RK2 ballistic integration to descending crossing of z = z_plane (with optional inferred aero accel)."""
     p = np.asarray(p_ball_w, dtype=np.float64).copy()
     v = np.asarray(v_ball_w, dtype=np.float64).copy()
     g = ball.gravity_m_s2
     cd = ball.drag_coeff_inv_m
+    ax_a = float(aero_acc_w_xy[0])
+    ay_a = float(aero_acc_w_xy[1])
 
     if p[2] <= z_plane and v[2] <= 0.0:
         return 0.0, p, v
@@ -132,10 +147,10 @@ def predict_ball_intercept(
     n_steps = int(max_horizon_s / dt_step)
     for _ in range(n_steps):
         sp = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-        a1 = np.array([-cd * sp * v[0], -cd * sp * v[1], -g - cd * sp * v[2]])
+        a1 = np.array([ax_a - cd * sp * v[0], ay_a - cd * sp * v[1], -g - cd * sp * v[2]])
         v_mid = v + 0.5 * dt_step * a1
         sp_m = math.sqrt(v_mid[0] * v_mid[0] + v_mid[1] * v_mid[1] + v_mid[2] * v_mid[2])
-        a_mid = np.array([-cd * sp_m * v_mid[0], -cd * sp_m * v_mid[1], -g - cd * sp_m * v_mid[2]])
+        a_mid = np.array([ax_a - cd * sp_m * v_mid[0], ay_a - cd * sp_m * v_mid[1], -g - cd * sp_m * v_mid[2]])
         p_next = p + dt_step * v_mid
         v_next = v + dt_step * a_mid
         if v_next[2] < 0.0 and p[2] >= z_plane >= p_next[2]:
@@ -153,15 +168,18 @@ def required_launch_vel_vec(
     p_target_w: np.ndarray,
     t_flight: np.ndarray,
     ball: BallContactParams,
+    aero_acc_w_xy: Tuple[float, float] = (0.0, 0.0),
 ) -> np.ndarray:
-    """Vectorized launch velocity v_out [N, 3] for quadratic-drag ballistics."""
+    """Vectorized launch velocity v_out [N, 3] for quadratic-drag + inferred-aero ballistics."""
     t = np.maximum(np.asarray(t_flight, dtype=np.float64), 0.20)
     dp = np.asarray(p_target_w, dtype=np.float64) - np.asarray(p_hit_w, dtype=np.float64)
     g = ball.gravity_m_s2
     cd = ball.drag_coeff_inv_m
+    ax_a = float(aero_acc_w_xy[0])
+    ay_a = float(aero_acc_w_xy[1])
     v = np.empty_like(dp)
-    v[..., 0] = dp[..., 0] / t
-    v[..., 1] = dp[..., 1] / t
+    v[..., 0] = dp[..., 0] / t - 0.5 * ax_a * t
+    v[..., 1] = dp[..., 1] / t - 0.5 * ay_a * t
     v[..., 2] = dp[..., 2] / t + 0.5 * g * t
     # One-step quadratic drag compensation
     sp = np.linalg.norm(v, axis=-1, keepdims=True)
@@ -178,9 +196,10 @@ def solve_impact_normal_and_vz_vec(
     v_pad_base_w: np.ndarray,
     ball: BallContactParams,
     arm: Arm7DoFParams,
+    e_override: Optional[float] = None,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Invert moving-paddle oblique impact map -> (n_w [N,3], vz_arm [N], tilt_rad [N], dv_n [N])."""
-    e = ball.restitution_mean
+    """Invert moving-paddle oblique impact map -> (n_w [N,3], vz_arm_raw [N], tilt_rad [N], dv_n [N])."""
+    e = float(e_override) if e_override is not None else ball.restitution_mean
     at = ball.tangential_transfer_alpha
     v_in = np.broadcast_to(np.asarray(v_in_w, dtype=np.float64), v_out_w.shape)
     v_pb = np.asarray(v_pad_base_w, dtype=np.float64)
@@ -207,9 +226,8 @@ def solve_impact_normal_and_vz_vec(
     dv_n = np.sum((v_out_w - v_in) * n, axis=-1)
     v_in_minus_base_n = np.sum((v_in - v_pb) * n, axis=-1)
     # dv_n = -(1+e) * ((v_in - v_pb - v_arm)^T n) => v_arm_z * n_z = dv_n/(1+e) + (v_in - v_pb)^T n
-    vz_arm = (dv_n / (1.0 + e) + v_in_minus_base_n) / nz
-    vz_arm = np.clip(vz_arm, -0.35, arm.arm_vz_max_m_s)
-    return n, vz_arm, tilt, np.maximum(dv_n, 0.5)
+    vz_arm_raw = (dv_n / (1.0 + e) + v_in_minus_base_n) / nz
+    return n, vz_arm_raw, tilt, np.maximum(dv_n, 0.5)
 
 
 # ---------------------------------------------------------------------------
@@ -232,6 +250,8 @@ def propagate_landing_covariance_vec(
     cfg: MobileJugglingConfig,
     *,
     static_mode: bool = False,
+    aero_mag: float = 0.0,
+    obs_age_s: float = 0.0,
 ) -> np.ndarray:
     """Compute exact 2x2 landing covariance Sigma_{k+1}(a_b, T_{k+1}) in t_{k+1} base frame."""
     N = dv_n.shape[0]
@@ -278,7 +298,9 @@ def propagate_landing_covariance_vec(
     jw_x = -yaw_gain * l_xy[:, 1]
     jw_y = yaw_gain * l_xy[:, 0]
 
-    iso_total = iso_tilt_var + iso_vb_var + iso_pos_var
+    # Residual aerodynamic-estimation (calibrated MAE ~0.05 m/s^2) & occlusion dispersion (scales with 0.5 * T^2)
+    aero_res_var = ((0.06 * aero_mag + 0.08 * obs_age_s) * 0.5 * (T ** 2)) ** 2
+    iso_total = iso_tilt_var + iso_vb_var + iso_pos_var + aero_res_var
 
     cov = np.zeros((N, 2, 2), dtype=np.float64)
     cov[:, 0, 0] = iso_total + var_e * (je_rot_x ** 2) + var_wz * (jw_x ** 2)
@@ -963,15 +985,47 @@ class ImpactSynchronizedCoPlanner:
         p_ball_obs_w: np.ndarray,
         v_ball_obs_w: np.ndarray,
         scenario: SpatiallyConstrainedScenario,
+        latent_phys: Optional[InferredPhysics] = None,
     ) -> CoPlanOutput:
         t0 = time.perf_counter()
         a_cfg = self.cfg.arm
         b_cfg = self.cfg.ball
 
+        # Bidirectional upward physics channel (ONLY active in `full_bidir` mode!)
+        use_bidir = (self.mode == "full_bidir") and (latent_phys is not None)
+        if use_bidir:
+            conf_a = float(np.clip(latent_phys.confidence, 0.0, 1.0))
+            conf_c = float(
+                np.clip(
+                    latent_phys.confidence if latent_phys.contact_confidence is None else latent_phys.contact_confidence,
+                    0.0,
+                    1.0,
+                )
+            )
+            ax_raw = conf_a * float(latent_phys.aero_acc_w_xy[0])
+            ay_raw = conf_a * float(latent_phys.aero_acc_w_xy[1])
+            am_raw = math.hypot(ax_raw, ay_raw)
+            # Smooth unbiased noise-floor gate (0 below 0.16 m/s^2, 1 above 0.34 m/s^2):
+            # suppresses zero-wind/OOD jitter without biasing real sustained aerodynamic forces.
+            gate = min(1.0, max(0.0, (am_raw - 0.16) / 0.18))
+            aero_w = (ax_raw * gate, ay_raw * gate)
+            aero_mag = math.hypot(aero_w[0], aero_w[1])
+            e_hat = (1.0 - conf_c) * b_cfg.restitution_mean + conf_c * float(latent_phys.e_eff)
+            roll_hat = conf_c * float(latent_phys.mount_roll_rad)
+            pitch_hat = conf_c * float(latent_phys.mount_pitch_rad)
+            obs_age_eff = float(latent_phys.obs_age_s)
+        else:
+            aero_w = (0.0, 0.0)
+            aero_mag = 0.0
+            e_hat = b_cfg.restitution_mean
+            roll_hat = 0.0
+            pitch_hat = 0.0
+            obs_age_eff = 0.0
+
         # Predict upcoming Hit k via RK2 ballistics at true ball-center contact height z_ball_c
         z_ball_c = a_cfg.nom_z_m + b_cfg.radius_m + a_cfg.racket_half_thickness_m
         t_hit, p_hit_w, v_in_w = predict_ball_intercept(
-            p_ball_obs_w, v_ball_obs_w, z_ball_c, b_cfg
+            p_ball_obs_w, v_ball_obs_w, z_ball_c, b_cfg, aero_acc_w_xy=aero_w
         )
         t_hit_eff = max(0.02, min(0.85, float(t_hit)))
 
@@ -1166,13 +1220,27 @@ class ImpactSynchronizedCoPlanner:
                  by_kp1 + s1 * l_xy[:, 0] + c1 * l_xy[:, 1],
                  np.full(self.n_samples, z_ball_c, dtype=np.float64)], axis=-1
             )
-            v_out_w = required_launch_vel_vec(p_hit_w[None, :], p_next_w, T_next, b_cfg)
-            n_w, vz_arm, tilt_rad, dv_n = solve_impact_normal_and_vz_vec(
-                v_in_w[None, :], v_out_w, v_pad_base_w, b_cfg, a_cfg
+            # Nominal geometric launch velocity (passed downward in g_k so lower RL has zero double-compensation)
+            v_out_nom_w = required_launch_vel_vec(p_hit_w[None, :], p_next_w, T_next, b_cfg)
+            n_nom_w, vz_nom_raw, tilt_nom_rad, dv_n_nom = solve_impact_normal_and_vz_vec(
+                v_in_w[None, :], v_out_nom_w, v_pad_base_w, b_cfg, a_cfg,
+                e_override=(e_hat if use_bidir else None),
             )
-            v_out_hit_x = ck * v_out_w[:, 0] + sk * v_out_w[:, 1]
-            v_out_hit_y = -sk * v_out_w[:, 0] + ck * v_out_w[:, 1]
-            v_out_hit_e = np.stack([v_out_hit_x, v_out_hit_y], axis=-1)
+            # True physical launch velocity (with inferred aero wind) used ONLY for true physical arm saturation check
+            if use_bidir:
+                v_out_phys_w = required_launch_vel_vec(p_hit_w[None, :], p_next_w, T_next, b_cfg, aero_acc_w_xy=aero_w)
+                n_w, vz_arm_raw, tilt_phys_rad, dv_n = solve_impact_normal_and_vz_vec(
+                    v_in_w[None, :], v_out_phys_w, v_pad_base_w, b_cfg, a_cfg, e_override=e_hat
+                )
+            else:
+                v_out_phys_w = v_out_nom_w
+                n_w, vz_arm_raw, tilt_phys_rad, dv_n = n_nom_w, vz_nom_raw, tilt_nom_rad, dv_n_nom
+            vz_arm = np.clip(vz_arm_raw, -0.35, a_cfg.arm_vz_max_m_s)
+
+            v_out_hit_x = ck * v_out_nom_w[:, 0] + sk * v_out_nom_w[:, 1]
+            v_out_hit_y = -sk * v_out_nom_w[:, 0] + ck * v_out_nom_w[:, 1]
+            v_out_hit_e = np.stack([ck * v_out_phys_w[:, 0] + sk * v_out_phys_w[:, 1],
+                                    -sk * v_out_phys_w[:, 0] + ck * v_out_phys_w[:, 1]], axis=-1)
 
             vpb1_bx = bvx_kp1 - bwz_kp1 * l_xy[:, 1]
             vpb1_by = bvy_kp1 + bwz_kp1 * l_xy[:, 0]
@@ -1185,21 +1253,31 @@ class ImpactSynchronizedCoPlanner:
                 dv_n, float(v_in_w[2]), vz_arm, v_out_hit_e, v_pad_next_hit, l_xy,
                 T_next, dpsi, a_pre_lin, a_post_lin, a_post_ang,
                 self.cfg, static_mode=static_cov_mode,
+                aero_mag=aero_mag, obs_age_s=obs_age_eff,
             )
             rad_x = self.beta_eta * np.sqrt(np.maximum(cov_xy[:, 0, 0], 1e-10))
             rad_y = self.beta_eta * np.sqrt(np.maximum(cov_xy[:, 1, 1], 1e-10))
 
-            # Clean calm quadratic T anchor (zero unnecessary T jitter when T_nom is feasible!)
-            tilt_excess = np.maximum(0.0, tilt_rad - tilt_max_rad)
+            # Geometric maneuver tilt keeps base aligned with corridor; true physical aero/restitution saturation checked against arm limits.
+            # Under strong inferred wind (aero_mag), smoothly anchor T shorter to slash quadratic drift (0.5 * a * T^2).
+            tilt_excess_nom = np.maximum(0.0, tilt_nom_rad - tilt_max_rad)
+            tilt_phys_cap = math.radians(18.0)
+            tilt_excess_phys = np.maximum(0.0, tilt_phys_rad - tilt_phys_cap) if use_bidir else 0.0
+            vz_excess = np.maximum(0.0, vz_arm_raw - 0.95 * a_cfg.arm_vz_max_m_s) if use_bidir else 0.0
+            t_anchor = max(0.45, b_cfg.nom_flight_time_s - 0.045 * aero_mag) if use_bidir else b_cfg.nom_flight_time_s
             j_imp = (
-                22.0 * (tilt_rad ** 2)
-                + 2400.0 * (tilt_excess ** 2)
-                + 16.0 * ((T_next - b_cfg.nom_flight_time_s) ** 2)
+                22.0 * (tilt_nom_rad ** 2)
+                + 2400.0 * (tilt_excess_nom ** 2)
+                + 1800.0 * (tilt_excess_phys ** 2)
+                + 400.0 * (vz_excess ** 2)
+                + 16.0 * ((T_next - t_anchor) ** 2)
                 + 18.0 * ((T_next - T_prev) ** 2)
             )
             # 3D stochastic capture feasibility: lateral Bonferroni radius <= half-box AND 97.5% overhead ceiling
             ov_box = np.maximum(0.0, rad_x - box_hx) ** 2 + np.maximum(0.0, rad_y - box_hy) ** 2
-            z_apex_nom = z_ball_c + 0.125 * b_cfg.gravity_m_s2 * (T_next ** 2)
+            # Mild restitution-aware apex shift under overhead ceilings (calibrated to e_eff without over-compressing)
+            e_overshoot_m = 0.08 * max(0.0, e_hat - b_cfg.restitution_mean) if use_bidir else 0.0
+            z_apex_nom = z_ball_c + 0.125 * b_cfg.gravity_m_s2 * (T_next ** 2) + e_overshoot_m
             dT_de_z = 2.0 * (abs(float(v_in_w[2])) + np.maximum(vz_arm, 0.0)) / b_cfg.gravity_m_s2
             sig_z_apex = 0.0 if static_cov_mode else np.sqrt(
                 (0.25 * b_cfg.gravity_m_s2 * T_next * dT_de_z * (2.5 * b_cfg.restitution_std)) ** 2 + (0.062 ** 2)
@@ -1226,7 +1304,7 @@ class ImpactSynchronizedCoPlanner:
                 best_z = Z[idx0].copy()
                 best_l_xy = l_xy[idx0].copy()
                 best_cov = cov_xy[idx0].copy()
-                best_vout_body = np.array([v_out_hit_x[idx0], v_out_hit_y[idx0], v_out_w[idx0, 2]], dtype=np.float64)
+                best_vout_body = np.array([v_out_hit_x[idx0], v_out_hit_y[idx0], v_out_nom_w[idx0, 2]], dtype=np.float64)
                 n0 = n_w[idx0]
                 best_n_body = np.array([ck[idx0] * n0[0] + sk[idx0] * n0[1], -sk[idx0] * n0[0] + ck[idx0] * n0[1], n0[2]], dtype=np.float64)
                 best_vz_arm = float(vz_arm[idx0])
@@ -1338,7 +1416,8 @@ class ImpactSynchronizedCoPlanner:
             vpb_by = bvy_k + bwz_k * hit_bx
             v_pad_base_w = np.array([[ck * vpb_bx - sk * vpb_by, sk * vpb_bx + ck * vpb_by, 0.0]])
             v_out_w = required_launch_vel_vec(p_hit_w[None, :], p_next_w, np.array([T_nom]), b_cfg)
-            n_w, vz_arm, _, _ = solve_impact_normal_and_vz_vec(v_in_w[None, :], v_out_w, v_pad_base_w, b_cfg, a_cfg)
+            n_w, vz_arm_raw, _, _ = solve_impact_normal_and_vz_vec(v_in_w[None, :], v_out_w, v_pad_base_w, b_cfg, a_cfg)
+            vz_arm = np.clip(vz_arm_raw, -0.35, a_cfg.arm_vz_max_m_s)
             vout_body = np.array([ck * v_out_w[0, 0] + sk * v_out_w[0, 1], -sk * v_out_w[0, 0] + ck * v_out_w[0, 1], v_out_w[0, 2]])
             n_body = np.array([ck * n_w[0, 0] + sk * n_w[0, 1], -sk * n_w[0, 0] + ck * n_w[0, 1], n_w[0, 2]])
             target = BallisticTarget(
@@ -1432,7 +1511,8 @@ class ImpactSynchronizedCoPlanner:
             v_pad_base_w = np.array([[ck * vpb_bx - sk * vpb_by, sk * vpb_bx + ck * vpb_by, 0.0]])
 
         v_out_w = required_launch_vel_vec(p_hit_w[None, :], p_next_w, np.array([T_nom]), b_cfg)
-        n_w, vz_arm, _, _ = solve_impact_normal_and_vz_vec(v_in_w[None, :], v_out_w, v_pad_base_w, b_cfg, a_cfg)
+        n_w, vz_arm_raw, _, _ = solve_impact_normal_and_vz_vec(v_in_w[None, :], v_out_w, v_pad_base_w, b_cfg, a_cfg)
+        vz_arm = np.clip(vz_arm_raw, -0.35, a_cfg.arm_vz_max_m_s)
 
         vout_body = np.array(
             [ck * v_out_w[0, 0] + sk * v_out_w[0, 1], -sk * v_out_w[0, 0] + ck * v_out_w[0, 1], v_out_w[0, 2]],
