@@ -44,8 +44,8 @@ Wheeled manipulators balancing trays or cups maintain continuous contact for clo
 
 When a wheeled manipulator juggles continuously during reversals, $180^\circ$ pivots, doorway slaloms, S-curve chicanes, or simultaneous spin-reversals inside 12--15\,cm spatial tubes, strong paradigms from mobile manipulation and stationary juggling fail at three distinct boundaries.
 First, trajectory-tracking mobile manipulation with base-pose preview~\cite{heins2023keep,heins2025robust} refuses to yield base timing to ballistic flight, while reactive whole-body controllers with safety barriers~\cite{haviland2022holistic,burgess2024reactive,mori2006lifting,hu2024paddle} act myopically across base actuator dead-time and braking inertia.
-Second, even coupled planners with fixed flight periods or stationary fixed-base reachable sets~\cite{lee2026juggling,ramadani2026optimal} ignore motion-induced chassis sway and 3D overhead clearances such as low doorways.
-Third, at the 7-DoF arm level, classical inverse kinematics with online recursive least squares (IK-RLS)~\cite{xu2026adaptive} relies on rigid flat-paddle parabolic models, pre-impact command freezes, and clean post-impact samples—breaking down under nonlinear mounting bias, unmodeled in-flight aerodynamic spin/wind, delayed or occluded vision, and abrupt physical shocks—while memoryless domain-randomized reinforcement learning (DR-RL)~\cite{ji2026jugglerl} cannot infer hidden dynamics online.
+Second, even coupled planners with fixed flight periods or stationary fixed-base reflection and reachable sets~\cite{lee2026juggling,ramadani2026optimal,xu2026adaptive} ignore motion-induced chassis sway and 3D overhead clearances such as low doorways.
+Third, at the 7-DoF arm level, classical inverse kinematics with online task-level recursive least squares (IK-RLS)~\cite{aboaf1989task} relies on rigid flat-paddle parabolic models, pre-impact command freezes, and clean post-impact samples—breaking down under nonlinear mounting bias, unmodeled in-flight aerodynamic spin/wind, delayed or occluded vision, and abrupt physical shocks—while memoryless domain-randomized reinforcement learning (DR-RL)~\cite{ji2026jugglerl} cannot infer hidden dynamics online.
 
 Grounded in these empirical failure modes, we test three linked hypotheses.
 First, resolving spatial--ballistic conflict inside tight corridors requires \emph{impact-synchronized base--ball coupling}: co-optimizing pre- and post-hit base velocity knots anchored at $t_k$ outperforms preview-enabled trajectory-tracking MPC and reactive whole-body barriers.
@@ -62,7 +62,7 @@ Racket robots rally across open courts~\cite{ma2025badminton,su2026hitter,dambro
 Transport MPC~\cite{heins2023keep,heins2025robust} and humanoid stabilization~\cite{li2025hold,cao2026hiwet} maintain continuous contact, whereas ballistic juggling imposes uncontrolled flights between impacts.
 
 \emph{Reachability and Viability in Juggling.}
-Sequential funnels~\cite{burridge1999sequential} and capturability~\cite{koolen2012capturability} underpin dynamic balance, while stationary jugglers use optimal-control libraries~\cite{ramadani2026optimal}, adaptive reflection~\cite{xu2026adaptive}, or fixed-base mutually reachable sets (MRS)~\cite{lee2026juggling}.
+Sequential funnels~\cite{burridge1999sequential} and task-level error adaptation~\cite{aboaf1989task} underpin dynamic juggling, while recent stationary jugglers use optimal-control libraries~\cite{ramadani2026optimal}, adaptive reflection~\cite{xu2026adaptive}, or fixed-base mutually reachable sets (MRS)~\cite{lee2026juggling}.
 We extend viability to accelerating bases in 3D clearances via impact-synchronized receding-horizon planning~\cite{mayne2000constrained} under analytical lateral and overhead chance bounds.
 
 \emph{Sim-to-Real Adaptation for Dynamic Manipulation.}
@@ -196,7 +196,7 @@ Evaluations run in a 1\,kHz MuJoCo plant with exact FOPDT delay rings, 2.2\,Hz s
 We compare strictly against strong canonical baselines:
 \emph{Track-MPC} (preview-enabled FOPDT tracking MPC sharing exact future pose $\mathbf{q}_b(t_{k+1})$ with the arm~\cite{heins2023keep,heins2025robust}),
 \emph{Reactive-CBF} (reactive ball-centering filtered via a smooth corridor barrier QP~\cite{haviland2022holistic,burgess2024reactive}),
-\emph{Deployable IK-RLS} (7-DoF damped-least-squares IK with forgetting-factor RLS~\cite{xu2026adaptive} using vision-based upward-velocity impact detection) alongside \emph{Oracle IK-RLS}$^\dagger$ (ground-truth contact trigger),
+\emph{Deployable IK-RLS} (7-DoF damped-least-squares IK with task-level forgetting-factor RLS~\cite{aboaf1989task} using vision-based upward-velocity impact detection) alongside \emph{Oracle IK-RLS}$^\dagger$ (ground-truth contact trigger),
 and \emph{DR-RL} (JuggleRL-style memoryless RL~\cite{ji2026jugglerl} trained at the exact 1,200-update budget on identical observations and DR).
 \emph{Joint Task Success} requires continuous survival inside $\mathcal{W}_{\mathrm{arm}}$ and below $z_{\mathrm{ceil}}$, strict tube compliance, terminal completion within $16\,$cm/$12^\circ$, and $\ge 5$ post-maneuver hits.
 We report Wilson 95\% confidence intervals (CIs), exact paired McNemar $p$-values with Holm--Bonferroni correction, and Cohen's $h$.
