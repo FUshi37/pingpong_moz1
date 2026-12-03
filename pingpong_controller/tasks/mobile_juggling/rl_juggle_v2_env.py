@@ -218,9 +218,9 @@ class DirectJointVelJuggleEnv:
                 aero_acc_xy=jnp.zeros(2, dtype=jnp.float32),
             )
         k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13 = jax.random.split(rng, 13)
-        # 30% of initial resets start in nominal contact/aero physics (so mid-episode shocks cleanly
-        # cover nominal -> compound-fault transitions without leaving the same DR envelope).
-        is_nom_start = (~jnp.bool_(force_nonzero)) & (jax.random.uniform(k13) < 0.30)
+        # 22% of initial resets start in nominal contact/aero physics (so mid-episode shocks cleanly
+        # cover nominal -> compound-fault transitions while preserving high-bias steady-state coverage).
+        is_nom_start = (~jnp.bool_(force_nonzero)) & (jax.random.uniform(k13) < 0.22)
         # Uniform over bias disk up to max_bias_rad (12% zero on initial reset; always nonzero on shock)
         u_zero = jax.random.uniform(k1)
         ang = jax.random.uniform(k2, minval=0.0, maxval=2.0 * math.pi)
@@ -858,8 +858,8 @@ class DirectJointVelJuggleEnv:
         r_land = jnp.where(
             valid_landing,
             t_scale_prev * (
-                4.0 * jnp.exp(-0.5 * (land_err / 0.085) ** 2) * jnp.exp(-0.5 * (T_err / 0.095) ** 2)
-                + 24.0 * jnp.exp(-0.5 * (land_err / 0.034) ** 2) * jnp.exp(-0.5 * (T_err / 0.048) ** 2)
+                3.0 * jnp.exp(-0.5 * (land_err / 0.080) ** 2) * jnp.exp(-0.5 * (T_err / 0.090) ** 2)
+                + 28.0 * jnp.exp(-0.5 * (land_err / 0.030) ** 2) * jnp.exp(-0.5 * (T_err / 0.045) ** 2)
             ),
             jnp.float32(0.0),
         )
@@ -882,10 +882,10 @@ class DirectJointVelJuggleEnv:
         r_vout = jnp.where(
             do_vout_check & good_upward,
             t_scale_prev * (
-                4.0
-                + 4.0 * jnp.exp(-0.5 * (vout_err / 0.35) ** 2)
-                + 18.0 * jnp.exp(-0.5 * (vout_err / 0.12) ** 2)
-                + 3.5 * jnp.exp(-0.5 * (state.hit_impact_rad / 0.020) ** 2) * jnp.exp(-0.5 * (vout_err / 0.32) ** 2)
+                3.5
+                + 3.0 * jnp.exp(-0.5 * (vout_err / 0.32) ** 2)
+                + 16.0 * jnp.exp(-0.5 * (vout_err / 0.11) ** 2)
+                + 3.5 * jnp.exp(-0.5 * (state.hit_impact_rad / 0.020) ** 2) * jnp.exp(-0.5 * (vout_err / 0.30) ** 2)
             ),
             jnp.where(do_vout_check, jnp.float32(-4.0), jnp.float32(0.0)),
         )

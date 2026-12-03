@@ -1005,12 +1005,15 @@ class ImpactSynchronizedCoPlanner:
             ax_raw = conf_a * float(latent_phys.aero_acc_w_xy[0])
             ay_raw = conf_a * float(latent_phys.aero_acc_w_xy[1])
             am_raw = math.hypot(ax_raw, ay_raw)
-            # Smooth unbiased noise-floor gate (0 below 0.16 m/s^2, 1 above 0.34 m/s^2):
-            # suppresses zero-wind/OOD jitter without biasing real sustained aerodynamic forces.
-            gate = min(1.0, max(0.0, (am_raw - 0.16) / 0.18))
+            # Smooth unbiased noise-floor gate (0 below 0.26 m/s^2, 1 above 0.46 m/s^2):
+            # suppresses zero-wind/OOD cross-talk jitter without biasing real sustained aerodynamic forces.
+            gate = min(1.0, max(0.0, (am_raw - 0.26) / 0.20))
             aero_w = (ax_raw * gate, ay_raw * gate)
             aero_mag = math.hypot(aero_w[0], aero_w[1])
-            e_hat = (1.0 - conf_c) * b_cfg.restitution_mean + conf_c * float(latent_phys.e_eff)
+            # Smooth restitution deadband (suppresses +/-0.035 noise on nominal rubber while preserving soft/bouncy shifts)
+            de_raw = conf_c * (float(latent_phys.e_eff) - b_cfg.restitution_mean)
+            gate_e_res = min(1.0, max(0.0, (abs(de_raw) - 0.035) / 0.035))
+            e_hat = b_cfg.restitution_mean + de_raw * gate_e_res
             roll_hat = conf_c * float(latent_phys.mount_roll_rad)
             pitch_hat = conf_c * float(latent_phys.mount_pitch_rad)
             obs_age_eff = float(latent_phys.obs_age_s)
@@ -1039,13 +1042,9 @@ class ImpactSynchronizedCoPlanner:
         t_max_T_base = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else 0.66
         # Under strong inferred lateral wind or soft rubber (e_hat < e_nom), analytically bound max flight
         # duration to cap quadratic lateral drift (0.5 * a * T^2) and prevent vertical strike saturation.
-        # Before Hit 1 (conf_c < 0.5), contact bias/restitution are unobservable (Prop. 2), so bound T
-        # conservatively to curtail uncalibrated deflection g * T^2 * sin(bias).
         if use_bidir and self.mode != "fixed_T":
             soft_drop = max(0.0, b_cfg.restitution_mean - e_hat)
             t_max_T = max(0.47, min(t_max_T_base, t_max_T_base - 0.14 * aero_mag - 0.36 * soft_drop))
-            if conf_c < 0.5:
-                t_max_T = min(t_max_T, 0.49)
         else:
             t_max_T = t_max_T_base
         t_min_T = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else 0.34
@@ -1362,8 +1361,6 @@ class ImpactSynchronizedCoPlanner:
             if use_bidir:
                 soft_drop_anc = max(0.0, b_cfg.restitution_mean - e_hat)
                 t_anchor = max(0.43, b_cfg.nom_flight_time_s - 0.055 * aero_mag - 0.22 * soft_drop_anc)
-                if conf_c < 0.5:
-                    t_anchor = min(t_anchor, 0.47)
             else:
                 t_anchor = b_cfg.nom_flight_time_s
             j_imp = (

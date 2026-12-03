@@ -306,7 +306,7 @@ def record_episode_keyframes(
                 c_u, s_u = math.cos(base.psi), math.sin(base.psi)
                 ax_w_raw = c_u * dec["aero_body_x"] - s_u * dec["aero_body_y"]
                 ay_w_raw = s_u * dec["aero_body_x"] + c_u * dec["aero_body_y"]
-                alpha_ema = 0.28
+                alpha_ema = 0.22
                 ema_roll = (1.0 - alpha_ema) * ema_roll + alpha_ema * dec["mount_roll_rad"]
                 ema_pitch = (1.0 - alpha_ema) * ema_pitch + alpha_ema * dec["mount_pitch_rad"]
                 ema_ax_w = (1.0 - alpha_ema) * ema_ax_w + alpha_ema * ax_w_raw
@@ -324,7 +324,7 @@ def record_episode_keyframes(
                     contact_confidence=conf_c,
                 )
                 am_e = math.hypot(conf_a * ema_ax_w, conf_a * ema_ay_w)
-                gate_e = min(1.0, max(0.0, (am_e - 0.16) / 0.18))
+                gate_e = min(1.0, max(0.0, (am_e - 0.26) / 0.20))
                 ax_extrap = conf_a * ema_ax_w * gate_e
                 ay_extrap = conf_a * ema_ay_w * gate_e
             sp_o = float(np.linalg.norm(v_ball_obs_w))

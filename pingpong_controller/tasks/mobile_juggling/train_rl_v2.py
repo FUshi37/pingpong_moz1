@@ -492,7 +492,7 @@ def train(
                     v_loss = 0.5 * jnp.mean((v_pred - ret_m) ** 2)
                     if use_history and id_coef > 0.0:
                         theta_hat = z_m @ pp["id_head"]["w"] + pp["id_head"]["b"]
-                        id_w = jnp.array([1.0, 1.0, 1.0, 1.0, 1.8], dtype=jnp.float32)
+                        id_w = jnp.array([1.4, 1.4, 1.0, 1.0, 1.8], dtype=jnp.float32)
                         w_msk = id_k_m * id_w[None, :]
                         id_sq = ((theta_hat - id_t_m) ** 2) * w_msk
                         id_loss = jnp.sum(id_sq) / jnp.maximum(jnp.sum(w_msk), 1.0)
