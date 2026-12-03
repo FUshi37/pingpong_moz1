@@ -306,7 +306,7 @@ def record_episode_keyframes(
                 c_u, s_u = math.cos(base.psi), math.sin(base.psi)
                 ax_w_raw = c_u * dec["aero_body_x"] - s_u * dec["aero_body_y"]
                 ay_w_raw = s_u * dec["aero_body_x"] + c_u * dec["aero_body_y"]
-                alpha_ema = 0.18
+                alpha_ema = 0.28
                 ema_roll = (1.0 - alpha_ema) * ema_roll + alpha_ema * dec["mount_roll_rad"]
                 ema_pitch = (1.0 - alpha_ema) * ema_pitch + alpha_ema * dec["mount_pitch_rad"]
                 ema_ax_w = (1.0 - alpha_ema) * ema_ax_w + alpha_ema * ax_w_raw
@@ -1063,7 +1063,7 @@ def build_video(
             ("S2_Bias_7.0deg_OOD", "S2: Nonlinear OOD Bias (7.0 deg)", scens[4]),
             ("S3_MidEp_Shock", "S3: Abrupt Mid-Episode Shock @ 3.2 s", scens[0]),
             ("S4_Delay25_Occ160", "S4: 25 ms Delay + 160 ms Blackout + Wind", scens[4]),
-            ("S5_ExtremeWind_Soft", "S5: Extreme OOD Wind (1.55 m/s^2) + Soft", scens[0]),
+            ("S5_ExtremeWind_Soft", "S5: Extreme Wind (1.55 m/s^2) + Soft Rubber", scens[0]),
             ("S6_Coupled_All", "S6: Full Coupled Real-World Stress", scens[4]),
         ]
         print("[video] Selecting representative paired seeds & simulating all 7 Exp.2 regimes x 6 methods...", flush=True)
@@ -1187,7 +1187,7 @@ def build_video(
             "•  Controllers: BiSync+HistVel (Ours), One-Way+HistVel, DR-RL (JuggleRL),",
             "                Deployable IK-RLS, Oracle IK-RLS*, Classical IK-Low",
             "•  Regimes: Nominal (S0), 4.5 deg (S1), 7.0 deg OOD (S2), Mid-Episode Shock (S3),",
-            "            Delay/160 ms Blackout (S4), 1.55 m/s^2 OOD Wind+Soft (S5), All Coupled (S6)",
+            "            Delay/160 ms Blackout (S4), 1.55 m/s^2 Wind+Soft (S5), All Coupled (S6)",
         ],
         accent=(16, 185, 129),
     )

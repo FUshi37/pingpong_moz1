@@ -461,7 +461,7 @@ def run_episode_v2(
                 c_u, s_u = math.cos(base.psi), math.sin(base.psi)
                 ax_w_raw = c_u * dec["aero_body_x"] - s_u * dec["aero_body_y"]
                 ay_w_raw = s_u * dec["aero_body_x"] + c_u * dec["aero_body_y"]
-                alpha_ema = 0.18
+                alpha_ema = 0.28
                 ema_roll = (1.0 - alpha_ema) * ema_roll + alpha_ema * dec["mount_roll_rad"]
                 ema_pitch = (1.0 - alpha_ema) * ema_pitch + alpha_ema * dec["mount_pitch_rad"]
                 ema_ax_w = (1.0 - alpha_ema) * ema_ax_w + alpha_ema * ax_w_raw

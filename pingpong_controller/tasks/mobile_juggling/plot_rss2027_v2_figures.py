@@ -254,10 +254,10 @@ def generate_fig3(
         ("reactive_cbf", "Reactive-CBF", "v", (0, 11), "center"),
         ("track_mpc", "Track-MPC", "^", (-7, -2), "right"),
         ("no_impact_sync", "No-Sync", "s", (7, 3), "left"),
-        ("fixed_T", "Fixed-$T$", "D", (-8, 5), "right"),
-        ("static_set", "Static-MRS", "P", (-7, -13), "right"),
-        ("full", "One-Way", "o", (8, -2), "left"),
-        ("full_bidir", "BiSync (Ours)", "*", (8, 3), "left"),
+        ("fixed_T", "Fixed-$T$", "D", (-8, -4), "right"),
+        ("static_set", "Static-MRS", "P", (-9, 2), "right"),
+        ("full", "One-Way", "o", (10, -3), "left"),
+        ("full_bidir", "BiSync (Ours)", "*", (-11, 1), "right"),
     ]
     for mkey, lbl, mk, offset, ha_v in methods_exp1:
         agg = up["by_controller"][mkey]
@@ -275,7 +275,7 @@ def generate_fig3(
         ax.annotate(tag, (x_val, y_val), xytext=offset, textcoords="offset points", ha=ha_v, fontsize=4.85, color=COL[mkey])
 
     ax.set_xlim(2.5, 21.5)
-    ax.set_ylim(-6.0, 106.0)
+    ax.set_ylim(-6.0, 109.0)
     ax.set_xlabel("Mean Peak Spatial Deviation (cm)")
     ax.set_ylabel(r"Joint Task Success (\%)")
     ax.set_title(r"\textbf{(a) 3D Perturbed Pareto (6 Tasks)}", pad=4)
@@ -283,8 +283,8 @@ def generate_fig3(
 
     # ---- Panel (b): Upper Strong Baselines & BiSync Controlled Ablation ----
     ax = axes[0, 1]
-    ab_keys = ["full_bidir", "full", "fixed_T", "static_set", "track_mpc", "no_impact_sync", "reactive_cbf"]
-    ab_lbls = ["BiSync\n(Ours)", "One-Way\nSync-ST", "Fixed-$T$\n(0.52 s)", "Static-\nMRS", "Track-\nMPC", "No-\nSync", "React.-\nCBF"]
+    ab_keys = ["full_bidir", "full", "static_set", "fixed_T", "no_impact_sync", "track_mpc", "reactive_cbf"]
+    ab_lbls = ["BiSync\n(Ours)", "One-Way\nSync-ST", "Static-\nMRS", "Fixed-$T$\n(0.52 s)", "No-\nSync", "Track-\nMPC", "React.-\nCBF"]
     xs = np.arange(len(ab_keys))
     vals = [up["by_controller"][k]["joint_success_rate"] * 100.0 for k in ab_keys]
     err_lo = [max(0.0, (up["by_controller"][k]["joint_success_rate"] - up["by_controller"][k]["joint_success_ci95"][0]) * 100.0) for k in ab_keys]
@@ -301,10 +301,18 @@ def generate_fig3(
 
     err_u_bi = up["by_controller"]["full_bidir"]["mean_land_err_cm"]
     err_u_ow = up["by_controller"]["full"]["mean_land_err_cm"]
+    delta_pts = (up["by_controller"]["full_bidir"]["joint_success_rate"] - up["by_controller"]["full"]["joint_success_rate"]) * 100.0
+    p_ow_holm = p_map.get("full", 1.0)
+    if p_ow_holm < 1e-3:
+        exp_ow = int(np.floor(np.log10(max(p_ow_holm, 1e-30))))
+        mant_ow = p_ow_holm / (10.0 ** exp_ow)
+        p_ow_str = f"{mant_ow:.1f}{{\\times}}10^{{{exp_ow}}}"
+    else:
+        p_ow_str = f"{p_ow_holm:.3f}"
     p_eu = up.get("paired_err_oneway_vs_bidir", {}).get("sign_test_p", 1.0)
-    exp_eu = int(np.floor(np.log10(max(p_eu, 1e-30))))
+    exp_eu = int(np.floor(np.log10(max(p_eu, 1e-300))))
     mant_eu = p_eu / (10.0 ** exp_eu)
-    note = f"vs. One-Way: +6.7 pts ($p_{{\\mathrm{{Holm}}}}{{=}}0.029$), Err {err_u_bi:.2f} vs. {err_u_ow:.2f}\\,cm ($p{{=}}{mant_eu:.1f}{{\\times}}10^{{{exp_eu}}}$)"
+    note = f"vs. One-Way: {delta_pts:+.1f} pts ($p_{{\\mathrm{{Holm}}}}{{=}}{p_ow_str}$), Err {err_u_bi:.2f} vs. {err_u_ow:.2f}\\,cm ($p{{=}}{mant_eu:.1f}{{\\times}}10^{{{exp_eu}}}$)"
     ax.text(
         0.50, 0.96, note, transform=ax.transAxes, ha="center", va="top", fontsize=4.35, color="#222222",
         bbox=dict(boxstyle="round,pad=0.20", fc="#FAFAFA", ec="#BBBBBB", alpha=0.95, lw=0.5),
@@ -385,7 +393,7 @@ def generate_fig3(
     err_bi = lo["pooled_hard_S1_S6"]["inter_hist_bidir"]["mean_land_err_cm"]
     err_ow = lo["pooled_hard_S1_S6"]["inter_hist_oneway"]["mean_land_err_cm"]
     p_err = lo.get("paired_err_oneway_vs_bidir", {}).get("sign_test_p", 1.0)
-    exp_e = int(np.floor(np.log10(max(p_err, 1e-30))))
+    exp_e = int(np.floor(np.log10(max(p_err, 1e-300))))
     mant_e = p_err / (10.0 ** exp_e)
     ax.text(
         0.025, 0.96,

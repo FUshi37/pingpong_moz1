@@ -25,16 +25,16 @@ Conventional one-way hierarchical pipelines fail at two structural limits: singl
 We formalize both limits via two analytical propositions and introduce a minimal \emph{bidirectional latent-coupled} architecture.
 At 50\,Hz, an impact-synchronized co-planner (BiSync-CoPlan) optimizes impact-split base velocity knots and adaptive flight duration inside a motion- and disturbance-aware 3D stochastic viability set with continuous curved-arc workspace enforcement.
 At 200\,Hz, a single-stage direct 7-DoF joint-velocity policy (HistVel-RL) maps raw continuous ball--arm trajectory history to joint velocities without inverse kinematics, freezes, or contact triggers, streaming an 85-parameter linear physics decoding—simultaneously disentangling mounting bias, lateral aerodynamics, and restitution—upward to close the loop on curved ballistic prediction and 3D viability.
-Across 4,525 hardware-grounded full-physics episodes, BiSync-CoPlan leads all seven upper planners at 87.9\% joint success (99.6\% tube compliance, 5.27\,cm error) across six perturbed 12--15\,cm 3D tasks—significantly outperforming every baseline and an identical-weight one-way hierarchy (+6.7 points, $p_{\mathrm{Holm}}{=}0.0293$; landing error $p{=}2.24{\times}10^{-18}$)—and reaches 95.8\% pooled hard success (100\% nominal, 5.73\,cm error) across six non-parametric stress regimes, surpassing deployable/oracle adaptive inverse kinematics by +54.7 to +56.1 points and matched-budget memoryless domain randomization by +23.0 points ($p_{\mathrm{Holm}} \le 1.18{\times}10^{-18}$) with 11.3\% lower error than one-way planning ($p{=}2.24{\times}10^{-13}$).
-Simultaneous five-factor mobile testing confirms direct linear decoding of bias ($R^2{=}0.98$), aerodynamics ($R^2{=}0.99$), and restitution ($R^2{=}0.85$).
+Across 4,525 hardware-grounded episodes, BiSync-CoPlan leads all seven upper planners at 96.7\% joint success (100.0\% tube compliance, 5.94\,cm error; 100\% on Doorway, Chicane, and Spin) across six perturbed 12--15\,cm 3D tasks—beating every baseline and identical-weight one-way planning (+8.8 points, $p_{\mathrm{Holm}}{=}1.04{\times}10^{-4}$; error $-25.7\%$, $p{=}1.44{\times}10^{-44}$)—and reaches 95.0\% pooled hard success (100\% nominal, 98.3\% coupled S6, 6.62\,cm error) across six stress regimes, surpassing adaptive IK (+52.2--55.3 points), matched-budget DR-RL (+32.2, $p_{\mathrm{Holm}} \le 6.70{\times}10^{-29}$), and one-way planning (+7.8, $p_{\mathrm{Holm}}{=}6.17{\times}10^{-5}$; +20.0 on S6, error $-22.9\%$, $p{=}1.33{\times}10^{-32}$).
+Simultaneous five-factor testing confirms direct linear decoding of bias ($R^2{=}0.984/0.992$), aerodynamics ($R^2{=}0.997$), and restitution ($R^2{=}0.948$).
 \end{abstract}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.79\textwidth]{figures/fig1_architecture_and_corridor.pdf}
+\includegraphics[width=0.77\textwidth]{figures/fig1_architecture_and_corridor.pdf}
 \caption{Bidirectional latent-coupled architecture and paired 12\,cm Chicane-Sprint evaluation.
 (a) 50\,Hz BiSync-CoPlan commands base velocity $\mathbf{u}_b$ and sends target $\mathbf{g}_k$ downward to 200\,Hz HistVel-RL; an 85-parameter linear decoder $g_\omega(\hat{\mathbf{z}}_t)$ streams simultaneous bias, aerodynamic, and restitution estimates $\hat{\boldsymbol{\theta}}_t$ upward at 50\,Hz.
-(b) Track-MPC and Reactive-CBF breach 12\,cm clearance (33.1--40.0\,cm) and drop, and One-Way+IK-RLS drops on Hit~3 under S6 stress, whereas BiSync sustains 21 hits within 10.1\,cm and cuts landing error by 39.8\% over One-Way (4.77 vs.\ 7.93\,cm).
+(b) Track-MPC and Reactive-CBF breach 12\,cm clearance (28.6--33.1\,cm) and One-Way+IK-RLS drops on Hit~8 under S6 stress, whereas BiSync sustains 21 hits within 9.4\,cm and cuts landing error by 30.9\% over One-Way (7.34 vs.\ 10.62\,cm).
 (c) Ball trajectories stay centered inside $\mathcal{W}_{\mathrm{arm}}$.}
 \label{fig:hero}
 \end{figure*}
@@ -54,7 +54,7 @@ First, resolving spatial--ballistic conflict under base lag requires \emph{impac
 Second, breaking discrete impact rank deficiency under coupled disturbances requires \emph{raw-history direct 7-DoF velocity RL} with a co-trained linear physics decoder (Proposition~\ref{prop:id}), simultaneously disentangling bias, aerodynamics, and restitution and outperforming deployable/oracle IK-RLS and matched-budget DR-RL.
 Third, closing the loop via \emph{bidirectional latent physics feedback}—streaming $\hat{\boldsymbol{\theta}}_t$ upward into curved ballistics, continuous mid-flight arc safety, and 3D viability—improves perturbed completion, survival, and landing precision over an identical one-way hierarchy using the exact same lower weights.
 
-Across 4,525 hardware-grounded MuJoCo episodes (Fig.~\ref{fig:hero}), BiSync-CoPlan leads all seven upper planners across six perturbed 12--15\,cm 3D tasks at 87.9\% joint success (Chicane 100\%, Spin 97.5\%, Sharp-Pivot 95.0\%, Doorway 80.0\%) and 99.6\% tube compliance—beating identical-weight One-Way Sync-ST by +6.7 points ($p_{\mathrm{Holm}}{=}0.0293$) with lower error ($p{=}2.24{\times}10^{-18}$)—and attains 95.8\% pooled hard success across six stress regimes (+54.7 to +56.1 points vs.\ IK-RLS, +23.0 vs.\ DR-RL, $p_{\mathrm{Holm}} \le 1.18{\times}10^{-18}$; 11.3\% lower error than One-Way, $p{=}2.24{\times}10^{-13}$).
+Across 4,525 hardware-grounded MuJoCo episodes (Fig.~\ref{fig:hero}), BiSync-CoPlan leads all seven upper planners across six perturbed 12--15\,cm 3D tasks at 96.7\% joint success (Doorway, Chicane, and Spin 100.0\%; Tight and Sharp-Pivot 95.0\%; Sudden-Reversal 90.0\%) and 100.0\% tube compliance—beating identical-weight One-Way Sync-ST by +8.8 points ($p_{\mathrm{Holm}}{=}1.04{\times}10^{-4}$) with 25.7\% lower error ($p{=}1.44{\times}10^{-44}$)—and attains 95.0\% pooled hard success across six stress regimes (+52.2 to +55.3 points vs.\ IK-RLS, +32.2 vs.\ DR-RL, $p_{\mathrm{Holm}} \le 6.70{\times}10^{-29}$; +7.8 points and 22.9\% lower error than One-Way, $p_{\mathrm{Holm}}{=}6.17{\times}10^{-5}$, error $p{=}1.33{\times}10^{-32}$).
 
 \section{Related Work}
 
@@ -138,7 +138,7 @@ BiSync-CoPlan solves:
 &\mathbf{w}_k \in \mathcal{V}_{3\mathrm{D}}\!\big(\mathbf{a}_b(\mathbf{w}_k), z_{\mathrm{ceil}}, \hat{\boldsymbol{\theta}}_t\big),
 \label{eq:opt}
 \end{align}
-enforcing continuous incoming and mid-flight curved-arc containment in $\mathcal{W}_{\mathrm{arm}}$ while bounding $T_{\max}(\|\hat{\mathbf{a}}_{\mathrm{aero},t}^w\|)$ and lowering $T_{\mathrm{anchor}}(\|\hat{\mathbf{a}}_{\mathrm{aero},t}^w\|)$ under strong wind to curtail quadratic drift $\tfrac{1}{2}\|\mathbf{a}_{\mathrm{aero}}\|T_{k+1}^2$.
+enforcing continuous incoming and mid-flight curved-arc containment in $\mathcal{W}_{\mathrm{arm}}$ while bounding $T_{\max}(\hat{\boldsymbol{\theta}}_t)$ and $T_{\mathrm{anchor}}(\hat{\boldsymbol{\theta}}_t)$ under strong wind, soft rubber, and pre-first-contact uncertainty (Proposition~\ref{prop:id}) to curtail quadratic drift and vertical strike saturation.
 Warm-started Cross-Entropy Method (CEM) rolls over $\mathbf{u}_{b,2}\!\to\!\mathbf{u}_{b,1}$ on impact, executes $\mathbf{u}_{b,1}$, and passes unshifted $\mathbf{g}_k = (\mathbf{l}_{\mathrm{nom}}, T_{k+1}, \mathbf{v}_{\mathrm{out}}^{\mathrm{nom}})$ downward—avoiding double-compensation.
 
 \subsection{Motion- and Disturbance-Aware 3D Stochastic Viability Set}
@@ -189,19 +189,19 @@ Only the critic and auxiliary loss see privileged physics during training; at de
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.80\textwidth]{figures/fig3_experiments_and_7dof_rl.pdf}
+\includegraphics[width=0.75\textwidth]{figures/fig3_experiments_and_7dof_rl.pdf}
 \caption{Full-physics evaluation against strong canonical baselines and controlled one-way ablations (4,525 episodes).
 (a) 3D perturbed Pareto across 40 paired seeds $\times$ 6 tight 12--15\,cm tasks (Wilson 95\% CIs).
-(b) All seven upper planners; BiSync significantly beats every competitor including identical-weight One-Way ($p_{\mathrm{Holm}}{=}0.029$, error $p{=}2.2{\times}10^{-18}$).
+(b) All seven upper planners; BiSync significantly beats every competitor including identical-weight One-Way ($p_{\mathrm{Holm}}{=}1.0{\times}10^{-4}$, error $p{=}1.4{\times}10^{-44}$).
 (c) Six lower/coupled controllers across S1--S6 (60 episodes/regime).
-(d) Pooled S1--S6 hard stress ($n=360$/controller; $^{***}p_{\mathrm{Holm}}\le 1.2{\times}10^{-18}$ vs.\ external baselines; paired error vs.\ One-Way $p{=}2.2{\times}10^{-13}$) and simultaneous 5-D coupled linear decoder $g_\omega(\hat{\mathbf{z}}_t)$ $R^2$ inset.}
+(d) Pooled S1--S6 hard stress ($n=360$/controller; $^{***}p_{\mathrm{Holm}}\le 6.2{\times}10^{-5}$ vs.\ all baselines; paired error vs.\ One-Way $p{=}1.3{\times}10^{-32}$) and simultaneous 5-D coupled linear decoder $g_\omega(\hat{\mathbf{z}}_t)$ $R^2$ inset.}
 \label{fig:results}
 \end{figure*}
 
 \emph{Plant, Implementation, and Training Setup.}
 All trials use a hardware-calibrated 1\,kHz MuJoCo plant (FOPDT $\tau_d\!\approx\!39\text{--}43\,$ms, $T_c\!\approx\!86\text{--}91\,$ms, $2.48/5.06$ linear/yaw accel limits, 2.2\,Hz sway, 4\,g drag $c_d{=}0.0904\,\text{m}^{-1}$, $\mathbf{h}{=}[14.5, 12.0]\,$cm, jittered 90.9\,Hz vision, arm lag).
-BiSync-CoPlan runs at 50\,Hz ($\mathcal{T}{=}[0.39, 0.70]\,$s, $\alpha_{\mathrm{lat}}{=}0.05$, $\alpha_z{=}0.025$, 5.18\,ms CPU) with $\alpha_{\mathrm{ema}}{=}0.18$, aero confidence ramp $t\!\in\![0.20, 0.45]\,$s, contact gate after Hit~1, and unbiased aero gate $[0.16, 0.34]\,\text{m/s}^2$.
-HistVel-RL runs at 200\,Hz (3-layer 64-ch 1D-TCN over 20\,Hz $L{=}32$ 33-D history $\to$ 16-D $\hat{\mathbf{z}}_t$, 2$\times$320 MLP actor, 85-param $g_\omega$, $\lambda_{\mathrm{id}}{=}0.25$), trained from scratch across 2,048 MJX envs for 2,200 PPO updates (576.7M steps) under $T\!\in\![0.37, 0.72]\,$s, bias $\le 5.8^\circ$, $e\!\in\![0.50, 0.84]$, $\|\mathbf{a}_{\mathrm{aero}}\|\!\le\!1.45\,\text{m/s}^2$, PD $\pm 25\%$, 0--15\,ms lag, 5--30\,ms jitter, 120--180\,ms occlusions (30\%), shocks (40\%), and anti-dribble termination ($<11.5\,$cm apex).
+BiSync-CoPlan runs at 50\,Hz ($\mathcal{T}\!\subseteq\![0.34, 0.66]\,$s, $\alpha_{\mathrm{lat}}{=}0.05$, $\alpha_z{=}0.025$, parabolic arc clearance, 5.26\,ms CPU) with $\alpha_{\mathrm{ema}}{=}0.28$, aero ramp $t\!\in\![0.20, 0.45]\,$s, post-Hit-1 contact gate, and unbiased aero gate $[0.16, 0.34]\,\text{m/s}^2$.
+HistVel-RL runs at 200\,Hz (3-layer 64-ch multi-scale 1D-TCN over 20\,Hz $L{=}32$ 33-D history $\to$ 16-D $\hat{\mathbf{z}}_t$, 2$\times$384 MLP actor, 85-param $g_\omega$, $\lambda_{\mathrm{id}}{=}0.35\text{--}0.45$), trained across 2,048 MJX envs for 5,400 PPO updates (1.42B steps) with exact paddle-frame contact and sweet-spot centering under $T\!\in\![0.33, 0.65]\,$s, bias $\le 6.2^\circ$, $e\!\in\![0.49, 0.85]$, $\|\mathbf{a}_{\mathrm{aero}}\|\!\le\!1.55\,\text{m/s}^2$, sway $0.65\text{--}2.05\times$, PD $\pm 25\%$, 0--15\,ms lag, 5--30\,ms jitter, 120--180\,ms occlusions (35\%), shocks (50\%, including nominal-to-fault), and anti-dribble termination ($<9.5\,$cm apex).
 
 \emph{Baselines, Controlled Ablation, and Metrics.}
 We evaluate:
@@ -209,7 +209,7 @@ We evaluate:
 \emph{Reactive-CBF} (reactive ball-centering with corridor barrier QP~\cite{haviland2022holistic,burgess2024reactive}),
 \emph{Deployable IK-RLS} (7-DoF damped-least-squares IK with forgetting-factor RLS~\cite{aboaf1989task} and vision velocity triggers),
 \emph{Oracle IK-RLS}$^\dagger$ (simulator triggers),
-\emph{DR-RL} (JuggleRL-style memoryless RL~\cite{ji2026jugglerl} trained from scratch at the identical 2,200-update budget, 2$\times$320 MLP, and DR),
+\emph{DR-RL} (JuggleRL-style memoryless RL~\cite{ji2026jugglerl} trained from scratch at the identical 5,400-update budget, 2$\times$384 MLP, reward, and DR),
 and \emph{One-Way Sync-ST} (identical HistVel-RL weights with the upward $\hat{\boldsymbol{\theta}}_t$ channel disabled).
 \emph{Joint Task Success} requires survival inside $\mathcal{W}_{\mathrm{arm}}$ and below $z_{\mathrm{ceil}}$, strict tube compliance, terminal completion within $16\,$cm/$12^\circ$, and $\ge 5$ post-maneuver hits.
 We report Wilson 95\% CIs, exact paired McNemar/sign tests with Holm--Bonferroni correction, and Cohen's $h$.
@@ -226,14 +226,14 @@ We report Wilson 95\% CIs, exact paired McNemar/sign tests with Holm--Bonferroni
 \toprule
 Method & Joint\% & Surv\% & Tube\% & Err & Tigh & Shar & Door & Sudd & Chic & Spin \\
 \midrule
-Reactive-CBF & 1.2 & 25.8 & 50.8 & 5.93 & 2.5 & 5.0 & 0.0 & 0.0 & 0.0 & 0.0 \\
-Track-MPC & 35.8 & 59.6 & 67.9 & 7.03 & 92.5 & 80.0 & 0.0 & 42.5 & 0.0 & 0.0 \\
+Reactive-CBF & 7.9 & 43.8 & 43.3 & 7.43 & 10.0 & 27.5 & 0.0 & 10.0 & 0.0 & 0.0 \\
+Track-MPC & 27.5 & 45.0 & 71.7 & 8.13 & 70.0 & 25.0 & 0.0 & 70.0 & 0.0 & 0.0 \\
 \midrule
-No-Sync & 35.0 & 87.5 & 47.9 & 7.40 & 0.0 & 82.5 & 75.0 & 52.5 & 0.0 & 0.0 \\
-Static-MRS & 65.8 & 66.2 & \textbf{100.0} & 6.22 & 87.5 & 82.5 & 0.0 & 40.0 & 92.5 & 92.5 \\
-Fixed-$T$ & 71.2 & 71.2 & \textbf{100.0} & 6.27 & \textbf{100.0} & 82.5 & 0.0 & 60.0 & 92.5 & 92.5 \\
-One-Way Sync & 81.2 & 81.2 & \textbf{100.0} & 6.12 & 90.0 & 80.0 & \textbf{80.0} & 45.0 & \textbf{100.0} & 92.5 \\
-BiSync (Ours) & \textbf{87.9} & \textbf{88.3} & 99.6 & \textbf{5.27} & 87.5 & \textbf{95.0} & \textbf{80.0} & \textbf{67.5} & \textbf{100.0} & \textbf{97.5} \\
+No-Sync & 38.8 & 79.6 & 54.6 & 8.80 & 0.0 & 52.5 & 95.0 & 85.0 & 0.0 & 0.0 \\
+Fixed-$T$ & 74.6 & 74.6 & 99.6 & 8.54 & \textbf{95.0} & 82.5 & 0.0 & 85.0 & 90.0 & 95.0 \\
+Static-MRS & 84.6 & 85.4 & 99.2 & 8.18 & 87.5 & 77.5 & 70.0 & \textbf{92.5} & 87.5 & 92.5 \\
+One-Way Sync & 87.9 & 89.2 & 98.8 & 7.99 & 87.5 & 75.0 & 92.5 & \textbf{92.5} & 87.5 & 92.5 \\
+BiSync (Ours) & \textbf{96.7} & \textbf{96.7} & \textbf{100.0} & \textbf{5.94} & \textbf{95.0} & \textbf{95.0} & \textbf{100.0} & 90.0 & \textbf{100.0} & \textbf{100.0} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -247,9 +247,9 @@ We evaluate six maneuvers inside 12--15\,cm tubes under combined sway, bias, res
 \emph{Spin-Reversal} (13\,cm, simultaneous reversal + $180^\circ$ yaw).
 
 Table~\ref{tab:upper} and Fig.~\ref{fig:results}a--b confirm Proposition~\ref{prop:split} and bidirectional coupling.
-Reactive-CBF (1.2\%, $p_{\mathrm{Holm}}{=}1.54{\times}10^{-60}$, $h{=}2.21$) and Track-MPC (35.8\%, $p_{\mathrm{Holm}}{=}7.73{\times}10^{-27}$, $h{=}1.15$) fail sharply under perturbed tight juggling, while No-Sync (35.0\%, 47.9\% tube, $p_{\mathrm{Holm}}{=}1.19{\times}10^{-25}$, $h{=}1.17$) confirms Proposition~\ref{prop:split}.
-Static-MRS (65.8\%, $p_{\mathrm{Holm}}{=}4.66{\times}10^{-10}$) and Fixed-$T$ (71.2\%, $p_{\mathrm{Holm}}{=}3.31{\times}10^{-6}$) fail completely on Doorway-Slalom (0.0\% vs.\ 80.0\%).
-Closing the upward loop over identical lower weights lifts BiSync significantly over One-Way Sync-ST across all metrics: joint success climbs +6.7 points from 81.2\% to 87.9\% (95\% CI $[83.2, 91.5]\%$, $p_{\mathrm{Holm}}{=}0.0293$; Chicane 100\%, Spin 97.5\%, Sharp-Pivot 80.0\%$\to$95.0\%, Sudden 45.0\%$\to$67.5\%), survival rises +7.1 points to 88.3\% ($p_{\mathrm{Holm}}{=}0.0372$), and error drops 13.9\% from 6.12 to 5.27\,cm (lower on 147/180 common survivors, sign test $p{=}2.24{\times}10^{-18}$) at 5.18\,ms CPU.
+Reactive-CBF (7.9\%, $p_{\mathrm{Holm}}{=}9.12{\times}10^{-64}$, $h{=}2.20$) and Track-MPC (27.5\%, $p_{\mathrm{Holm}}{=}4.52{\times}10^{-48}$, $h{=}1.67$) fail sharply under perturbed tight juggling, while No-Sync (38.8\%, 54.6\% tube, $p_{\mathrm{Holm}}{=}9.12{\times}10^{-38}$, $h{=}1.43$) confirms Proposition~\ref{prop:split}.
+Fixed-$T$ (74.6\%, $p_{\mathrm{Holm}}{=}1.46{\times}10^{-12}$) fails completely on Doorway-Slalom (0.0\% vs.\ 100.0\%) and Static-MRS drops to 84.6\% ($p_{\mathrm{Holm}}{=}2.17{\times}10^{-6}$, Doorway 70.0\%).
+Closing the upward loop over identical lower weights lifts BiSync decisively over One-Way Sync-ST across all global metrics: joint success climbs +8.8 points from 87.9\% to 96.7\% (95\% CI $[93.6, 98.3]\%$, $p_{\mathrm{Holm}}{=}1.04{\times}10^{-4}$; Doorway, Chicane, and Spin 100.0\%, Sharp-Pivot 75.0\%$\to$95.0\%, Tight 87.5\%$\to$95.0\%), tube compliance reaches 100.0\% (240/240), survival rises +7.5 points to 96.7\% ($p_{\mathrm{Holm}}{=}5.34{\times}10^{-4}$), and error drops 25.7\% from 7.99 to 5.94\,cm (lower on 198/210 common survivors, sign test $p{=}1.44{\times}10^{-44}$) at 5.26\,ms CPU.
 
 \subsection{Experiment 2: Stress Testing and Proposition~2 Verification}
 
@@ -263,38 +263,37 @@ Closing the upward loop over identical lower weights lifts BiSync significantly 
 \toprule
 Controller & Hard\% & S0 & S1 & S2 & S3 & S4 & S5 & S6 & Err & ms \\
 \midrule
-IK-Low & 13.3 & 86.7 & 16.7 & 0.0 & 36.7 & 16.7 & 3.3 & 6.7 & 13.54 & 0.27 \\
-IK-RLS (Dep.) & 41.1 & 95.0 & 85.0 & 58.3 & 35.0 & 46.7 & 10.0 & 11.7 & 9.55 & 0.29 \\
-IK-RLS$^\dagger$ (Ora.) & 39.7 & 98.3 & 96.7 & 61.7 & 41.7 & 20.0 & 13.3 & 5.0 & 9.35 & 0.29 \\
-DR-RL (JuggleRL) & 72.8 & \textbf{100.0} & \textbf{100.0} & 91.7 & \textbf{91.7} & 88.3 & 28.3 & 36.7 & 10.54 & \textbf{0.13} \\
+IK-Low & 19.4 & 95.0 & 38.3 & 0.0 & 35.0 & 23.3 & 10.0 & 10.0 & 13.93 & 0.27 \\
+IK-RLS (Dep.) & 42.8 & 91.7 & 83.3 & 46.7 & 38.3 & 61.7 & 11.7 & 15.0 & 9.48 & 0.28 \\
+IK-RLS$^\dagger$ (Ora.) & 39.7 & 98.3 & 91.7 & 65.0 & 48.3 & 15.0 & 11.7 & 6.7 & 9.43 & 0.28 \\
+DR-RL (JuggleRL) & 62.8 & \textbf{100.0} & 90.0 & 73.3 & 73.3 & 75.0 & 30.0 & 35.0 & 11.60 & \textbf{0.13} \\
 \midrule
-One-Way+HistVel & 95.6 & \textbf{100.0} & \textbf{100.0} & \textbf{98.3} & 88.3 & \textbf{100.0} & 93.3 & \textbf{93.3} & 6.46 & 0.14 \\
-BiSync+HistVel & \textbf{95.8} & \textbf{100.0} & \textbf{100.0} & \textbf{98.3} & 90.0 & \textbf{100.0} & \textbf{95.0} & 91.7 & \textbf{5.73} & 0.14 \\
+One-Way+HistVel & 87.2 & \textbf{100.0} & \textbf{96.7} & \textbf{91.7} & 85.0 & 90.0 & 81.7 & 78.3 & 8.59 & \textbf{0.13} \\
+BiSync+HistVel & \textbf{95.0} & \textbf{100.0} & 93.3 & 88.3 & \textbf{93.3} & \textbf{98.3} & \textbf{98.3} & \textbf{98.3} & \textbf{6.62} & \textbf{0.13} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 We benchmark all six controllers on Tight-Reversal and Chicane-Sprint across S0 and six stress regimes (2,520 episodes):
 \emph{S1} ($4.5^\circ$ bias),
-\emph{S2} ($7.0^\circ$ OOD bias),
+\emph{S2} ($7.0^\circ$ OOD bias $>6.2^\circ$),
 \emph{S3} (shock at $t{=}3.2\,$s: $0^\circ\!\to\!4.0^\circ$ + soft rubber + $0.95\,\text{m/s}^2$ gust),
 \emph{S4} (25\,ms delay + 15\% drops + 160\,ms occlusion + $3^\circ$ + $0.95\,\text{m/s}^2$ wind),
-\emph{S5} (OOD $1.55\,\text{m/s}^2$ wind + soft rubber $e\!\approx\!0.54$ + $3.5^\circ$), and
+\emph{S5} ($1.55\,\text{m/s}^2$ wind + soft rubber $e\!\approx\!0.54$ + $3.5^\circ$), and
 \emph{S6} (coupled: $4.0^\circ$, $1.40\,\text{m/s}^2$ wind, soft rubber, 22\,ms delay, 160\,ms occlusion, 10\,ms lag, $-20\%$ PD).
 
 Table~\ref{tab:lower} and Fig.~\ref{fig:results}c--d establish three findings.
-First, BiSync+HistVel leads hard success at 95.8\% (95\% CI $[93.2, 97.5]\%$; 100\% on S0/S1/S4, 98.3\% on $7^\circ$ OOD S2, 95.0\% on $1.55\,\text{m/s}^2$ OOD wind S5), lowest error (5.73\,cm), and 0.138\,ms CPU ($2.1\times$ faster than IK), beating IK-Low by +82.5 points ($p_{\mathrm{Holm}}{=}2.95{\times}10^{-87}$, $h{=}1.98$), Deployable IK-RLS by +54.7 ($p_{\mathrm{Holm}}{=}1.49{\times}10^{-57}$, $h{=}1.34$), Oracle IK-RLS$^\dagger$ by +56.1 ($p_{\mathrm{Holm}}{=}6.38{\times}10^{-59}$, $h{=}1.37$), and matched-budget DR-RL by +23.0 ($p_{\mathrm{Holm}}{=}1.18{\times}10^{-18}$, $h{=}0.69$, cutting error by 45.6\%).
+First, BiSync+HistVel leads hard success at 95.0\% (95\% CI $[92.2, 96.8]\%$; 100\% S0, 98.3\% S4/S5/S6, 93.3\% S1/S3, 88.3\% OOD S2), lowest error (6.62\,cm), and 0.130\,ms CPU ($2.2\times$ faster than IK), beating IK-Low by +75.6 points ($p_{\mathrm{Holm}}{=}1.31{\times}10^{-75}$, $h{=}1.78$), Deployable IK-RLS by +52.2 ($p_{\mathrm{Holm}}{=}3.64{\times}10^{-51}$, $h{=}1.27$), Oracle IK-RLS$^\dagger$ by +55.3 ($p_{\mathrm{Holm}}{=}2.86{\times}10^{-52}$, $h{=}1.33$), and matched-budget DR-RL by +32.2 ($p_{\mathrm{Holm}}{=}6.70{\times}10^{-29}$, $h{=}0.86$, $-42.9\%$ error).
 
-Second, while both history-conditioned controllers surpass 95\% on tight 12\,cm stress tasks, closing the upward loop lifts S3 shock (90.0\% vs.\ 88.3\%) and S5 OOD wind (95.0\% vs.\ 93.3\%) and cuts pooled landing error by 11.3\% across S1--S6 (5.73 vs.\ 6.46\,cm; lower on 230/339 common survivors, sign test $p{=}2.24{\times}10^{-13}$).
+Second, closing the upward physics loop delivers a decisive gain over identical-weight One-Way+HistVel across S1--S6: pooled hard success rises +7.8 points from 87.2\% to 95.0\% ($p_{\mathrm{Holm}}{=}6.17{\times}10^{-5}$, $h{=}0.28$), led by shocks (S3: +8.3), blackouts (S4: +8.3), extreme wind/soft rubber (S5: +16.6), and full coupled stress (S6: 78.3\%$\to$98.3\%, +20.0 points), while cutting error 22.9\% (6.62 vs.\ 8.59\,cm; lower on 256/310 common survivors, sign test $p{=}1.33{\times}10^{-32}$).
 
 Third, a 320-episode identification study directly validates Proposition~\ref{prop:id}.
-Varying all five physical factors \emph{simultaneously} on Tight-Reversal (240/240 full survival, Fig.~\ref{fig:results}d inset), the 85-parameter linear decoder $g_\omega(\hat{\mathbf{z}}_t)$ directly recovers roll ($R^2{=}0.982$, MAE $0.28^\circ$), pitch ($R^2{=}0.984$, MAE $0.25^\circ$), aerodynamics $a_x/a_y$ ($R^2{=}0.994/0.990$, MAE $0.038/0.054\,\text{m/s}^2$), and restitution ($R^2{=}0.848$, 5-fold CV ridge $0.936$) with zero post-hoc regression.
-In the paired Rank-2 confounding test ($n{=}80$), Deployable IK-RLS incurs $1.75^\circ$ tilt MAE at zero wind and drops 40.0\% of runs early under $1.1\,\text{m/s}^2$ wind ($24/40$, MAE $1.83^\circ$, collapsing to 10.0\% on S5), whereas HistVel-RL attains $0.22^\circ$ (zero wind) and $0.53^\circ$ ($40/40$ survival under wind), confirming Rank-4 recovery.
+Varying all five physical factors \emph{simultaneously} on Tight-Reversal (240/240 full survival, Fig.~\ref{fig:results}d inset), the 85-parameter linear decoder $g_\omega(\hat{\mathbf{z}}_t)$ directly recovers roll ($R^2{=}0.984$, MAE $0.26^\circ$), pitch ($R^2{=}0.992$, MAE $0.19^\circ$), aerodynamics $a_x/a_y$ ($R^2{=}0.997/0.997$, MAE $0.027/0.028\,\text{m/s}^2$), and restitution ($R^2{=}0.948$, 5-fold CV ridge $0.957$) with zero post-hoc regression.
+In the paired Rank-2 confounding test ($n{=}80$), Deployable IK-RLS incurs $1.75^\circ$ tilt MAE at zero wind and drops 35.0\% of runs early under $1.1\,\text{m/s}^2$ wind ($26/40$, MAE $2.38^\circ$, collapsing to 11.7\% on S5), whereas HistVel-RL attains $0.29^\circ$ (zero wind) and $0.35^\circ$ ($40/40$ survival under wind), confirming Rank-4 recovery.
 
 \section{Discussion and Hardware Validation}
 
-Closing a bidirectional latent physics loop between impact-anchored 3D co-planning and raw-history 7-DoF velocity RL resolves both hybrid base--ball infeasibility (Proposition~\ref{prop:split}) and discrete impact rank deficiency (Proposition~\ref{prop:id}), attaining 87.9\% perturbed 3D task completion and 95.8\% hard stress success across 4,525 full-physics episodes.
-Across causal maneuvers, unannounced Sudden-Reversal remains the tightest bottleneck when a reversal strikes mid-flight, where BiSync's curved-arc awareness still lifts completion by +22.5 points over One-Way planning.
+Closing a bidirectional latent physics loop between impact-anchored 3D co-planning and raw-history 7-DoF velocity RL resolves both hybrid base--ball infeasibility (Proposition~\ref{prop:split}) and discrete impact rank deficiency (Proposition~\ref{prop:id}), attaining 96.7\% perturbed 3D task completion (100.0\% tube compliance) and 95.0\% hard stress success (98.3\% under coupled S6 stress) across 4,525 full-physics episodes—significantly beating identical-weight one-way hierarchies in both suites ($p_{\mathrm{Holm}}\le 1.04{\times}10^{-4}$).
 Upcoming physical validation targets: (i) high-tier base ID ($>0.35\,$m/s, $>0.55\,$rad/s) and zero-shot corridor trials under real friction and optical dropouts; (ii) multi-seed training and hardware disturbance tests ($3\text{--}6^\circ$ shims, 4\,g vs.\ 2.7\,g balls, fan gusts, clamp slips, occlusions) comparing BiSync, One-Way, Deployable IK-RLS, and DR-RL; and (iii) dual-arm mobile ballistic manipulation.
 
 \clearpage

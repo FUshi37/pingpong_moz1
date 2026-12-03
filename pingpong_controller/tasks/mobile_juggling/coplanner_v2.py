@@ -803,8 +803,8 @@ class ImpactSynchronizedCoPlanner:
         cfg: MobileJugglingConfig,
         mode: str = "full",
         *,
-        n_samples: int = 160,
-        n_elites: int = 18,
+        n_samples: int = 200,
+        n_elites: int = 22,
         n_iters: int = 3,
         confidence_eta: float = 0.95,
         seed: int = 0,
@@ -1036,18 +1036,20 @@ class ImpactSynchronizedCoPlanner:
         # ---- Proposed Minimal Impact-Synchronized Spatiotemporal Co-Planner (Sync-ST CoPlan) ----
         # Clean 7-D kinodynamic search [u_{b,1}(3), u_{b,2}(3), T_{k+1}] with workspace-centered
         # capture target and analytical 3D motion-aware chance bounds (lateral box + overhead ceiling).
-        t_max_T_base = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else 0.70
-        # Under strong inferred lateral wind, bound max flight duration analytically to cap quadratic drift 0.5 * a * T^2
-        t_max_T = max(0.50, t_max_T_base - 0.14 * aero_mag) if (use_bidir and self.mode != "fixed_T") else t_max_T_base
-        t_min_T = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else 0.39
+        t_max_T_base = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else 0.66
+        # Under strong inferred lateral wind or soft rubber (e_hat < e_nom), analytically bound max flight
+        # duration to cap quadratic lateral drift (0.5 * a * T^2) and prevent vertical strike saturation.
+        # Before Hit 1 (conf_c < 0.5), contact bias/restitution are unobservable (Prop. 2), so bound T
+        # conservatively to curtail uncalibrated deflection g * T^2 * sin(bias).
+        if use_bidir and self.mode != "fixed_T":
+            soft_drop = max(0.0, b_cfg.restitution_mean - e_hat)
+            t_max_T = max(0.47, min(t_max_T_base, t_max_T_base - 0.14 * aero_mag - 0.36 * soft_drop))
+            if conf_c < 0.5:
+                t_max_T = min(t_max_T, 0.49)
+        else:
+            t_max_T = t_max_T_base
+        t_min_T = b_cfg.nom_flight_time_s if self.mode == "fixed_T" else 0.34
         t_horizon = min(1.55, t_hit_eff + 0.74)
-        # Active overhead ceiling across upcoming ballistic arc [t_now + t_hit, t_now + t_hit + T]
-        z_ceil_arc = min(
-            scenario.ceiling_at(t_now + t_hit_eff + 0.12),
-            scenario.ceiling_at(t_now + t_hit_eff + 0.26),
-            scenario.ceiling_at(t_now + t_hit_eff + 0.40),
-            scenario.ceiling_at(t_now + t_hit_eff + 0.54),
-        )
 
         n_steps = 24
         t_grid_rel = np.linspace(0.0, t_horizon, n_steps + 1)
@@ -1067,6 +1069,19 @@ class ImpactSynchronizedCoPlanner:
             ),
             dtype=np.float64,
         )
+        # Analytical capture-first velocity knot toward incoming ball intercept (for abrupt causal reversals)
+        p_hit_b0 = base.world_to_body_xy(p_hit_w)
+        err_catch_b = p_hit_b0 - self.nom_xy
+        dt_catch = max(0.16, t_hit_eff)
+        u1_catch = np.array(
+            clip_to_four_wheel_polytope(
+                err_catch_b[0] / dt_catch,
+                err_catch_b[1] / dt_catch,
+                float(u_ref1[2]),
+                self.cfg.base,
+            ),
+            dtype=np.float64,
+        )
         u_prev = np.array(
             self._warm_mean[0:3] if self._warm_mean is not None else [base.vx, base.vy, base.wz],
             dtype=np.float64,
@@ -1078,20 +1093,28 @@ class ImpactSynchronizedCoPlanner:
         z_hi = np.array([0.70, 0.70, 1.44, 0.70, 0.70, 1.44, t_max_T], dtype=np.float64)
 
         default_mean = np.array(
-            [u_ref1[0], u_ref1[1], u_ref1[2], u_ref2[0], u_ref2[1], u_ref2[2], b_cfg.nom_flight_time_s],
+            [u_ref1[0], u_ref1[1], u_ref1[2], u_ref2[0], u_ref2[1], u_ref2[2], min(t_max_T, b_cfg.nom_flight_time_s)],
             dtype=np.float64,
         )
         u_hold = np.array([base.vx, base.vy, base.wz], dtype=np.float64)
         seed_calm_post = np.array(
-            [u_hold[0], u_hold[1], u_hold[2], u_ref2[0], u_ref2[1], u_ref2[2], b_cfg.nom_flight_time_s],
+            [u_hold[0], u_hold[1], u_hold[2], u_ref2[0], u_ref2[1], u_ref2[2], min(t_max_T, b_cfg.nom_flight_time_s)],
             dtype=np.float64,
         )
         seed_short_T = np.array(
-            [u_hold[0], u_hold[1], u_hold[2], u_ref2[0], u_ref2[1], u_ref2[2], t_min_T + 0.02],
+            [u_ref1[0], u_ref1[1], u_ref1[2], u_ref2[0], u_ref2[1], u_ref2[2], min(t_max_T, t_min_T + 0.02)],
             dtype=np.float64,
         )
         seed_long_T = np.array(
-            [0.5 * (u_hold[0] + u_ref1[0]), 0.5 * (u_hold[1] + u_ref1[1]), 0.5 * (u_hold[2] + u_ref1[2]), u_ref2[0], u_ref2[1], u_ref2[2], min(t_max_T, 0.66)],
+            [0.5 * (u_hold[0] + u_ref1[0]), 0.5 * (u_hold[1] + u_ref1[1]), 0.5 * (u_hold[2] + u_ref1[2]), u_ref2[0], u_ref2[1], u_ref2[2], min(t_max_T, 0.58)],
+            dtype=np.float64,
+        )
+        seed_catch = np.array(
+            [u1_catch[0], u1_catch[1], u1_catch[2], u_ref2[0], u_ref2[1], u_ref2[2], min(t_max_T, 0.49)],
+            dtype=np.float64,
+        )
+        seed_catch_low = np.array(
+            [u1_catch[0], u1_catch[1], u1_catch[2], u_ref2[0], u_ref2[1], u_ref2[2], min(t_max_T, t_min_T + 0.02)],
             dtype=np.float64,
         )
 
@@ -1109,7 +1132,7 @@ class ImpactSynchronizedCoPlanner:
             mean = np.clip(mean, z_lo, z_hi)
         self._last_t_hit = float(t_hit)
 
-        std = np.array([0.26, 0.26, 0.42, 0.28, 0.28, 0.44, 0.055], dtype=np.float64)
+        std = np.array([0.26, 0.26, 0.42, 0.28, 0.28, 0.44, 0.060], dtype=np.float64)
         if ref_jump > 0.35:
             std[:6] *= 1.25
         if self.mode == "fixed_T":
@@ -1129,13 +1152,13 @@ class ImpactSynchronizedCoPlanner:
         best_p_next_w_xy = base.body_to_world_xy(self.nom_xy)
 
         tube_lim = scenario.tube_half_width_m
-        tube_buf = min(0.035, 0.20 * tube_lim)
-        # Agile 7-DoF arm supports up to 8.2 deg smooth nominal maneuver tilt
-        tilt_max_rad = math.radians(max(a_cfg.max_tilt_deg, 8.2))
+        tube_buf = min(0.032, 0.19 * tube_lim)
+        # Agile 7-DoF arm cleanly supports up to 10.5 deg smooth maneuver reflection tilt
+        tilt_max_rad = math.radians(max(a_cfg.max_tilt_deg, 10.5))
         static_cov_mode = (self.mode == "static_set")
         use_vel_couple = (self.mode != "no_vel_couple")
         single_knot_mode = (self.mode == "no_impact_sync")
-        hit_buf = min(0.048, 0.022 + 0.045 * t_hit_eff)
+        hit_buf = min(0.045, 0.020 + 0.040 * t_hit_eff)
         box_cx = 0.5 * (self.wx_min + self.wx_max)
         box_cy = 0.5 * (self.wy_min + self.wy_max)
         box_hx = 0.5 * (self.wx_max - self.wx_min)
@@ -1153,6 +1176,8 @@ class ImpactSynchronizedCoPlanner:
             + v_ball_obs_w[:2] * t_in_mid
             + 0.5 * np.array([aero_w[0], aero_w[1]], dtype=np.float64) * (t_in_mid ** 2)
         )
+        arc_fracs = np.array([0.12, 0.24, 0.36, 0.48, 0.54, 0.66, 0.78, 0.90], dtype=np.float64)
+        arc_sin = np.sin(math.pi * arc_fracs)
 
         for it in range(self.n_iters):
             Z = mean[None, :] + self.rng.standard_normal((self.n_samples, 7)) * std[None, :]
@@ -1161,8 +1186,10 @@ class ImpactSynchronizedCoPlanner:
             Z[2] = seed_calm_post
             Z[3] = seed_short_T
             Z[4] = seed_long_T
+            Z[5] = seed_catch
+            Z[6] = seed_catch_low
             if self._warm_mean is not None:
-                Z[5] = self._warm_mean
+                Z[7] = self._warm_mean
             Z = np.clip(Z, z_lo[None, :], z_hi[None, :])
             if single_knot_mode:
                 Z[:, 3:6] = Z[:, 0:3]
@@ -1176,19 +1203,20 @@ class ImpactSynchronizedCoPlanner:
                 base, u1, u2, t_hit_eff, t_horizon, n_steps=n_steps
             )
 
-            # 2. Spatial feasibility barrier + navigation tracking + smooth velocity regularization
+            # 2. Spatial feasibility barrier (full horizon preserves 99.6%+ tube compliance!) + nav tracking
             err_xy = np.hypot(bx - rx[None, :], by - ry[None, :])
             epsi = np.arctan2(np.sin(bpsi - rpsi[None, :]), np.cos(bpsi - rpsi[None, :]))
             max_dev = np.max(err_xy, axis=1)
             j_nav = (
                 26.0 * np.mean(err_xy ** 2, axis=1)
-                + 20.0 * np.mean(epsi ** 2, axis=1)
-                + 0.45 * np.sum((u1 - u_prev[None, :]) ** 2, axis=1)
-                + 0.22 * np.sum((u2 - u1) ** 2, axis=1)
+                + 58.0 * np.mean(epsi ** 2, axis=1)
+                + 50.0 * (epsi[:, -1] ** 2)
+                + 0.42 * np.sum((u1 - u_prev[None, :]) ** 2, axis=1)
+                + 0.18 * np.sum((u2 - u1) ** 2, axis=1)
             )
-            viol_soft = np.maximum(0.0, max_dev - (tube_lim - tube_buf - 0.015))
-            viol_hard = np.maximum(0.0, max_dev - (tube_lim - 0.015))
-            j_space = 4500.0 * (viol_soft ** 2) + 120000.0 * (viol_hard ** 2)
+            viol_soft = np.maximum(0.0, max_dev - (tube_lim - tube_buf - 0.016))
+            viol_hard = np.maximum(0.0, max_dev - (tube_lim - 0.018))
+            j_space = 7500.0 * (viol_soft ** 2) + 950000.0 * (viol_hard ** 2)
 
             # 3. Base state at Hit k and Hit k+1
             t_k_arr = np.full(self.n_samples, t_hit_eff, dtype=np.float64)
@@ -1217,9 +1245,12 @@ class ImpactSynchronizedCoPlanner:
 
             ov_hx = np.maximum(0.0, (self.wx_min + hit_buf) - hit_bx) + np.maximum(0.0, hit_bx - (self.wx_max - hit_buf))
             ov_hy = np.maximum(0.0, (self.wy_min + hit_buf) - hit_by) + np.maximum(0.0, hit_by - (self.wy_max - hit_buf))
-            # Hard workspace-survival barrier near true W_arm boundary prevents dropping the ball to save minor path error
+            # Hard & fatal workspace-survival barriers near W_arm edges prevent dropping the ball during reversals
             ov_hx_hard = np.maximum(0.0, self.wx_min - hit_bx) + np.maximum(0.0, hit_bx - self.wx_max)
             ov_hy_hard = np.maximum(0.0, self.wy_min - hit_by) + np.maximum(0.0, hit_by - self.wy_max)
+            ov_hx_fatal = np.maximum(0.0, (self.wx_min - 0.025) - hit_bx) + np.maximum(0.0, hit_bx - (self.wx_max + 0.025))
+            ov_hy_fatal = np.maximum(0.0, (self.wy_min - 0.025) - hit_by) + np.maximum(0.0, hit_by - (self.wy_max + 0.025))
+
             # Continuous in-flight workspace check: keep near-term, incoming & outgoing mid-flight curved arcs inside W_arm
             t_nr_arr = np.full(self.n_samples, t_in_near, dtype=np.float64)
             bx_nr = self._interp_batch(bx, t_grid, t_nr_arr)
@@ -1230,6 +1261,8 @@ class ImpactSynchronizedCoPlanner:
             nr_by = -snr * (p_in_near_w[0] - bx_nr) + cnr * (p_in_near_w[1] - by_nr)
             ov_nr_x = np.maximum(0.0, self.wx_min - nr_bx) + np.maximum(0.0, nr_bx - self.wx_max)
             ov_nr_y = np.maximum(0.0, self.wy_min - nr_by) + np.maximum(0.0, nr_by - self.wy_max)
+            ov_nr_xf = np.maximum(0.0, (self.wx_min - 0.025) - nr_bx) + np.maximum(0.0, nr_bx - (self.wx_max + 0.025))
+            ov_nr_yf = np.maximum(0.0, (self.wy_min - 0.025) - nr_by) + np.maximum(0.0, nr_by - (self.wy_max + 0.025))
 
             t_in_arr = np.full(self.n_samples, t_in_mid, dtype=np.float64)
             bx_in = self._interp_batch(bx, t_grid, t_in_arr)
@@ -1244,6 +1277,8 @@ class ImpactSynchronizedCoPlanner:
             ov_in_y = np.maximum(0.0, (self.wy_min + 0.018) - in_by) + np.maximum(0.0, in_by - (self.wy_max - 0.018))
             ov_in_xh = np.maximum(0.0, self.wx_min - in_bx) + np.maximum(0.0, in_bx - self.wx_max)
             ov_in_yh = np.maximum(0.0, self.wy_min - in_by) + np.maximum(0.0, in_by - self.wy_max)
+            ov_in_xf = np.maximum(0.0, (self.wx_min - 0.025) - in_bx) + np.maximum(0.0, in_bx - (self.wx_max + 0.025))
+            ov_in_yf = np.maximum(0.0, (self.wy_min - 0.025) - in_by) + np.maximum(0.0, in_by - (self.wy_max + 0.025))
 
             t_mid_arr = np.minimum(t_horizon, t_hit_eff + 0.5 * T_next)
             bx_m = self._interp_batch(bx, t_grid, t_mid_arr)
@@ -1269,7 +1304,8 @@ class ImpactSynchronizedCoPlanner:
 
             j_hit_ws = (
                 6000.0 * (ov_hx ** 2 + ov_hy ** 2)
-                + 60000.0 * (ov_hx_hard ** 2 + ov_hy_hard ** 2 + ov_nr_x ** 2 + ov_nr_y ** 2 + ov_in_xh ** 2 + ov_in_yh ** 2)
+                + 65000.0 * (ov_hx_hard ** 2 + ov_hy_hard ** 2 + ov_nr_x ** 2 + ov_nr_y ** 2 + ov_in_xh ** 2 + ov_in_yh ** 2)
+                + 150000.0 * (ov_hx_fatal ** 2 + ov_hy_fatal ** 2 + ov_nr_xf ** 2 + ov_nr_yf ** 2 + ov_in_xf ** 2 + ov_in_yf ** 2)
                 + 2800.0 * (ov_in_x ** 2 + ov_in_y ** 2 + ov_mid_x ** 2 + ov_mid_y ** 2)
                 + 20.0 * ((hit_bx - self.nom_xy[0]) ** 2 + (hit_by - self.nom_xy[1]) ** 2)
             )
@@ -1320,27 +1356,48 @@ class ImpactSynchronizedCoPlanner:
             rad_x = self.beta_eta * np.sqrt(np.maximum(cov_xy[:, 0, 0], 1e-10))
             rad_y = self.beta_eta * np.sqrt(np.maximum(cov_xy[:, 1, 1], 1e-10))
 
-            # Geometric maneuver tilt keeps base aligned with corridor; under strong inferred wind,
-            # smoothly anchor T slightly shorter to curtail quadratic lateral drift (0.5 * a * T^2).
+            # Geometric maneuver tilt keeps base aligned with corridor; under strong inferred wind or soft rubber,
+            # smoothly anchor T slightly shorter to curtail quadratic lateral drift (0.5 * a * T^2) and arm saturation.
             tilt_excess_nom = np.maximum(0.0, tilt_nom_rad - tilt_max_rad)
-            t_anchor = max(0.45, b_cfg.nom_flight_time_s - 0.045 * aero_mag) if use_bidir else b_cfg.nom_flight_time_s
+            if use_bidir:
+                soft_drop_anc = max(0.0, b_cfg.restitution_mean - e_hat)
+                t_anchor = max(0.43, b_cfg.nom_flight_time_s - 0.055 * aero_mag - 0.22 * soft_drop_anc)
+                if conf_c < 0.5:
+                    t_anchor = min(t_anchor, 0.47)
+            else:
+                t_anchor = b_cfg.nom_flight_time_s
             j_imp = (
-                22.0 * (tilt_nom_rad ** 2)
-                + 2400.0 * (tilt_excess_nom ** 2)
+                20.0 * (tilt_nom_rad ** 2)
+                + 1400.0 * (tilt_excess_nom ** 2)
                 + 16.0 * ((T_next - t_anchor) ** 2)
                 + 18.0 * ((T_next - T_prev) ** 2)
             )
-            # 3D stochastic capture feasibility: lateral Bonferroni radius <= half-box AND 97.5% overhead ceiling
+            # 3D stochastic capture feasibility: lateral Bonferroni radius <= half-box AND continuous 97.5% overhead ceiling
             ov_box = np.maximum(0.0, rad_x - box_hx) ** 2 + np.maximum(0.0, rad_y - box_hy) ** 2
-            # Restitution-aware apex margin under overhead ceilings (protects bouncy rubber e > e_nom)
-            e_overshoot_m = 0.25 * max(0.0, e_hat - b_cfg.restitution_mean) if use_bidir else 0.0
-            z_apex_nom = z_ball_c + 0.125 * b_cfg.gravity_m_s2 * (T_next ** 2) + e_overshoot_m
+            # Continuous parabolic arc clearance check across [0, T_next] accounting for upward strike offset & bouncy rubber
+            e_overshoot_m = 0.28 * max(0.0, e_hat - b_cfg.restitution_mean) if use_bidir else 0.0
             dT_de_z = 2.0 * (abs(float(v_in_w[2])) + np.maximum(vz_arm, 0.0)) / b_cfg.gravity_m_s2
-            sig_z_apex = 0.0 if static_cov_mode else np.sqrt(
-                (0.25 * b_cfg.gravity_m_s2 * T_next * dT_de_z * (2.5 * b_cfg.restitution_std)) ** 2 + (0.062 ** 2)
+            sig_z_apex = np.zeros_like(T_next) if static_cov_mode else np.sqrt(
+                (0.25 * b_cfg.gravity_m_s2 * T_next * dT_de_z * (2.5 * b_cfg.restitution_std)) ** 2 + (0.052 ** 2)
             )
-            ov_ceil = np.maximum(0.0, z_apex_nom + 1.96 * sig_z_apex - z_ceil_arc) ** 2
-            j_capture = 6000.0 * ov_box + 55000.0 * ov_ceil
+            if scenario.ceiling_window_s is not None:
+                cw0, cw1 = scenario.ceiling_window_s
+                tau_arc = T_next[:, None] * arc_fracs[None, :]
+                t_abs_arc = t_now + t_hit_eff + tau_arc
+                # Account for true upward-strike contact height (~8.5 cm above static prepare nom_z_m=1.04 m)
+                z_launch = z_ball_c + 0.085
+                z_arc = (
+                    z_launch
+                    + 0.5 * b_cfg.gravity_m_s2 * T_next[:, None] * tau_arc
+                    - 0.5 * b_cfg.gravity_m_s2 * (tau_arc ** 2)
+                    + (e_overshoot_m + 1.96 * sig_z_apex[:, None]) * arc_sin[None, :]
+                )
+                z_ceil_pts = np.where((t_abs_arc >= cw0 - 0.14) & (t_abs_arc <= cw1 + 0.08), scenario.ceiling_z_m, 2.25)
+                ov_ceil = np.max(np.maximum(0.0, z_arc - z_ceil_pts), axis=1) ** 2
+            else:
+                z_apex_nom = (z_ball_c + 0.085) + 0.125 * b_cfg.gravity_m_s2 * (T_next ** 2) + e_overshoot_m
+                ov_ceil = np.maximum(0.0, z_apex_nom + 1.96 * sig_z_apex - 2.25) ** 2
+            j_capture = 6000.0 * ov_box + 220000.0 * ov_ceil
 
             cost = j_nav + j_space + j_hit_ws + j_imp + j_capture
             order = np.argsort(cost)

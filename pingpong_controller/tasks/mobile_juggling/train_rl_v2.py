@@ -80,12 +80,12 @@ def init_params(rng: jax.Array, use_history: bool, hidden: int = 256) -> Dict[st
         },
     }
     if use_history:
-        # Lightweight 3-layer 1D-TCN over (32, 33) @ 20 Hz -> 16-D latent + 85-param linear physics decoder head
+        # Multi-scale shock-aware 3-layer 1D-TCN over (32, 33) @ 20 Hz -> 16-D latent + 85-param linear decoder
         params["enc"] = {
             "c1": {"w": _ortho_init(keys[6], (5, HIST_FEAT_DIM, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
             "c2": {"w": _ortho_init(keys[7], (5, 64, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
             "c3": {"w": _ortho_init(keys[8], (3, 64, 64), s2), "b": jnp.zeros(64, dtype=jnp.float32)},
-            "fc": {"w": _ortho_init(keys[9], (64 * 2, LATENT_DIM), 1.0), "b": jnp.zeros(LATENT_DIM, dtype=jnp.float32)},
+            "fc": {"w": _ortho_init(keys[9], (64 * 3, LATENT_DIM), 1.0), "b": jnp.zeros(LATENT_DIM, dtype=jnp.float32)},
         }
         params["id_head"] = {
             "w": _ortho_init(keys[10], (LATENT_DIM, PHYS_ID_DIM), 0.5),
@@ -107,11 +107,11 @@ def _conv1d_jax(x: jax.Array, w: jax.Array, b: jax.Array, stride: int = 1) -> ja
 
 
 def encode_history_jax(enc: Dict[str, Any], hist: jax.Array) -> jax.Array:
-    """hist: [B, 32, 37] -> z: [B, 16] in [-1, 1]."""
+    """hist: [B, 32, 33] -> z: [B, 16] in [-1, 1] via multi-scale (global + recent 0.6 s + latest) pooling."""
     h = jax.nn.elu(_conv1d_jax(hist, enc["c1"]["w"], enc["c1"]["b"], stride=1))
     h = jax.nn.elu(_conv1d_jax(h, enc["c2"]["w"], enc["c2"]["b"], stride=2))   # T=16
     h = jax.nn.elu(_conv1d_jax(h, enc["c3"]["w"], enc["c3"]["b"], stride=2))   # T=8
-    pooled = jnp.concatenate([jnp.mean(h, axis=1), h[:, -1, :]], axis=-1)      # [B, 96]
+    pooled = jnp.concatenate([jnp.mean(h, axis=1), jnp.mean(h[:, -3:, :], axis=1), h[:, -1, :]], axis=-1)
     return jnp.tanh(pooled @ enc["fc"]["w"] + enc["fc"]["b"])
 
 
@@ -199,7 +199,10 @@ class NumpyDirectJointPolicy:
         h = _elu_np(_conv1d_np(h, enc["c1"]["w"], enc["c1"]["b"], stride=1))
         h = _elu_np(_conv1d_np(h, enc["c2"]["w"], enc["c2"]["b"], stride=2))
         h = _elu_np(_conv1d_np(h, enc["c3"]["w"], enc["c3"]["b"], stride=2))
-        pooled = np.concatenate([np.mean(h, axis=0), h[-1]], axis=0)
+        if enc["fc"]["w"].shape[0] == h.shape[1] * 3:
+            pooled = np.concatenate([np.mean(h, axis=0), np.mean(h[-3:], axis=0), h[-1]], axis=0)
+        else:
+            pooled = np.concatenate([np.mean(h, axis=0), h[-1]], axis=0)
         z = np.tanh(pooled @ enc["fc"]["w"] + enc["fc"]["b"]).astype(np.float32)
         self._cached_z = z
         return z
@@ -310,6 +313,8 @@ def train(
     max_bias_deg: float = 5.5,
     max_aero_acc: float = 1.35,
     log_every: int = 20,
+    resume_from: Path | None = None,
+    resume_std: float = 0.18,
 ) -> Path:
     assert mode in ("inter_hist", "proprio_rma", "dr_memless", "no_dr"), f"Unknown mode: {mode}"
     use_history = mode in ("inter_hist", "proprio_rma")
@@ -323,7 +328,6 @@ def train(
     rng = jax.random.PRNGKey(seed)
     rng, k_param, k_env = jax.random.split(rng, 3)
     params = init_params(k_param, use_history=use_history, hidden=hidden)
-    opt_state = _adam_init(params)
 
     # Running observation normalizer for actor & critic obs
     obs_mean = jnp.zeros(ACTOR_OBS_DIM, dtype=jnp.float32)
@@ -332,6 +336,27 @@ def train(
     cobs_mean = jnp.zeros(CRITIC_OBS_DIM, dtype=jnp.float32)
     cobs_var = jnp.ones(CRITIC_OBS_DIM, dtype=jnp.float32)
     cobs_cnt = jnp.float32(1e-4)
+
+    if resume_from is not None:
+        with Path(resume_from).open("rb") as f:
+            ck = pickle.load(f)
+        params = jax.tree_util.tree_map(lambda a: jnp.asarray(a, dtype=jnp.float32), ck["params"])
+        # Gently lift std floor on cosine restart for sharp local precision refinement
+        if resume_std > 0.0:
+            params["pi"]["log_std"] = jnp.maximum(params["pi"]["log_std"], jnp.float32(math.log(resume_std)))
+        obs_mean = jnp.asarray(ck["obs_mean"], dtype=jnp.float32)
+        obs_var = jnp.asarray(ck["obs_std"], dtype=jnp.float32) ** 2
+        obs_cnt = jnp.float32(1e7)
+        if "cobs_mean" in ck and "cobs_std" in ck:
+            cobs_mean = jnp.asarray(ck["cobs_mean"], dtype=jnp.float32)
+            cobs_var = jnp.asarray(ck["cobs_std"], dtype=jnp.float32) ** 2
+            cobs_cnt = jnp.float32(1e7)
+        else:
+            cobs_mean = cobs_mean.at[:ACTOR_OBS_DIM].set(obs_mean)
+            cobs_var = cobs_var.at[:ACTOR_OBS_DIM].set(obs_var)
+        print(f"[train_rl_v2] Resumed weights & obs stats from {resume_from}", flush=True)
+
+    opt_state = _adam_init(params)
 
     vmap_reset = jax.jit(jax.vmap(env.reset))
     vmap_step = jax.vmap(env.step)
@@ -363,6 +388,7 @@ def train(
         cobs_cnt,
         rng,
         lr,
+        ent_c,
     ):
         # 1. Collect rollout_len steps across num_envs parallel environments
         def _step_fn(carry, _):
@@ -466,11 +492,13 @@ def train(
                     v_loss = 0.5 * jnp.mean((v_pred - ret_m) ** 2)
                     if use_history and id_coef > 0.0:
                         theta_hat = z_m @ pp["id_head"]["w"] + pp["id_head"]["b"]
-                        id_sq = ((theta_hat - id_t_m) ** 2) * id_k_m
-                        id_loss = jnp.sum(id_sq) / jnp.maximum(jnp.sum(id_k_m), 1.0)
+                        id_w = jnp.array([1.0, 1.0, 1.0, 1.0, 1.8], dtype=jnp.float32)
+                        w_msk = id_k_m * id_w[None, :]
+                        id_sq = ((theta_hat - id_t_m) ** 2) * w_msk
+                        id_loss = jnp.sum(id_sq) / jnp.maximum(jnp.sum(w_msk), 1.0)
                     else:
                         id_loss = jnp.float32(0.0)
-                    loss = pg_loss + vf_coef * v_loss - ent_coef * ent + id_coef * id_loss
+                    loss = pg_loss + vf_coef * v_loss - ent_c * ent + id_coef * id_loss
                     approx_kl = jnp.mean(old_lp - lp)
                     return loss, (pg_loss, v_loss, ent, approx_kl, id_loss)
 
@@ -492,12 +520,15 @@ def train(
         tot_land_cnt = jnp.maximum(jnp.sum(b_info["land_err_cnt"] * done_f), 1.0)
         mean_land_cm = (jnp.sum(b_info["land_err_sum"] * done_f) / tot_land_cnt) * 100.0
         mean_apex_cm = (jnp.sum(b_info["apex_sum"] * done_f) / tot_land_cnt) * 100.0
+        tot_sweet_cnt = jnp.maximum(jnp.sum(b_info["sweet_cnt"] * done_f), 1.0)
+        mean_sweet_cm = (jnp.sum(b_info["sweet_sum"] * done_f) / tot_sweet_cnt) * 100.0
         metrics = {
             "ep_ret": mean_ep_ret,
             "hits": mean_hits,
             "surv_pct": surv_rate * 100.0,
             "land_cm": mean_land_cm,
             "apex_cm": mean_apex_cm,
+            "sweet_cm": mean_sweet_cm,
             "n_done": jnp.sum(done_f),
             "pg_loss": jnp.mean(stats[1]),
             "v_loss": jnp.mean(stats[2]),
@@ -520,7 +551,7 @@ def train(
     latest_path = out_dir / f"{mode}_latest.pkl"
     best_path = out_dir / f"{mode}_best.pkl"
 
-    def _save(path: Path, p, om, os_):
+    def _save(path: Path, p, om, os_, com=None, cos_=None):
         payload = {
             "mode": mode,
             "use_history": use_history,
@@ -537,14 +568,23 @@ def train(
             "obs_mean": om,
             "obs_std": os_,
         }
+        if com is not None and cos_ is not None:
+            payload["cobs_mean"] = com
+            payload["cobs_std"] = cos_
         tmp = path.with_suffix(".tmp")
         with tmp.open("wb") as f:
             pickle.dump(payload, f)
         tmp.replace(path)
 
+    ema_score = None
     for upd in range(1, num_updates + 1):
         frac = (upd - 1) / max(1, num_updates - 1)
-        lr = jnp.float32(lr_final + 0.5 * (lr_init - lr_final) * (1.0 + math.cos(math.pi * frac)))
+        cos_w = 0.5 * (1.0 + math.cos(math.pi * frac))
+        lr = jnp.float32(lr_final + (lr_init - lr_final) * cos_w)
+        # Keep exploration entropy steady across first 70%, then smoothly anneal to 0.35x in final 30%
+        ent_frac = max(0.0, (frac - 0.70) / 0.30)
+        ent_w = 0.5 * (1.0 + math.cos(math.pi * ent_frac))
+        ent_c = jnp.float32(ent_coef * (0.35 + 0.65 * ent_w))
         (
             params, opt_state, states, mjx_models, aobs, cobs,
             obs_mean, obs_var, obs_cnt, cobs_mean, cobs_var, cobs_cnt,
@@ -552,7 +592,7 @@ def train(
         ) = _collect_and_update(
             params, opt_state, states, mjx_models, aobs, cobs,
             obs_mean, obs_var, obs_cnt, cobs_mean, cobs_var, cobs_cnt,
-            rng, lr,
+            rng, lr, ent_c,
         )
 
         if upd == 1:
@@ -564,10 +604,11 @@ def train(
             m_host = {k: float(v) for k, v in metrics.items()}
             elapsed = time.perf_counter() - t_start
             sps = (upd * num_envs * rollout_len) / max(elapsed, 1e-3)
-            # Composite score favoring survival + sharp landing accuracy after burn-in
-            score = m_host["surv_pct"] - 2.0 * m_host["land_cm"] + 0.5 * m_host["hits"]
-            if upd >= max(50, num_updates // 3) and score > best_score and m_host["n_done"] >= 5:
-                best_score = score
+            # EMA-smoothed composite score favoring survival + sharp landing + sweet-spot precision
+            score_raw = m_host["surv_pct"] - 2.5 * m_host["land_cm"] - 1.2 * m_host["sweet_cm"]
+            ema_score = score_raw if ema_score is None else (0.70 * ema_score + 0.30 * score_raw)
+            if upd >= max(50, int(0.55 * num_updates)) and ema_score > best_score and m_host["n_done"] >= 5:
+                best_score = ema_score
                 best_params = jax.tree_util.tree_map(np.asarray, params)
                 best_stats = (np.asarray(obs_mean, dtype=np.float32), np.sqrt(np.asarray(obs_var, dtype=np.float32) + 1e-6))
                 _save(best_path, best_params, best_stats[0], best_stats[1])
@@ -582,7 +623,7 @@ def train(
             print(
                 f"upd={upd:4d}/{num_updates} | {elapsed:6.1f}s | {sps/1e3:6.1f}k sps | "
                 f"surv={m_host['surv_pct']:5.1f}% | hits={m_host['hits']:4.1f} | "
-                f"apex={m_host['apex_cm']:4.1f}cm | land={m_host['land_cm']:4.2f}cm | "
+                f"apex={m_host['apex_cm']:4.1f}cm | land={m_host['land_cm']:4.2f}cm | sweet={m_host['sweet_cm']:4.2f}cm | "
                 f"ret={m_host['ep_ret']:6.1f} | id={m_host['id_loss']:.4f} | kl={m_host['kl']:.4f} | std={m_host['std']:.2f}",
                 flush=True,
             )
@@ -622,6 +663,8 @@ def main() -> None:
     ap.add_argument("--max-aero-acc", type=float, default=1.35)
     ap.add_argument("--id-coef", type=float, default=0.25)
     ap.add_argument("--log-every", type=int, default=20)
+    ap.add_argument("--resume-from", type=Path, default=None)
+    ap.add_argument("--resume-std", type=float, default=0.18)
     args = ap.parse_args()
     train(
         args.mode,
@@ -639,6 +682,8 @@ def main() -> None:
         max_bias_deg=args.max_bias_deg,
         max_aero_acc=args.max_aero_acc,
         log_every=args.log_every,
+        resume_from=args.resume_from,
+        resume_std=args.resume_std,
     )
 
 
