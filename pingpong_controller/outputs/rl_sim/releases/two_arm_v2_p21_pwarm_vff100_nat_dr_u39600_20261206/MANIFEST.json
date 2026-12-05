@@ -1,0 +1,94 @@
+{
+  "schema": "two_arm_release_manifest_v1",
+  "release_id": "TWO-ARM-V2-P21-PWARM-VFF100-NAT-DR-U39600-20261206",
+  "archive_date": "2026-12-06",
+  "status": "real-robot P_warm + vff=1.00 + V325-style zero-dip natural startup + full Dec-3 Real-Robot DR release; supersedes u37300",
+  "supersedes_release": "two_arm_v2_p20_pwarm_vff100_u37300_20261202",
+  "dr_and_startup_fix_commit": "1a69fb8a9af4b37cce4bdce5d15eccf62ee1c8bb",
+  "training_host": "local RTX 4090 (W&B online)",
+  "wandb_runs": {
+    "b0_self_air": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/n3urz2c0",
+    "b0_launch_stable": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/49w3z8m6",
+    "p21b_nat_dr_full": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/n2blx6fl",
+    "p21c_r5_full_polish": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/oywu28f3"
+  },
+  "lineage": [
+    {
+      "stage": "p20_pwarm_vff100_final",
+      "update": 37300,
+      "note": "Verified vff=1.00 passing (Branch 1), but -41.1 mm squat-dip startup & 0% on Dec 3 Real-Twin DR"
+    },
+    {
+      "stage": "p21_b0_nat_startup (self_air_stable)",
+      "update": 37600,
+      "note": "Fresh Branch 0 (z_min=1.000, ori=5.0 deg) with Branch 1 100% frozen -> 99.89% success, 6.4 mm center"
+    },
+    {
+      "stage": "p21_b0_launch (launch_stable)",
+      "update": 37850,
+      "note": "Placed-ball zero-dip startup -> 100.0% success, 99.32% band, 4.26 mm center, -0.05 mm dip"
+    },
+    {
+      "stage": "p21b_nat_dr_full",
+      "update": 39100,
+      "note": "Jointly connected Branch 0 -> Branch 1 & cleared N0 -> R1_dr20 -> R2_dr40 -> R3_dr65 -> R4_dr85 -> R5_FULL"
+    },
+    {
+      "stage": "p21c_r5_full_polish",
+      "update": 39600,
+      "note": "500-update R5_FULL boost & precision polish (damp [0.130, 0.245], tilt +/-2.2 deg) -> 100% S0..S8 & S10, 96.9% S12 Dec03 RealTwin 30s, 100% 64x60s Clean (3.97 mm ecc), 30/30s CPU Float64 Dec03 RealTwin"
+    }
+  ],
+  "global_update": 39600,
+  "progress_rows": 39600,
+  "observation_schema": "two_arm_receiver_frame_v13",
+  "checkpoint_schema": "two-arm-mjx-full-v1",
+  "pd_velocity_feedforward": true,
+  "vff_scale": 1.0,
+  "startup_reference_z_min_m": 1.0,
+  "startup_orientation_limit_deg": 5.0,
+  "source_checkpoint": "runs/two_arm_v2_4096_p21c_r5_full_polish/training/checkpoints/u00039600_000004.pkl",
+  "source_checkpoint_sha256": "2f8c851aa65bdcb48e7f0ace20286ec28a5852e1aebe0db91f1c6363fc85c724",
+  "files": {
+    "policy.pkl": {
+      "sha256": "a03848baae5ece673342dec233d02d25a19f773da79a26f6518aff179e5761eb",
+      "bytes": 7851117
+    },
+    "progress.csv": {
+      "sha256": "5bcef538912eea8562fd3a69056dd01a8195ece30f58c4bd9f1e5517c2c44e56",
+      "bytes": 2799407
+    },
+    "two_arm_numpy_inference.py": {
+      "sha256": "98f6b5ae144eafded3d02a2e3a197604cc273de536f85b33b16d45d8720fc9b3",
+      "bytes": 44227
+    },
+    "deployment_contract.json": {
+      "sha256": "9adf23a5867a789aa5e1026a614c3178204c82afa5705e5a689f1937ba15c1be",
+      "bytes": 9733
+    },
+    "evaluation_416x30s_and_64x60s.json": {
+      "sha256": "ecfdbb5a6ddac9671ca236e48779aeb81e6701d33cb43f7ac0610d8af66ae63b",
+      "bytes": 10539
+    },
+    "DEPLOYMENT_GUIDE.md": {
+      "sha256": "3d2f74b515b0512090697b0173b9984630a65b7df003a24284ef2f24025fca72",
+      "bytes": 6497
+    }
+  },
+  "evaluation_summary": {
+    "clean_pwarm_64x60s_pct": 100.0,
+    "clean_pwarm_64x60s_ecc_mm": 3.97,
+    "clean_pwarm_64x60s_handoffs": 104.0,
+    "dec03_realtwin_64x60s_pct": 87.5,
+    "dec03_realtwin_32x30s_pct": 96.9,
+    "paddle_tilt_m2x_m1y_32x30s_pct": 100.0,
+    "high_cor_067_32x30s_pct": 68.8,
+    "pre_launch_dip_mm": -0.05,
+    "first3_hits_xy_max_mm": 11.2,
+    "zero_jax_cpu_clean_60s_survived": true,
+    "zero_jax_cpu_dec03_realtwin_30s_survived": true,
+    "zero_jax_cpu_dec03_tilt2deg_30s_survived": true,
+    "zero_jax_max_action_diff": 4.47e-07,
+    "zero_jax_step_median_ms": 0.74
+  }
+}
