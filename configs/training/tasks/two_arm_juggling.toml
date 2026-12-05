@@ -196,6 +196,7 @@ sim2real_max_hidden_lag_steps = 4
 sim2real_rmp_kp_half_range = 0.10
 sim2real_rmp_kd_half_range = 0.10
 sim2real_rmp_hold_probability = 0.01
+sim2real_racket_tilt_max_deg = 0.0
 
 [training.reward]
 passing_region_reference = "site"
@@ -410,6 +411,7 @@ startup_lift_progress_gain = 8.0
 startup_lift_progress_mode = "height_velocity"
 startup_preparation_fraction = 0.0
 startup_preparation_depth_m = 0.04
+startup_prelaunch_dip_cost_per_s = 0.0
 startup_first_departure_gain = 0.0
 startup_first_departure_center_scale_m = 0.025
 clearance_cost_per_s = 4.0

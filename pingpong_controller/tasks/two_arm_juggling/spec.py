@@ -116,6 +116,14 @@ SIM2REAL_CURRICULA = {
         {"id": 5, "name": "V5_dr25",   "warm_w": 1.000, "dr_scale": 0.25, "vff_scale": 1.00, "mode": "episode", "min_u": 20, "min_n": 2000, "req_surv": 0.85},
         {"id": 6, "name": "V6_dr50",   "warm_w": 1.000, "dr_scale": 0.50, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
     ),
+    "vff100_nat_dr_v1": (
+        {"id": 0, "name": "N0_nat_clean", "warm_w": 1.000, "dr_scale": 0.00, "vff_scale": 1.00, "mode": "episode", "min_u": 35, "min_n": 1800, "req_surv": 0.88},
+        {"id": 1, "name": "R1_dr20",      "warm_w": 1.000, "dr_scale": 0.20, "vff_scale": 1.00, "mode": "episode", "min_u": 14, "min_n": 1500, "req_surv": 0.84},
+        {"id": 2, "name": "R2_dr40",      "warm_w": 1.000, "dr_scale": 0.40, "vff_scale": 1.00, "mode": "episode", "min_u": 16, "min_n": 1500, "req_surv": 0.80},
+        {"id": 3, "name": "R3_dr65",      "warm_w": 1.000, "dr_scale": 0.65, "vff_scale": 1.00, "mode": "episode", "min_u": 18, "min_n": 1500, "req_surv": 0.76},
+        {"id": 4, "name": "R4_dr85",      "warm_w": 1.000, "dr_scale": 0.85, "vff_scale": 1.00, "mode": "episode", "min_u": 20, "min_n": 1500, "req_surv": 0.72},
+        {"id": 5, "name": "R5_FULL",      "warm_w": 1.000, "dr_scale": 1.00, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
+    ),
 }
 
 
@@ -473,6 +481,9 @@ def validate_config(c):
     s2r_dur = c["task"].get("sim2real_episode_duration_s", 0.0)
     if type(s2r_dur) not in (int, float) or not math.isfinite(s2r_dur) or s2r_dur < 0.0:
         raise ValueError("sim2real_episode_duration_s must be finite and nonnegative")
+    s2r_tilt = c["task"].get("sim2real_racket_tilt_max_deg", 0.0)
+    if type(s2r_tilt) not in (int, float) or not math.isfinite(s2r_tilt) or not 0.0 <= s2r_tilt <= 10.0:
+        raise ValueError("sim2real_racket_tilt_max_deg must be finite and in [0, 10]")
     if c["task"].get("policy_interface")!="receiver_canonical_v2":
         raise ValueError("Declare the receiver/idle joint-policy interface")
     schedule=c['task'].get('startup_apex_schedule_m',[])
@@ -838,6 +849,9 @@ def validate_config(c):
         raise ValueError('Prelaunch request cost needs a finite nonnegative rate and positive velocity scale')
     if request_rate>0 and preparation<=0:
         raise ValueError('Prelaunch request cost requires a centered preparation record to release it')
+    prelaunch_dip_rate=c['reward'].get('startup_prelaunch_dip_cost_per_s',0.)
+    if not math.isfinite(prelaunch_dip_rate) or prelaunch_dip_rate<0:
+        raise ValueError('Prelaunch dip cost must be finite and nonnegative')
     launch_rate=c['reward'].get('startup_launch_velocity_per_s',0.)
     launch_target=c['reward'].get('startup_launch_velocity_target_m_s',.8)
     launch_window=c['reward'].get('startup_launch_velocity_window_s',.35)

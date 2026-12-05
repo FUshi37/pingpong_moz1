@@ -34,6 +34,37 @@ def steady_state_rmp_covariance(dt_s: float, servo_steps: int, delay_steps: int,
                 P = L @ P @ L.T + R * np.outer(K, K)
     return P.astype(np.float32)
 
+
+def _quat_mul(a, b):
+    w1, x1, y1, z1 = a[0], a[1], a[2], a[3]
+    w2, x2, y2, z2 = b[0], b[1], b[2], b[3]
+    return jnp.array([
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+    ], dtype=jnp.float32)
+
+
+def _world_tilt_geom_quat(base_quat, r_wb, tx_rad, ty_rad):
+    """Tilt a paddle collision geom normal by world-frame (tx_rad toward +X, ty_rad toward +Y)."""
+    cx, sx = jnp.cos(tx_rad), jnp.sin(tx_rad)
+    cy, sy = jnp.cos(ty_rad), jnp.sin(ty_rad)
+    ry = jnp.array([[cx, 0., sx], [0., 1., 0.], [-sx, 0., cx]], dtype=jnp.float32)
+    rx = jnp.array([[1., 0., 0.], [0., cy, sy], [0., -sy, cy]], dtype=jnp.float32)
+    r_local = r_wb.T @ (ry @ rx) @ r_wb
+    w = 0.5 * jnp.sqrt(jnp.maximum(1. + r_local[0, 0] + r_local[1, 1] + r_local[2, 2], 1e-8))
+    inv4w = 0.25 / jnp.maximum(w, 1e-6)
+    q_local = jnp.array([
+        w,
+        (r_local[2, 1] - r_local[1, 2]) * inv4w,
+        (r_local[0, 2] - r_local[2, 0]) * inv4w,
+        (r_local[1, 0] - r_local[0, 1]) * inv4w,
+    ], dtype=jnp.float32)
+    q_local = q_local / jnp.maximum(jnp.linalg.norm(q_local), 1e-8)
+    out = _quat_mul(q_local, base_quat)
+    return out / jnp.maximum(jnp.linalg.norm(out), 1e-8)
+
 from pingpong_controller.control.recovered_rmp_jax import JointRMPParams, init_joint_rmp_state, joint_rmp_step
 from pingpong_controller.control.two_arm_safety import GeometryGuard, project_joint_command
 from .rewards import (startup_left_command_cost,startup_left_reference_cost,idle_readiness_cost,startup_left_motion_cost,startup_left_quiet_credit,outward_tilt_cost,wrist_midline_approach_cost,waiting_racket_motion_cost,waiting_racket_pose_cost,waiting_racket_site_target,passing_impact_hold_cost,passing_receiver_normal_hold_cost,receiver_normal_hold_eligible,bootstrap_cycle_motion_eligible,passing_stability_active,cycle_stability_cost,cycle_motion_cost_parts,passing_joint_readiness_cost,potential,settled_flight_reward,separable_handoff_reward,self_flight_reward,nominal_flight_velocity,self_departure_lateral_error_cost,self_interception_error_cost,
@@ -118,6 +149,8 @@ class TaskState(NamedTuple):
     # Parallel delayed velocity ring for servo velocity feedforward +(Kv/Kp)*qd_ref.
     vel_delay_ring: object = 0.
     dr_vff_scale: object = 1.
+    # Per-episode tilted physical rubber geom quaternions (2, 4); controller FK stays nominal.
+    dr_racket_quats: object = 0.
 
     @property
     def elapsed(self):return self.elapsed_ticks*.001
@@ -365,6 +398,8 @@ class TwoArmJuggling:
         prepared = mjx.kinematics(self.model, self.template.replace(qpos=prepared_q))
         self.prepared_left_site = prepared.site_xpos[self.sites[1]]
         self.prepared_normals = prepared.site_xmat[self.sites,:,2]
+        self.prepared_racket_mats = prepared.site_xmat[self.sites].astype(jnp.float32)
+        self.base_racket_quats = self.model.geom_quat[self.rackets].astype(jnp.float32)
         self.ball_q=ids["ball_q"];self.ball_dq=ids["ball_dq"]
         self.sim2real_enabled=bool(self.t.get("sim2real_enabled",False))
         self.p_cold=jnp.diag(jnp.asarray([0.01,0.0,0.0],dtype=jnp.float32))
@@ -473,7 +508,7 @@ class TwoArmJuggling:
         if self.sim2real_enabled:
             base_key=jax.random.fold_in(jax.random.PRNGKey(int(self.settings.get("seed",20261130))^0x5245414C),lane) if key is None else key
             dr_key,init_noise_key,next_dr_rng=jax.random.split(base_key,3)
-            u=jax.random.uniform(dr_key,(20,),dtype=jnp.float32)
+            u=jax.random.uniform(dr_key,(24,),dtype=jnp.float32)
             active_w=jnp.clip(jnp.asarray(self.t.get("sim2real_warm_w",0.) if warm_w is None else warm_w,dtype=jnp.float32),0.,1.)
             active_s=jnp.clip(jnp.asarray(self.t.get("sim2real_dr_scale",0.) if dr_scale is None else dr_scale,dtype=jnp.float32),0.,1.)
             bucket=lane%20
@@ -484,10 +519,10 @@ class TwoArmJuggling:
             lane_w=jnp.where(real_twin|clean_anchor,active_w,other_w)
             spawn_xy=(u[2:4]*2.-1.)*float(self.t.get("sim2real_ball_spawn_xy_jitter_m",.006))*ep_s
             placed=placed.at[:2].add(spawn_xy)
-            # Gravity / calibration tilt (omnidirectional + RealTwin +Y envelope).
+            # Gravity / calibration tilt (omnidirectional + Dec-2026 RealTwin +X/+Y envelope).
             max_g=float(self.t.get("sim2real_max_horizontal_gravity_m_s2",.22))*ep_s
-            twin_gx=(u[4]*2.-1.)*.04*ep_s
-            twin_gy=(.08+u[5]*.12)*ep_s
+            twin_gx=(-0.04+u[4]*.20)*ep_s
+            twin_gy=(.04+u[5]*.18)*ep_s
             twin_gz=-self.p["gravity"]+((-9.76+u[6]*.16)-(-self.p["gravity"]))*ep_s
             ang=jnp.where(u[7]<.40,u[4]*math.pi,(u[4]*2.-1.)*math.pi)
             mag=max_g*jnp.sqrt(u[5])
@@ -499,20 +534,19 @@ class TwoArmJuggling:
             # Independent right/left contact restitution damping (pair_solref[:, 1]).
             nom_d=float(self.p["pair_solref"][1])
             d_lo,d_hi=map(float,self.t.get("sim2real_contact_damp_range",[0.21,0.36]))
-            twin_d=jnp.clip(0.24+u[8:10]*0.12,d_lo,d_hi)
             gen_d=d_lo+u[8:10]*(d_hi-d_lo)
-            dr_contact_damp=(nom_d+ep_s*(jnp.where(real_twin,twin_d,gen_d)-nom_d)).astype(jnp.float32)
+            dr_contact_damp=(nom_d+ep_s*(gen_d-nom_d)).astype(jnp.float32)
             # Static mocap XYZ bias.
             bxy=float(self.t.get("sim2real_ball_bias_xy_m",.004))
             bz_lo,bz_hi=map(float,self.t.get("sim2real_ball_bias_z_range_m",[-.016,.004]))
             bx=(u[10]*2.-1.)*bxy*ep_s
             by=(u[11]*2.-1.)*bxy*ep_s
-            bz=jnp.where(real_twin,(-0.015+u[12]*0.007),bz_lo+u[12]*(bz_hi-bz_lo))*ep_s
+            bz=jnp.where(real_twin,(-0.015+u[12]*0.008),bz_lo+u[12]*(bz_hi-bz_lo))*ep_s
             dr_ball_bias=jnp.stack([bx,by,bz]).astype(jnp.float32)
             # Hidden mocap latency (0..max_lag policy steps = 0..20 ms).
             max_lag=int(self.t.get("sim2real_max_hidden_lag_steps",4))
             p_lag=u[13]
-            twin_lag=jnp.where(p_lag<.45,2.,jnp.where(p_lag<.85,3.,4.))
+            twin_lag=jnp.where(p_lag<.25,1.,jnp.where(p_lag<.75,2.,3.))
             gen_lag=jnp.where(p_lag<.15,0.,jnp.where(p_lag<.35,1.,jnp.where(p_lag<.65,2.,jnp.where(p_lag<.90,3.,4.))))
             dr_lag_steps=jnp.clip(jnp.rint(jnp.where(real_twin,twin_lag,gen_lag)*ep_s).astype(jnp.int32),0,max_lag)
             # Per-90Hz-frame mocap jitter std.
@@ -522,9 +556,23 @@ class TwoArmJuggling:
             kd_h=float(self.t.get("sim2real_rmp_kd_half_range",.10))*ep_s
             dr_rmp_kp_mult=(1.+(u[14:16]*2.-1.)*kp_h)[:,None].astype(jnp.float32)
             dr_rmp_kd_mult=(1.+(u[16:18]*2.-1.)*kd_h)[:,None].astype(jnp.float32)
+            # Independent physical paddle mount / wrist-zero normal tilt (controller FK stays nominal).
+            max_tilt_rad=math.radians(float(self.t.get("sim2real_racket_tilt_max_deg",0.)))*ep_s
+            r_ang=(u[18]*2.-1.)*math.pi; r_mag=max_tilt_rad*jnp.sqrt(u[19])
+            l_ang=(u[20]*2.-1.)*math.pi; l_mag=max_tilt_rad*jnp.sqrt(u[21])
+            twin_r_tx=-(0.25+0.75*u[18])*max_tilt_rad
+            twin_r_ty=(-0.75+1.00*u[19])*max_tilt_rad
+            tx_r=jnp.where(real_twin,twin_r_tx,r_mag*jnp.cos(r_ang))
+            ty_r=jnp.where(real_twin,twin_r_ty,r_mag*jnp.sin(r_ang))
+            tx_l=l_mag*jnp.cos(l_ang); ty_l=l_mag*jnp.sin(l_ang)
+            dr_racket_quats=jnp.stack([
+                _world_tilt_geom_quat(self.base_racket_quats[0],self.prepared_racket_mats[0],tx_r,ty_r),
+                _world_tilt_geom_quat(self.base_racket_quats[1],self.prepared_racket_mats[1],tx_l,ty_l),
+            ],axis=0)
             dr_active=ep_s>0.
             reset_model=self.model.replace(opt=self.model.opt.replace(gravity=dr_gravity),
-                                           pair_solref=self.model.pair_solref.at[:,1].set(dr_contact_damp))
+                                           pair_solref=self.model.pair_solref.at[:,1].set(dr_contact_damp),
+                                           geom_quat=self.model.geom_quat.at[self.rackets].set(dr_racket_quats))
         ball=jnp.where(autonomous,placed,incoming)
         qpos=qpos.at[self.ball_q:self.ball_q+3].set(ball)
         qpos=qpos.at[self.ball_q+3:self.ball_q+7].set(jnp.array([1.,0.,0.,0.]))
@@ -566,7 +614,10 @@ class TwoArmJuggling:
             s=s._replace(dr_rng=next_dr_rng,dr_gravity=dr_gravity,dr_contact_damp=dr_contact_damp,
                          dr_ball_bias=dr_ball_bias,dr_noise_std=dr_noise_std,dr_lag_steps=dr_lag_steps,
                          dr_rmp_kp_mult=dr_rmp_kp_mult,dr_rmp_kd_mult=dr_rmp_kd_mult,dr_ball_ring=dr_ring,
-                         dr_warm_w=active_w,dr_scale=active_s,dr_active=dr_active)
+                         dr_warm_w=active_w,dr_scale=active_s,dr_active=dr_active,
+                         dr_racket_quats=dr_racket_quats)
+        else:
+            s=s._replace(dr_racket_quats=self.base_racket_quats)
         return s._replace(phi=self.potential(s,stage))
 
     def potential(self,s,stage):
@@ -1139,7 +1190,8 @@ class TwoArmJuggling:
             rmp_kp=jnp.asarray(self.c["rmp_kp"],dtype=jnp.float32)[None,:]*s.dr_rmp_kp_mult
             rmp_kd=jnp.asarray(self.c["rmp_kd"],dtype=jnp.float32)[None,:]*s.dr_rmp_kd_mult
             step_model=self.model.replace(opt=self.model.opt.replace(gravity=s.dr_gravity),
-                                          pair_solref=self.model.pair_solref.at[:,1].set(s.dr_contact_damp))
+                                          pair_solref=self.model.pair_solref.at[:,1].set(s.dr_contact_damp),
+                                          geom_quat=self.model.geom_quat.at[self.rackets].set(s.dr_racket_quats))
         else:
             target_updated=True
             rmp_kp=jnp.asarray(self.c["rmp_kp"])
@@ -1231,6 +1283,12 @@ class TwoArmJuggling:
                     cycle_cost+=jnp.sum(physical_launch[2:])
                     events['reward_startup_early_racket_xy_cost']=-self.p['dt']*physical_launch[2]
                     events['reward_startup_early_ball_xy_cost']=-self.p['dt']*physical_launch[3]
+                if self.r.get('startup_prelaunch_dip_cost_per_s',0.)>0:
+                    pre_dip_active=is_autonomous_stage(stage)&(st.phase==0)&(st.flight_id==0)
+                    dip_pos=jnp.maximum(self.nominal[0,2]-sites[0,2]-.002,0.)/.010
+                    dip_vel=jnp.maximum(-racket_linear[0,2]-.02,0.)/.15
+                    dip_cost=jnp.where(pre_dip_active,self.r['startup_prelaunch_dip_cost_per_s']*(dip_pos**2+dip_vel**2),0.)
+                    cycle_cost+=dip_cost
                 if height_barrier_rate>0:
                     height_cost=startup_height_barrier_cost(reference_sites[0,2],requested_height_velocity,st.phase,
                         self.startup_height_lower(stage),self.c['startup_reference_z_max_m'],
