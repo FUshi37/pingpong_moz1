@@ -1,0 +1,107 @@
+{
+  "schema": "two_arm_release_manifest_v1",
+  "release_id": "TWO-ARM-V2-P21D-PWARM-VFF100-V98OFFSET-U40100-20261207",
+  "archive_date": "2026-12-07",
+  "status": "real-robot P_warm + vff=1.00 + V98 9.5mm collision-offset parity + zero-dip natural startup + 100% 13-scenario & 64x60s Dec-3 Real-Twin release; supersedes u39600",
+  "supersedes_release": "two_arm_v2_p21_pwarm_vff100_nat_dr_u39600_20261206",
+  "v98_offset_fix_commit": "064dbb3",
+  "dr_and_startup_fix_commit": "1a69fb8a9af4b37cce4bdce5d15eccf62ee1c8bb",
+  "training_host": "local RTX 4090 (W&B online)",
+  "wandb_runs": {
+    "b0_self_air": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/n3urz2c0",
+    "b0_launch_stable": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/49w3z8m6",
+    "p21b_nat_dr_full": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/n2blx6fl",
+    "p21c_r5_full_polish": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/oywu28f3",
+    "p21d_v98_offset_polish": "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/fsn7yrgg"
+  },
+  "lineage": [
+    {
+      "stage": "p20_pwarm_vff100_final",
+      "update": 37300,
+      "note": "Verified vff=1.00 passing (Branch 1), -41.1 mm squat-dip startup & 0% on Dec 3 Real-Twin DR"
+    },
+    {
+      "stage": "p21_b0_nat_startup (self_air_stable)",
+      "update": 37600,
+      "note": "Fresh Branch 0 (z_min=1.000, ori=5.0 deg) with Branch 1 frozen"
+    },
+    {
+      "stage": "p21_b0_launch (launch_stable)",
+      "update": 37850,
+      "note": "Placed-ball zero-dip startup (-0.05 mm dip)"
+    },
+    {
+      "stage": "p21b_nat_dr_full",
+      "update": 39100,
+      "note": "Jointly connected Branch 0 -> Branch 1 across N0 -> R5_FULL"
+    },
+    {
+      "stage": "p21c_r5_full_polish",
+      "update": 39600,
+      "note": "R5_FULL polish under legacy 0.0070 m collision geom Z"
+    },
+    {
+      "stage": "p21d_v98_offset_polish",
+      "update": 40100,
+      "note": "500-update R5_FULL fine-tuning under V98 0.0095 m collision geom Z (+0.0025 m offset) -> 100% 13/13 (416/416) 30s scenarios, 100% 64x60s Clean & Dec03 RealTwin, 60/60s Clean & 30/30s Dec03 CPU Float64"
+    }
+  ],
+  "global_update": 40100,
+  "progress_rows": 40100,
+  "observation_schema": "two_arm_receiver_frame_v13",
+  "checkpoint_schema": "two-arm-mjx-full-v1",
+  "pd_velocity_feedforward": true,
+  "vff_scale": 1.0,
+  "racket_contact_geom_offset_m": 0.0025,
+  "compiled_fore_rubber_geom_pos_z_m": 0.0095,
+  "startup_reference_z_min_m": 1.0,
+  "startup_orientation_limit_deg": 5.0,
+  "source_checkpoint": "runs/two_arm_v2_4096_p21d_v98_offset_polish/training/checkpoints/u00040100_000003.pkl",
+  "source_checkpoint_sha256": "bbaa5233cf8f7e0f042a1184d165aab790596aba8216c4f1fb08607a1cc52863",
+  "files": {
+    "policy.pkl": {
+      "sha256": "b67416b7877325198af667dec310f2bf9c5b769dbc6f77f21bcd059852ae0d40",
+      "bytes": 7851323
+    },
+    "progress.csv": {
+      "sha256": "6d9b6b47172bbcf4467240c381c9b7e49e3d52422b4acfabef842718bbcd46ac",
+      "bytes": 2834799
+    },
+    "two_arm_numpy_inference.py": {
+      "sha256": "98f6b5ae144eafded3d02a2e3a197604cc273de536f85b33b16d45d8720fc9b3",
+      "bytes": 44227
+    },
+    "deployment_contract.json": {
+      "sha256": "4f685c5a3bfe7d9817296177f340bee7cd140ec85903d17c3f494d2f78fa51c2",
+      "bytes": 10514
+    },
+    "evaluation_416x30s_and_64x60s.json": {
+      "sha256": "a6f448cf23709df6aae694854a4342f116907345945070f5bd79543c04c37d98",
+      "bytes": 10001
+    },
+    "DEPLOYMENT_GUIDE.md": {
+      "sha256": "5d6ce7fe12105bf1ff81382a1ed04f92ca00193fa0b1d557ece249bb694528b5",
+      "bytes": 5737
+    }
+  },
+  "evaluation_summary": {
+    "suite_13scen_416x30s_all_100_pct": true,
+    "clean_pwarm_64x60s_pct": 100.0,
+    "clean_pwarm_64x60s_ecc_mm": 4.32,
+    "clean_pwarm_64x60s_handoffs": 106.8,
+    "dec03_realtwin_64x60s_pct": 100.0,
+    "dec03_realtwin_64x60s_ecc_mm": 10.08,
+    "dec03_realtwin_64x60s_handoffs": 100.1,
+    "dec03_realtwin_32x30s_pct": 100.0,
+    "paddle_tilt_m2x_m1y_32x30s_pct": 100.0,
+    "high_cor_067_32x30s_pct": 100.0,
+    "pre_launch_dip_mm": -0.05,
+    "first3_hits_xy_max_mm": 10.6,
+    "phase0_xy_max_mm": 35.7,
+    "zero_jax_cpu_clean_60s_survived": true,
+    "zero_jax_cpu_dec03_realtwin_30s_survived": true,
+    "zero_jax_cpu_dec03_tilt2deg_30s_survived": true,
+    "zero_jax_max_action_diff": 9.835e-07,
+    "zero_jax_step_median_ms": 0.728
+  }
+}
