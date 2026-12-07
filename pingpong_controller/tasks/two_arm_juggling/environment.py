@@ -492,7 +492,7 @@ class TwoArmJuggling:
         qpos=self.template.qpos.at[self.qids].set(prepare.ravel())
         d=mjx.kinematics(self.model,self.template.replace(qpos=qpos))
         normal=d.site_xmat[self.sites[0],:,2]
-        placed=d.site_xpos[self.sites[0]]+normal*(self.p["racket_half_thickness"]+self.p["ball_radius"]+.0002)
+        placed=d.geom_xpos[self.rackets[0]]+normal*(self.p["racket_half_thickness"]+self.p["ball_radius"]+.0002)
         # Reset at the apex of a nominal pass from the opposite paddle. This
         # teaches reversal of lateral momentum from the first course onwards.
         source=self.nominal[1-receiver]+jnp.array([0.,0.,self.p["ball_radius"]+self.p["racket_half_thickness"]])
@@ -690,8 +690,8 @@ class TwoArmJuggling:
         masks=(contact.geom1[:,None]==self.rackets[None,:])|(contact.geom2[:,None]==self.rackets[None,:])
         touching=jnp.any(pair_contact[:,None]&masks,axis=0)
         # Hysteresis prevents numerical re-contact during one continuous strike.
-        sites=d.site_xpos[self.sites];R=d.site_xmat[self.sites]
-        local=jnp.einsum("gji,gj->gi",R,ball-sites)
+        sites=d.site_xpos[self.sites];rackets=d.geom_xpos[self.rackets];R=d.site_xmat[self.sites]
+        local=jnp.einsum("gji,gj->gi",R,ball-rackets)
         projected_eccentric=jnp.sqrt(jnp.maximum(jnp.sum(local[:,:2]**2,axis=-1),1e-12))
         retained=retained_contact(local,s.contact,self.p,self.t)
         active=touching|retained

@@ -501,6 +501,9 @@ def validate_config(c):
         raise ValueError("The native mirrored racket frames reflect their local Y axis")
     if c["physics"]["ball_drag"]!=0 or c["physics"]["collision_segments"]!=16 or c["task"]["stable_hits"]!=5:
         raise ValueError("This implementation requires the declared V321 ball/contact and five-hit startup contract")
+    contact_offset = c["physics"].get("racket_contact_geom_offset_m", 0.0)
+    if type(contact_offset) not in (int, float) or not math.isfinite(contact_offset) or not 0.0 <= contact_offset <= 0.01:
+        raise ValueError("racket_contact_geom_offset_m must be finite and in [0, 0.01]")
     if c["reward"]["prediction_kernel"]!="inverse_quadratic":
         raise ValueError("Only the declared dense prediction kernel is implemented")
     if len(c["task"]["critic_clock_scale_s"])!=4 or any(v<=0 for v in c["task"]["critic_clock_scale_s"]):

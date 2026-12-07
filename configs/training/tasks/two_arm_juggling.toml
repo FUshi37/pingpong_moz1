@@ -79,6 +79,10 @@ ball_mass = 0.004
 ball_drag = 0.0
 racket_radius = 0.075
 racket_half_thickness = 0.001
+# Align compiled fore-rubber collision geom Z from XML 0.0070 m to V98 real11
+# calibrated 0.0095 m (top surface 0.0105 m) while preserving body inertia and
+# 0.0070 m FK ee_site.
+racket_contact_geom_offset_m = 0.0025
 collision_segments = 16
 solver_iterations = 100
 solver_ls_iterations = 50

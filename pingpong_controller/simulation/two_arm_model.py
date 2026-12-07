@@ -97,10 +97,16 @@ def build_model(source: Path, settings: dict):
     qadr, dadr = model.jnt_qposadr[jid], model.jnt_dofadr[jid]
     model.dof_damping[dadr] *= np.tile(c["damping_scale"], 2)
     model.dof_armature[dadr] *= np.tile(c["armature_scale"], 2)
+    rackets = np.array([mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM, n) for n in ("racket_rubber_fore", "left_racket_rubber_fore")])
+    contact_offset = float(p.get("racket_contact_geom_offset_m", 0.0))
+    if contact_offset:
+        # V98 real11 1 ms calibration: shift only compiled collision geoms along
+        # paddle normal (+Z) while preserving racket body inertia and FK ee_site.
+        model.geom_pos[rackets, 2] += contact_offset
     ids = {"joints": jid, "q": qadr, "dq": dadr,
            "actuators": np.array([mj.mj_name2id(model, mj.mjtObj.mjOBJ_ACTUATOR, n) for n in arm_names]),
            "sites": np.array([mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, n) for n in ("right_ee_site", "left_ee_site")]),
-           "rackets": np.array([mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM, n) for n in ("racket_rubber_fore", "left_racket_rubber_fore")]),
+           "rackets": rackets,
            "wood": np.array([mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM, n) for n in ("racket_wood", "left_racket_wood")]),
            "ball": mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM, "ball"),
            "ball_q": int(model.jnt_qposadr[mj.mj_name2id(model, mj.mjtObj.mjOBJ_JOINT, "ball_joint")]),
