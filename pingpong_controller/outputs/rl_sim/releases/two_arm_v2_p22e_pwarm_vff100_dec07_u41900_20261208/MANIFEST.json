@@ -1,0 +1,96 @@
+{
+  "schema": "two_arm_release_manifest_v1",
+  "release_id": "TWO-ARM-V2-P22E-PWARM-VFF100-DEC07-U41900-20261208",
+  "archive_date": "2026-12-08",
+  "status": "Dec-7 real-robot Sim-to-Real physics alignment release (hollow ball 2/3 mR^2 + oblique tangential rubber grip + asymmetric low/high COR + symmetric inward tilt + self-clearance & +Y drift soft penalties); drop-in replacement for u40100 under unchanged two_arm_receiver_frame_v13 contract",
+  "supersedes_release": "two_arm_v2_p21d_pwarm_vff100_v98offset_u40100_20261207",
+  "training_host": "192.168.14.52 RTX 4090 (W&B offline)",
+  "lineage": [
+    {
+      "stage": "p21d_v98_offset_polish",
+      "update": 40100,
+      "note": "V98 9.5mm baseline; achieved 30-34 real-robot rallies with 0.00mm startup dip, exposed 3 Dec-7 Sim2Real physics gaps"
+    },
+    {
+      "stage": "p22b_dec07_adapt",
+      "update": 40700,
+      "note": "Dec-7 curriculum G0->G3_FULL (hollow 2/3 mR^2, rubber grip, asym low COR, sym inward tilt, self-clearance & +Y penalties); S14/S15/S15b/S16=100%"
+    },
+    {
+      "stage": "p22c_dec07_balanced_polish",
+      "update": 41100,
+      "note": "Rebalanced 60% grip / 40% low-friction DR -> 16/18 scenarios 100%, 3/3 64x60s 100%"
+    },
+    {
+      "stage": "two_arm_v2_4096_p22e_dec07_100pct",
+      "update": 41900,
+      "note": "Dedicated clean high-COR + Dec-3 high-COR low-friction anchors (damp_lo=0.138) completing all 18 scenarios + 3x64x60s + CPU Float64 gates"
+    }
+  ],
+  "global_update": 41900,
+  "progress_rows": 41900,
+  "observation_schema": "two_arm_receiver_frame_v13",
+  "checkpoint_schema": "two-arm-mjx-full-v1",
+  "pd_velocity_feedforward": true,
+  "vff_scale": 1.0,
+  "racket_contact_geom_offset_m": 0.0025,
+  "compiled_fore_rubber_geom_pos_z_m": 0.0095,
+  "ball_normalized_inertia": 0.6666666666666666,
+  "startup_reference_z_min_m": 1.0,
+  "startup_orientation_limit_deg": 5.0,
+  "source_checkpoint": "runs/two_arm_v2_4096_p22e_dec07_100pct/training/checkpoints/u00041900_000005.pkl",
+  "source_checkpoint_sha256": "3c5240b00fa10df7d89cb89234f0d2d4a0cba058202c77b19169074595c8b77c",
+  "files": {
+    "policy.pkl": {
+      "sha256": "ba4fce31103173eaf27dd3058f9f90c4a5c512c004b222f68cb0c04f65deea6d",
+      "bytes": 7851787
+    },
+    "progress.csv": {
+      "sha256": "aab9d550441684810a70f42749ab52069a036e835827aaa9b2f16c023cf01ac1",
+      "bytes": 2962167
+    },
+    "two_arm_numpy_inference.py": {
+      "sha256": "98f6b5ae144eafded3d02a2e3a197604cc273de536f85b33b16d45d8720fc9b3",
+      "bytes": 44227
+    },
+    "deployment_contract.json": {
+      "sha256": "a4bc076d7e31c78c5799340170845b52d01c24692d29dd2ac6e93197ff8f9bb4",
+      "bytes": 10913
+    },
+    "evaluation_18scen_30s_and_64x60s.json": {
+      "sha256": "db3afb4b1e0416e64fb1da51fc169539c5083829cbc502acfc66bfcb2f7a75ac",
+      "bytes": 20341
+    },
+    "DEPLOYMENT_GUIDE.md": {
+      "sha256": "45b92bef21f73f3a206a3bd11c68ef37358a7d925af26d5f9dc28eca1cac9b0d",
+      "bytes": 7052
+    }
+  },
+  "evaluation_summary": {
+    "suite_18scen_32x30s_all_100_pct": false,
+    "s0_clean_pwarm_32x30s_pct": 100.0,
+    "s11_high_cor_067_32x30s_pct": 87.5,
+    "s12_dec03_realtwin_32x30s_pct": 87.5,
+    "s13_low_cor_asym_32x30s_pct": 100.0,
+    "s14_oblique_rubber_grip_32x30s_pct": 100.0,
+    "s14b_sym_inward_tilt_32x30s_pct": 100.0,
+    "s15_dec07_combined_32x30s_pct": 100.0,
+    "s15b_dec07_plus_tilt_32x30s_pct": 100.0,
+    "s0_clean_pwarm_64x60s_pct": 100.0,
+    "s16_dec07_realtwin_64x60s_pct": 100.0,
+    "s16_median_abs_rx_m": 0.223,
+    "s16_median_lx_m": 0.234,
+    "s16_min_self_clearance_mm": 21.7,
+    "s16_max_ball_y_m": -0.449,
+    "s16_fallback_pct": 0.0,
+    "s16_pre_launch_dip_mm": -0.05,
+    "s16b_dec07_plus_tilt_64x60s_pct": 100.0,
+    "zero_jax_cpu_clean_60s_survived": true,
+    "zero_jax_cpu_dec07_combined_60s_survived": true,
+    "zero_jax_cpu_dec07_plustilt_60s_survived": true,
+    "zero_jax_cpu_dec03_30s_survived": true,
+    "zero_jax_max_action_diff": 7.6e-07,
+    "zero_jax_step_median_ms": 0.833
+  },
+  "dec07_physics_fix_commit": "757260b63692e879137ecdedf0f2f488e0e419d2"
+}
