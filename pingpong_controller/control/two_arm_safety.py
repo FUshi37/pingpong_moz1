@@ -358,4 +358,5 @@ def project_joint_command(model,data,guard,qref,rmp,delay_ring,action,vmax,qmin,
     target=qref+scale*delta
     executed=(target-qref)/(dt*vmax)
     near=jnp.max(jnp.clip((buffer-distances)/(buffer-cfg["clearance_failure_m"]),0,1)**2)
-    return target,executed.ravel(),near,jnp.min(distances)
+    self_gap=jnp.min(guard._pair_distances(data,data_world,guard.self_left,guard.self_right))
+    return target,executed.ravel(),near,jnp.min(distances),self_gap

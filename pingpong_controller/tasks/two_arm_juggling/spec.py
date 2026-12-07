@@ -124,6 +124,12 @@ SIM2REAL_CURRICULA = {
         {"id": 4, "name": "R4_dr85",      "warm_w": 1.000, "dr_scale": 0.85, "vff_scale": 1.00, "mode": "episode", "min_u": 20, "min_n": 1500, "req_surv": 0.72},
         {"id": 5, "name": "R5_FULL",      "warm_w": 1.000, "dr_scale": 1.00, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
     ),
+    "dec07_grip_cor_v1": (
+        {"id": 0, "name": "G0_dr35",      "warm_w": 1.000, "dr_scale": 0.35, "vff_scale": 1.00, "mode": "episode", "min_u": 16, "min_n": 1200, "req_surv": 0.85},
+        {"id": 1, "name": "G1_dr65",      "warm_w": 1.000, "dr_scale": 0.65, "vff_scale": 1.00, "mode": "episode", "min_u": 18, "min_n": 1200, "req_surv": 0.80},
+        {"id": 2, "name": "G2_dr85",      "warm_w": 1.000, "dr_scale": 0.85, "vff_scale": 1.00, "mode": "episode", "min_u": 20, "min_n": 1200, "req_surv": 0.76},
+        {"id": 3, "name": "G3_FULL",      "warm_w": 1.000, "dr_scale": 1.00, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
+    ),
 }
 
 
@@ -484,6 +490,25 @@ def validate_config(c):
     s2r_tilt = c["task"].get("sim2real_racket_tilt_max_deg", 0.0)
     if type(s2r_tilt) not in (int, float) or not math.isfinite(s2r_tilt) or not 0.0 <= s2r_tilt <= 10.0:
         raise ValueError("sim2real_racket_tilt_max_deg must be finite and in [0, 10]")
+    for bkey in ("sim2real_friction_dr_enabled", "sim2real_real_twin_asymmetric_cor"):
+        if type(c["task"].get(bkey, False)) is not bool:
+            raise ValueError(f"{bkey} must be boolean")
+    for rkey, lo_b, hi_b in (
+        ("sim2real_pair_friction_range", 0.0, 2.0),
+        ("sim2real_pair_solreffriction_time_range", 0.0005, 0.05),
+        ("sim2real_real_twin_right_damp_range", 0.05, 1.0),
+        ("sim2real_real_twin_left_damp_range", 0.05, 1.0),
+        ("sim2real_real_twin_inward_tilt_deg_range", 0.0, 10.0),
+    ):
+        if rkey in c["task"]:
+            rng_val = c["task"][rkey]
+            if (not isinstance(rng_val, list) or len(rng_val) != 2
+                    or any(type(v) not in (int, float) or not math.isfinite(v) for v in rng_val)
+                    or not lo_b <= rng_val[0] <= rng_val[1] <= hi_b):
+                raise ValueError(f"{rkey} must be a 2-element ordered range in [{lo_b}, {hi_b}]")
+    rt_ty = c["task"].get("sim2real_real_twin_tilt_y_max_deg", 1.5)
+    if type(rt_ty) not in (int, float) or not math.isfinite(rt_ty) or not 0.0 <= rt_ty <= 10.0:
+        raise ValueError("sim2real_real_twin_tilt_y_max_deg must be finite and in [0, 10]")
     if c["task"].get("policy_interface")!="receiver_canonical_v2":
         raise ValueError("Declare the receiver/idle joint-policy interface")
     schedule=c['task'].get('startup_apex_schedule_m',[])
@@ -504,6 +529,9 @@ def validate_config(c):
     contact_offset = c["physics"].get("racket_contact_geom_offset_m", 0.0)
     if type(contact_offset) not in (int, float) or not math.isfinite(contact_offset) or not 0.0 <= contact_offset <= 0.01:
         raise ValueError("racket_contact_geom_offset_m must be finite and in [0, 0.01]")
+    norm_inertia = c["physics"].get("ball_normalized_inertia", 0.4)
+    if type(norm_inertia) not in (int, float) or not math.isfinite(norm_inertia) or not 0.2 <= norm_inertia <= 1.0:
+        raise ValueError("ball_normalized_inertia must be finite and in [0.2, 1.0]")
     if c["reward"]["prediction_kernel"]!="inverse_quadratic":
         raise ValueError("Only the declared dense prediction kernel is implemented")
     if len(c["task"]["critic_clock_scale_s"])!=4 or any(v<=0 for v in c["task"]["critic_clock_scale_s"]):
@@ -726,10 +754,18 @@ def validate_config(c):
                   'startup_xy_anchor_per_s','startup_xy_anchor_late_per_s',
                   'startup_reference_xy_cost_multiplier','startup_reference_z_cost_per_s','passing_cycle_stability_baseline_per_s',
                   'startup_height_barrier_per_s','passing_height_margin_cost_per_s',
-                  'passing_receiver_normal_hold_cost_per_s'):
+                  'passing_receiver_normal_hold_cost_per_s',
+                  'self_clearance_cost_per_s','passing_inward_y_cost_per_s'):
         rate = c['reward'].get(field, 0.)
         if not math.isfinite(rate) or rate < 0:
             raise ValueError(f'{field} must be finite and nonnegative')
+    for pos_field, default in (('self_clearance_margin_m', .015), ('passing_inward_y_scale_m', .040)):
+        val = c['reward'].get(pos_field, default)
+        if type(val) not in (int, float) or not math.isfinite(val) or val <= 0:
+            raise ValueError(f'{pos_field} must be finite and positive')
+    y_db = c['reward'].get('passing_inward_y_deadband_m', .025)
+    if type(y_db) not in (int, float) or not math.isfinite(y_db) or y_db < 0:
+        raise ValueError('passing_inward_y_deadband_m must be finite and nonnegative')
     midline_lookahead=c['reward'].get('wrist_midline_lookahead_s',0.)
     if not math.isfinite(midline_lookahead) or midline_lookahead<0:
         raise ValueError('Wrist midline reward needs finite nonnegative lookahead')

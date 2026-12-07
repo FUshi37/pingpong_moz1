@@ -527,7 +527,9 @@ def execute():
                 "perf/host_peak_rss_mb":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
                 "train/sampled_policy_id":sampled_policy_id,"task/reward_mean":float(stats["reward_sum"])/steps,
                 "task/handoffs":float(stats["handoffs"]),"task/self_hits":float(stats["self_hits"]),
-                "task/clearance_min_m":float(stats["clearance_min"]),"task/projection_cost_mean":float(stats["projection_sum"])/steps})
+                "task/clearance_min_m":float(stats["clearance_min"]),
+                "task/self_clearance_min_m":float(stats["self_clearance_min"]),
+                "task/projection_cost_mean":float(stats["projection_sum"])/steps})
             metrics['train/primary_env_steps_this_update']=primary_steps
             if 'primary_reward_sum' in stats:
                 metrics['task/primary_reward_mean']=float(stats['primary_reward_sum'])/max(primary_steps,1.)
@@ -568,6 +570,8 @@ def execute():
             metrics['task/reward_startup_reference_z_cost']=float(stats['reward_startup_reference_z_cost'])/max(primary_steps,1.)
             metrics['task/reward_startup_height_barrier_cost']=float(stats['reward_startup_height_barrier_cost'])/max(primary_steps,1.)
             metrics['task/reward_passing_height_margin_cost']=float(stats['reward_passing_height_margin_cost'])/max(primary_steps,1.)
+            metrics['task/reward_self_clearance_cost']=float(stats['reward_self_clearance_cost'])/max(primary_steps,1.)
+            metrics['task/reward_passing_inward_y_cost']=float(stats['reward_passing_inward_y_cost'])/max(primary_steps,1.)
             metrics['task/reward_height_floor_withheld']=float(stats['reward_height_floor_withheld'])/max(primary_steps,1.)
             for i,(direction,count) in enumerate(zip(('right_to_left','left_to_right'),stats['height_floor_rejected_handoffs'])):
                 metrics['task/height_floor_rejected_handoffs/'+direction]=float(count)
@@ -637,7 +641,7 @@ def execute():
                           f"band_rl={gate_value('right_to_left_apex_band_fraction')} band_lr={gate_value('left_to_right_apex_band_fraction')} "
                           f"center_r_mm={gate_value('right_eccentricity_mean',1000.)} center_l_mm={gate_value('left_eccentricity_mean',1000.)} "
                           f"self_apex_m={metrics.get('task/right_self/apex_mean_m','n/a')} self_band={metrics.get('task/right_self/apex_band_fraction','n/a')}")
-            print(f"[train] event=update run={run_name} update={update} env_steps={env_steps} stage={STAGE_NAMES[stage]} stage_update={stage_update} gates={passed}/{total_gates} hold={hold}/{c['curriculum']['hold_updates']} elapsed_s={elapsed:.2f} fps={steps/sample_s:.0f} success={'n/a' if rate is None else f'{rate:.4f}'} handoffs={float(stats['handoffs']):.0f} self_hits={float(stats['self_hits']):.0f} clearance_m={float(stats['clearance_min']):.4f} {quality_text}{s2r_tag}",flush=True)
+            print(f"[train] event=update run={run_name} update={update} env_steps={env_steps} stage={STAGE_NAMES[stage]} stage_update={stage_update} gates={passed}/{total_gates} hold={hold}/{c['curriculum']['hold_updates']} elapsed_s={elapsed:.2f} fps={steps/sample_s:.0f} success={'n/a' if rate is None else f'{rate:.4f}'} handoffs={float(stats['handoffs']):.0f} self_hits={float(stats['self_hits']):.0f} clearance_m={float(stats['clearance_min']):.4f} self_clr_m={float(stats['self_clearance_min']):.4f} {quality_text}{s2r_tag}",flush=True)
             advance=(hold>=c["curriculum"]["hold_updates"]) if s2r_curr=="none" else False
             if s2r_advance:
                 prev_mode=s2r_stages[s2r_stage]["mode"]

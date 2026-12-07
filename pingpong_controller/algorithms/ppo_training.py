@@ -54,7 +54,7 @@ def make_rollout(env, config, *, actor_mean_transform=None, actor_log_std_transf
         batch=PpoBatch(*map(flatten,(obs,critic_obs,action,logp,advantages,returns,values,valid)),
                        actor_targets=None if targets is None else flatten(targets),
                        actor_target_mask=None if target_mask is None else flatten(target_mask))
-        totals={k:(jnp.min(v) if k=="clearance_min" else jnp.max(v) if k=="episode_handoffs_max"
+        totals={k:(jnp.min(v) if k in ("clearance_min","self_clearance_min") else jnp.max(v) if k=="episode_handoffs_max"
                    else jnp.sum(v,axis=(0,1))) for k,v in metrics.items()}
         totals["reward_sum"]=jnp.sum(rewards)
         totals["active_steps"]=jnp.sum(valid)

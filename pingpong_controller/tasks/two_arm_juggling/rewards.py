@@ -94,6 +94,15 @@ def wrist_midline_approach_cost(margin_above_limit, rate, *, closing_speed_m_s=0
     return rate * fraction**2
 
 
+def passing_inward_y_cost(ball_y, site_ys, nominal_y, phase, rate, deadband, scale):
+    """Smooth quadratic-to-linear penalty when ball or paddles drift +Y toward torso in passing."""
+    ball_err = jnp.maximum(ball_y - nominal_y - deadband, 0.) / scale
+    site_err = jnp.maximum(jnp.max(site_ys) - nominal_y - deadband, 0.) / scale
+    ball_cost = jnp.where(ball_err > 2., 4. + 4. * (ball_err - 2.), ball_err**2)
+    site_cost = jnp.where(site_err > 2., 4. + 4. * (site_err - 2.), site_err**2)
+    return jnp.where(phase == 1, rate * (0.65 * ball_cost + 0.35 * site_cost), 0.)
+
+
 def waiting_racket_motion_cost(linear_velocity, angular_velocity, flight_age, rate, *, linear_scale=.15, angular_scale=1.):
     """Charge sustained sending-paddle motion after its natural follow-through."""
     translation = jnp.sqrt(1. + jnp.sum((linear_velocity / linear_scale)**2)) - 1.
@@ -522,14 +531,14 @@ def departure_velocity_quality(ball,velocity,target,apex,physics,reward,*,passin
 
 
 def ballistic_departure_qualities(ball,velocity,target,source_ecc,exit_squared,source_quality,
-                                  apex,physics,reward,max_time):
+                                  apex,physics,reward,max_time,*,gravity_vec=None):
     """Independent outgoing height, landing and centering feedback.
 
     These are auxiliary predictions after a real release, never handoff credit.
     Flight time here predicts the landing only; the caller weights reward by
     the already observed incoming flight time, including on failed passes.
     """
-    gravity=physics['gravity']
+    gravity=physics['gravity'] if gravity_vec is None else jnp.maximum(-gravity_vec[2],1.)
     predicted_apex=ball[2]+jnp.maximum(velocity[2],0.)**2/(2*gravity)
     height=1/(1+((predicted_apex-apex)/reward['final_departure_height_scale_m'])**2)
     disc=velocity[2]**2+2*gravity*(ball[2]-target[2])
@@ -537,6 +546,8 @@ def ballistic_departure_qualities(ball,velocity,target,source_ecc,exit_squared,s
     valid=(velocity[2]>0)&(disc>=0)&(duration>0)&(duration<=max_time)&jnp.isfinite(duration)
     safe_time=jnp.where(valid,duration,0.)
     landing=ball[:2]+velocity[:2]*safe_time
+    if gravity_vec is not None:
+        landing=landing+0.5*gravity_vec[:2]*safe_time**2
     error=jnp.linalg.norm(landing-target[:2])
     landing_quality=jnp.where(valid,1/(1+(error/reward['final_departure_landing_scale_m'])**2),0.)
     # A ball fully over the face receives unattenuated discovery feedback.

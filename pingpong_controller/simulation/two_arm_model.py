@@ -85,6 +85,11 @@ def build_model(source: Path, settings: dict):
             pair.set(key, " ".join(map(str, p["pair_" + key])))
     body = ET.SubElement(root.find("worldbody"), "body", name="ball_body", pos="0 0 1.425")
     ET.SubElement(body, "freejoint", name="ball_joint")
+    norm_inertia = float(p.get("ball_normalized_inertia", 0.4))
+    if abs(norm_inertia - 0.4) > 1e-9:
+        ball_inertia = norm_inertia * float(p["ball_mass"]) * float(p["ball_radius"]) ** 2
+        ET.SubElement(body, "inertial", pos="0 0 0", mass=str(p["ball_mass"]),
+                      diaginertia=f"{ball_inertia:.12g} {ball_inertia:.12g} {ball_inertia:.12g}")
     ET.SubElement(body, "geom", name="ball", type="sphere", size=str(p["ball_radius"]),
                   mass=str(p["ball_mass"]), contype="0", conaffinity="0", rgba="1 .8 .1 1")
     option = root.find("option")
@@ -103,12 +108,23 @@ def build_model(source: Path, settings: dict):
         # V98 real11 1 ms calibration: shift only compiled collision geoms along
         # paddle normal (+Z) while preserving racket body inertia and FK ee_site.
         model.geom_pos[rackets, 2] += contact_offset
+    ball_id = mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM, "ball")
+    pair_ids = []
+    for racket_geom in rackets:
+        matches = [
+            idx for idx in range(model.npair)
+            if {int(model.pair_geom1[idx]), int(model.pair_geom2[idx])} == {int(ball_id), int(racket_geom)}
+        ]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one ball/racket contact pair for geom {int(racket_geom)}, got {matches}")
+        pair_ids.append(matches[0])
     ids = {"joints": jid, "q": qadr, "dq": dadr,
            "actuators": np.array([mj.mj_name2id(model, mj.mjtObj.mjOBJ_ACTUATOR, n) for n in arm_names]),
            "sites": np.array([mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, n) for n in ("right_ee_site", "left_ee_site")]),
            "rackets": rackets,
+           "pair_ids": np.array(pair_ids, dtype=np.int32),
            "wood": np.array([mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM, n) for n in ("racket_wood", "left_racket_wood")]),
-           "ball": mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM, "ball"),
+           "ball": ball_id,
            "ball_q": int(model.jnt_qposadr[mj.mj_name2id(model, mj.mjtObj.mjOBJ_JOINT, "ball_joint")]),
            "ball_dq": int(model.jnt_dofadr[mj.mj_name2id(model, mj.mjtObj.mjOBJ_JOINT, "ball_joint")])}
     return model, ids
