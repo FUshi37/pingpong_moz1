@@ -1,0 +1,78 @@
+{
+  "schema": "two_arm_release_manifest_v1",
+  "release_id": "two_arm_v2_p23d_pwarm_vff100_dec08_u42800_20261209",
+  "archive_date": "2026-12-09",
+  "code_commit": "db216ec4be8a118b0eb112793a3359cbaa9cfbe8",
+  "status": "Dec-8 Pareto high-gain real-robot recovery release (trained strictly from u40100); passed all 3 mandatory gates (Gate 1 Pareto non-regression + Gate 2 transfer function & S17 + Gate 3 4-recording real-robot offline closed-loop replay) and Zero-JAX CPU Float64 parity under unchanged two_arm_receiver_frame_v13 contract",
+  "supersedes_release": "two_arm_v2_p21d_pwarm_vff100_v98offset_u40100_20261207",
+  "training_host": "local RTX 4090 (W&B online)",
+  "wandb_runs": [
+    "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/nxjl8e0z",
+    "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/qoevcsjo",
+    "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/z060x73j",
+    "https://forge.coreweave.com/wandb/fushi37/moz1-two-arm-juggling/runs/2cokq4qy"
+  ],
+  "global_update": 42800,
+  "progress_rows": 42800,
+  "observation_schema": "two_arm_receiver_frame_v13",
+  "checkpoint_schema": "two-arm-mjx-full-v1",
+  "pd_velocity_feedforward": true,
+  "vff_scale": 1.0,
+  "racket_contact_geom_offset_m": 0.0025,
+  "compiled_fore_rubber_geom_pos_z_m": 0.0095,
+  "ball_normalized_inertia": 0.6666666666666666,
+  "startup_reference_z_min_m": 1.0,
+  "startup_orientation_limit_deg": 5.0,
+  "source_checkpoint": "runs/two_arm_v2_4096_p23d_dec08_pareto_polish/training/checkpoints/u00042800_000014.pkl",
+  "source_checkpoint_sha256": "5f61043f4494a73ca3dc89871b412b9b20cb5925dc092b11fac325ed75e21a20",
+  "files": {
+    "policy.pkl": {
+      "sha256": "85ed44e5a7f00a67c460a3bc63a82a4b0f228cda62c1a62e38b8945c47d4b22b",
+      "bytes": 7853123
+    },
+    "progress.csv": {
+      "sha256": "48b891da523417adbe6120de6813ac04f5fa944fb9d5cd26844b0000d730d596",
+      "bytes": 3026067
+    },
+    "two_arm_numpy_inference.py": {
+      "sha256": "98f6b5ae144eafded3d02a2e3a197604cc273de536f85b33b16d45d8720fc9b3",
+      "bytes": 44227
+    },
+    "deployment_contract.json": {
+      "sha256": "b60dcdd8260ba59865911ac484b7c8baab5489ad6dc3d77f00a5e5b6c7655bd5",
+      "bytes": 10557
+    },
+    "evaluation_3tier_gates.json": {
+      "sha256": "0ae5b72c9445b46cbe58871f21586be6ecf22001df57b6bec49cc4d179cdc4ab",
+      "bytes": 46880
+    },
+    "DEPLOYMENT_GUIDE.md": {
+      "sha256": "d9b48982f35529f211a32066bd61eda92f73fe01670bd1ce4a6f4d86e676b2e3",
+      "bytes": 5407
+    }
+  },
+  "evaluation_summary": {
+    "s0_clean_pwarm_64x60s_pct": 100.0,
+    "s0_clean_pwarm_64x60s_ecc_mm": 2.41,
+    "s0_clean_pwarm_64x60s_max_trk_rad": 0.3,
+    "s11_high_cor_067_32x30s_pct": 90.6,
+    "s12_dec03_realtwin_32x30s_pct": 93.8,
+    "s13_low_cor_asym_32x30s_pct": 100.0,
+    "s14_oblique_rubber_grip_32x30s_pct": 100.0,
+    "s15_dec07_combined_32x30s_pct": 100.0,
+    "s15b_dec07_plus_tilt_32x30s_pct": 100.0,
+    "s16_dec07_realtwin_64x60s_pct": 100.0,
+    "s16_dec07_realtwin_64x60s_ecc_mm": 5.8,
+    "s16_min_self_clearance_mm": 11.8,
+    "s16_max_ball_y_m": -0.468,
+    "s17_short_pass_32x30s_pct": 100.0,
+    "s17_short_pass_32x30s_p2_ecc_mm": 5.7,
+    "s17_short_pass_64x60s_pct": 100.0,
+    "gate3_223307_pass2_abs_dx_mm": 7.2,
+    "gate3_223453_pass2_abs_dx_mm": 9.1,
+    "gate3_211424_pass2_abs_dx_mm": 35.1,
+    "gate3_223453_pass3_abs_dx_mm": 71.8,
+    "zero_jax_max_action_diff": 7.749e-07,
+    "zero_jax_step_median_ms": 0.734
+  }
+}
