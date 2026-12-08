@@ -87,10 +87,10 @@ def outward_tilt_cost(normal, sender, flight_age, rate, angular_velocity=None, t
     return ramp**2 * (3. - 2. * ramp) * cost
 
 
-def wrist_midline_approach_cost(margin_above_limit, rate, *, closing_speed_m_s=0., lookahead_s=0.):
+def wrist_midline_approach_cost(margin_above_limit, rate, *, closing_speed_m_s=0., lookahead_s=0., width_m=.035):
     """A soft approach cost above the original whole-wrist hard margin."""
     predicted_margin = margin_above_limit - jnp.maximum(closing_speed_m_s, 0.) * lookahead_s
-    fraction = jnp.clip(1. - predicted_margin / .035, 0., 1.)
+    fraction = jnp.clip(1. - predicted_margin / width_m, 0., 1.)
     return rate * fraction**2
 
 
@@ -103,6 +103,76 @@ def passing_inward_y_cost(ball_y, site_ys, nominal_y, phase, rate, deadband, sca
     return jnp.where(phase == 1, rate * (0.65 * ball_cost + 0.35 * site_cost), 0.)
 
 
+def passing_contact_center_excess_cost(eccentricity, weight, radius, scale):
+    """Steep event-settled penalty for eccentric passing contacts, doubling slope beyond 40 mm."""
+    excess = jnp.maximum(eccentricity - radius, 0.) / scale
+    rim = jnp.maximum(eccentricity - 0.040, 0.) / 0.010
+    return weight * (excess**2 + 2.0 * rim**2)
+
+
+def passing_first_pass_idle_hold_cost(sites, racket_linear, phase, pass_started, next_arm, ball_vel_z, contact, rate, x_max_m):
+    """Suppress Pass #1 idle Left-arm outward whip and pre-switch idle outward acceleration."""
+    first_wait = (phase == 1) & ~pass_started & (next_arm == 0)
+    pos_out = jnp.maximum(sites[1, 0] - x_max_m, 0.) / 0.015
+    vel_out = jnp.maximum(racket_linear[1, 0], 0.) / 0.06
+    vel_xy = jnp.maximum(jnp.linalg.norm(racket_linear[1, :2]) - 0.08, 0.) / 0.15
+    c_first = pos_out**2 + 2.0 * vel_out**2 + 0.5 * vel_xy**2
+    idle = 1 - next_arm
+    out_sign = jnp.where(idle == 0, -1., 1.)
+    pre_switch = (phase == 1) & pass_started & ((ball_vel_z < 0.) | contact[next_arm])
+    v_whip = jnp.maximum(out_sign * racket_linear[idle, 0] - 0.06, 0.) / 0.10
+    x_whip = jnp.maximum(out_sign * sites[idle, 0] - 0.225, 0.) / 0.020
+    c_gen = 0.35 * (v_whip**2 + x_whip**2)
+    return rate * (jnp.where(first_wait, c_first, 0.) + jnp.where(pre_switch, c_gen, 0.))
+
+
+def passing_interception_xy_bonus(state, ball, velocity, site, normal, nominal, physics, reward, *,
+                                  gravity_vec=None, air_drag=0.):
+    """Heavy-tail positive XY interception bonus across all passing flights (never rewards flight shortening)."""
+    eligible = (state.phase == 1) & state.flight_active & (state.flight_phase == 1) & ~jnp.any(state.contact)
+    g_z = physics['gravity'] if gravity_vec is None else jnp.maximum(-gravity_vec[2], 1.0)
+    g_xy = jnp.zeros(2, dtype=ball.dtype) if gravity_vec is None else gravity_vec[:2]
+    offset = physics['ball_radius'] + physics['racket_half_thickness']
+    catch_z = nominal[2] + offset * jnp.maximum(normal[2], 0.5)
+    disc = velocity[2]**2 + 2.0 * g_z * (ball[2] - catch_z)
+    t = (velocity[2] + jnp.sqrt(jnp.maximum(disc, 1e-8))) / g_z
+    valid = (disc >= 0.0) & (t > 0.0) & (t <= 0.85) & jnp.isfinite(t)
+    t_safe = jnp.where(valid, t, 0.0)
+    spd = jnp.sqrt(jnp.sum(velocity**2) + 1e-12)
+    drag_factor = jnp.maximum(1.0 - 0.5 * air_drag * spd * t_safe, 0.70)
+    landing = ball[:2] + velocity[:2] * t_safe * drag_factor + 0.5 * g_xy * (t_safe**2)
+    target_xy = jnp.where(valid, landing, ball[:2]) - offset * normal[:2]
+    dist = jnp.sqrt(jnp.sum((site[:2] - target_xy)**2) + 1e-12)
+    scale = reward.get('passing_interception_xy_scale_m', 0.030)
+    quality = 0.5 / (1.0 + dist / scale) + 0.5 / (1.0 + (dist / (0.5 * scale))**2)
+    return jnp.where(eligible, reward.get('passing_interception_xy_bonus_per_s', 0.0) * quality, 0.0)
+
+
+def passing_interception_xy_cost(state, ball, velocity, site, normal, nominal, physics, reward, *,
+                                 gravity_vec=None, air_drag=0.):
+    """Non-saturating smooth linear-tail XY interception cost across all passing flights."""
+    eligible = (state.phase == 1) & state.flight_active & (state.flight_phase == 1) & ~jnp.any(state.contact)
+    g_z = physics['gravity'] if gravity_vec is None else jnp.maximum(-gravity_vec[2], 1.0)
+    g_xy = jnp.zeros(2, dtype=ball.dtype) if gravity_vec is None else gravity_vec[:2]
+    offset = physics['ball_radius'] + physics['racket_half_thickness']
+    catch_z = nominal[2] + offset * jnp.maximum(normal[2], 0.5)
+    disc = velocity[2]**2 + 2.0 * g_z * (ball[2] - catch_z)
+    t = (velocity[2] + jnp.sqrt(jnp.maximum(disc, 1e-8))) / g_z
+    valid = (disc >= 0.0) & (t > 0.0) & (t <= 0.85) & jnp.isfinite(t)
+    t_safe = jnp.where(valid, t, 0.0)
+    spd = jnp.sqrt(jnp.sum(velocity**2) + 1e-12)
+    drag_factor = jnp.maximum(1.0 - 0.5 * air_drag * spd * t_safe, 0.70)
+    landing = ball[:2] + velocity[:2] * t_safe * drag_factor + 0.5 * g_xy * (t_safe**2)
+    target_xy = jnp.where(valid, landing, ball[:2]) - offset * normal[:2]
+    dist = jnp.sqrt(jnp.sum((site[:2] - target_xy)**2) + 1e-12)
+    deadband = reward.get('passing_interception_xy_deadband_m', 0.005)
+    scale = reward.get('passing_interception_xy_scale_m', 0.020)
+    excess = jnp.maximum(dist - deadband, 0.0) / scale
+    shape = jnp.minimum(2.0 * (jnp.sqrt(1.0 + excess**2) - 1.0), 12.0)
+    ramp = jnp.clip(state.flight_age / 0.04, 0.0, 1.0)
+    return jnp.where(eligible, reward.get('passing_interception_xy_cost_per_s', 0.0) * ramp * shape, 0.0)
+
+
 def waiting_racket_motion_cost(linear_velocity, angular_velocity, flight_age, rate, *, linear_scale=.15, angular_scale=1.):
     """Charge sustained sending-paddle motion after its natural follow-through."""
     translation = jnp.sqrt(1. + jnp.sum((linear_velocity / linear_scale)**2)) - 1.
@@ -113,14 +183,14 @@ def waiting_racket_motion_cost(linear_velocity, angular_velocity, flight_age, ra
 
 def passing_quiet_contact_bonus(linear_velocity,angular_velocity,apex,source_ecc,arrival_ecc,
                                 face_alignment,flight_s,valid_cross,settings,*,apex_target_m,
-                                height_scale_m,center_scale_m,flight_limit_s):
+                                height_scale_m,center_scale_m,flight_limit_s,exempt_horizontal=False):
     """Reward a real, accurate handoff with a quiet receiving paddle.
 
     Credit scales with completed flight time, so more frequent short contacts
     cannot increase its rate. Vertical stroke velocity and absolute orientation
     are free; the retained flight and contact rewards still teach the ball path.
     """
-    horizontal=jnp.maximum(jnp.sqrt(jnp.sum(linear_velocity[:2]**2)+1e-12)-.03,0.)/.075
+    horizontal=jnp.where(exempt_horizontal,0.,jnp.maximum(jnp.sqrt(jnp.sum(linear_velocity[:2]**2)+1e-12)-.03,0.)/.075)
     angular=jnp.maximum(jnp.sqrt(jnp.sum(angular_velocity**2)+1e-12)-.1,0.)/.35
     motion=1./(1.+.5*(horizontal+angular))
     height=1./(1.+((apex-apex_target_m)/height_scale_m)**2)
@@ -959,7 +1029,7 @@ def settled_flight_reward(height,sender_ecc,receiver_ecc,receiving_site,nominal,
 
 
 def separable_handoff_reward(height,sender_ecc,receiver_ecc,receiving_site,nominal,kernel,apex,
-                             duration,rate,receiving_alignment,physics,weights):
+                             duration,rate,receiving_alignment,physics,weights,*,receiver_face_discount=False):
     """Credit a completed real handoff without multiplying away discovery.
 
     Native centering and actual height remain independent quality terms. The
@@ -971,10 +1041,11 @@ def separable_handoff_reward(height,sender_ecc,receiver_ecc,receiving_site,nomin
     delta=receiving_site-nominal
     region=jnp.exp(-jnp.sum(delta[:2]**2)/sigma_xy**2-delta[2]**2/sigma_z**2)
     source_face=jnp.clip((physics['racket_radius']-sender_ecc)/physics['ball_radius'],0.,1.)
-    high=jnp.exp(-((height-apex)/sigma_h)**2)*source_face*receiving_alignment
+    recv_face=jnp.clip((0.065-receiver_ecc)/0.020,0.,1.) if receiver_face_discount else 1.
+    high=jnp.exp(-((height-apex)/sigma_h)**2)*source_face*recv_face*receiving_alignment
     source=1/(1+.5*(sender_ecc/sigma_c)**2)
     receiver=1/(1+.5*(receiver_ecc/sigma_c)**2)
-    qualities=jnp.array([1.,high,source,receiver,region])
+    qualities=jnp.array([recv_face,high,source,receiver,region])
     return duration*rate*jnp.dot(jnp.asarray(weights),qualities)
 
 

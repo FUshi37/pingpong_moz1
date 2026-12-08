@@ -130,6 +130,11 @@ SIM2REAL_CURRICULA = {
         {"id": 2, "name": "G2_dr85",      "warm_w": 1.000, "dr_scale": 0.85, "vff_scale": 1.00, "mode": "episode", "min_u": 20, "min_n": 1200, "req_surv": 0.76},
         {"id": 3, "name": "G3_FULL",      "warm_w": 1.000, "dr_scale": 1.00, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
     ),
+    "dec08_pareto_v1": (
+        {"id": 0, "name": "P0_dr40",      "warm_w": 1.000, "dr_scale": 0.40, "vff_scale": 1.00, "mode": "episode", "min_u": 20, "min_n": 1400, "req_surv": 0.82},
+        {"id": 1, "name": "P1_dr70",      "warm_w": 1.000, "dr_scale": 0.70, "vff_scale": 1.00, "mode": "episode", "min_u": 24, "min_n": 1400, "req_surv": 0.75},
+        {"id": 2, "name": "P2_FULL",      "warm_w": 1.000, "dr_scale": 1.00, "vff_scale": 1.00, "mode": "episode", "min_u": 999999, "min_n": 999999, "req_surv": 2.0},
+    ),
 }
 
 
@@ -490,7 +495,7 @@ def validate_config(c):
     s2r_tilt = c["task"].get("sim2real_racket_tilt_max_deg", 0.0)
     if type(s2r_tilt) not in (int, float) or not math.isfinite(s2r_tilt) or not 0.0 <= s2r_tilt <= 10.0:
         raise ValueError("sim2real_racket_tilt_max_deg must be finite and in [0, 10]")
-    for bkey in ("sim2real_friction_dr_enabled", "sim2real_real_twin_asymmetric_cor"):
+    for bkey in ("sim2real_friction_dr_enabled", "sim2real_real_twin_asymmetric_cor", "sim2real_pareto_buckets"):
         if type(c["task"].get(bkey, False)) is not bool:
             raise ValueError(f"{bkey} must be boolean")
     for rkey, lo_b, hi_b in (
@@ -498,7 +503,13 @@ def validate_config(c):
         ("sim2real_pair_solreffriction_time_range", 0.0005, 0.05),
         ("sim2real_real_twin_right_damp_range", 0.05, 1.0),
         ("sim2real_real_twin_left_damp_range", 0.05, 1.0),
-        ("sim2real_real_twin_inward_tilt_deg_range", 0.0, 10.0),
+        ("sim2real_real_twin_inward_tilt_deg_range", -5.0, 10.0),
+        ("sim2real_air_drag_range", 0.0, 0.5),
+        ("sim2real_edge_cor_drop_range", 0.0, 0.5),
+        ("sim2real_short_pass_x_range_m", 0.03, 0.25),
+        ("sim2real_short_pass_apex_range_m", 1.15, 1.50),
+        ("sim2real_wide_pass_x_range_m", 0.18, 0.34),
+        ("sim2real_wide_pass_apex_range_m", 1.25, 1.60),
     ):
         if rkey in c["task"]:
             rng_val = c["task"][rkey]
@@ -506,6 +517,15 @@ def validate_config(c):
                     or any(type(v) not in (int, float) or not math.isfinite(v) for v in rng_val)
                     or not lo_b <= rng_val[0] <= rng_val[1] <= hi_b):
                 raise ValueError(f"{rkey} must be a 2-element ordered range in [{lo_b}, {hi_b}]")
+    sw_lag = c["task"].get("sim2real_max_switch_lag_steps", 0)
+    if type(sw_lag) is not int or not 0 <= sw_lag <= 7:
+        raise ValueError("sim2real_max_switch_lag_steps must be an integer in [0, 7]")
+    sp_prob = c["task"].get("sim2real_short_pass_prob", 0.0)
+    if type(sp_prob) not in (int, float) or not math.isfinite(sp_prob) or not 0.0 <= sp_prob <= 0.8:
+        raise ValueError("sim2real_short_pass_prob must be finite and in [0, 0.8]")
+    wp_frac = c["task"].get("sim2real_wide_pass_fraction", 0.0)
+    if type(wp_frac) not in (int, float) or not math.isfinite(wp_frac) or not 0.0 <= wp_frac <= 1.0:
+        raise ValueError("sim2real_wide_pass_fraction must be finite and in [0, 1.0]")
     rt_ty = c["task"].get("sim2real_real_twin_tilt_y_max_deg", 1.5)
     if type(rt_ty) not in (int, float) or not math.isfinite(rt_ty) or not 0.0 <= rt_ty <= 10.0:
         raise ValueError("sim2real_real_twin_tilt_y_max_deg must be finite and in [0, 10]")
@@ -755,17 +775,29 @@ def validate_config(c):
                   'startup_reference_xy_cost_multiplier','startup_reference_z_cost_per_s','passing_cycle_stability_baseline_per_s',
                   'startup_height_barrier_per_s','passing_height_margin_cost_per_s',
                   'passing_receiver_normal_hold_cost_per_s',
-                  'self_clearance_cost_per_s','passing_inward_y_cost_per_s'):
+                  'self_clearance_cost_per_s','passing_inward_y_cost_per_s',
+                  'passing_contact_center_excess_cost','passing_first_pass_idle_hold_cost_per_s',
+                  'passing_interception_xy_cost_per_s','passing_interception_xy_bonus_per_s',
+                  'passing_tracking_error_cost_per_s'):
         rate = c['reward'].get(field, 0.)
         if not math.isfinite(rate) or rate < 0:
             raise ValueError(f'{field} must be finite and nonnegative')
-    for pos_field, default in (('self_clearance_margin_m', .015), ('passing_inward_y_scale_m', .040)):
+    for bkey in ('region_cost_idle_only_in_passing', 'passing_receiver_face_discount',
+                 'passing_recovery_exempt_motion_cost'):
+        if type(c['reward'].get(bkey, False)) is not bool:
+            raise ValueError(f'{bkey} must be boolean')
+    for pos_field, default in (('self_clearance_margin_m', .015), ('passing_inward_y_scale_m', .040),
+                               ('passing_contact_center_excess_scale_m', .015), ('passing_first_pass_idle_x_max_m', .185),
+                               ('passing_interception_xy_scale_m', .020), ('passing_tracking_error_scale_rad', .08),
+                               ('wrist_midline_approach_width_m', .035)):
         val = c['reward'].get(pos_field, default)
         if type(val) not in (int, float) or not math.isfinite(val) or val <= 0:
             raise ValueError(f'{pos_field} must be finite and positive')
-    y_db = c['reward'].get('passing_inward_y_deadband_m', .025)
-    if type(y_db) not in (int, float) or not math.isfinite(y_db) or y_db < 0:
-        raise ValueError('passing_inward_y_deadband_m must be finite and nonnegative')
+    for nn_field, default in (('passing_inward_y_deadband_m', .025), ('passing_contact_center_excess_radius_m', .025),
+                              ('passing_interception_xy_deadband_m', .005), ('passing_tracking_error_deadband_rad', .22)):
+        y_db = c['reward'].get(nn_field, default)
+        if type(y_db) not in (int, float) or not math.isfinite(y_db) or y_db < 0:
+            raise ValueError(f'{nn_field} must be finite and nonnegative')
     midline_lookahead=c['reward'].get('wrist_midline_lookahead_s',0.)
     if not math.isfinite(midline_lookahead) or midline_lookahead<0:
         raise ValueError('Wrist midline reward needs finite nonnegative lookahead')

@@ -67,7 +67,7 @@ def _world_tilt_geom_quat(base_quat, r_wb, tx_rad, ty_rad):
 
 from pingpong_controller.control.recovered_rmp_jax import JointRMPParams, init_joint_rmp_state, joint_rmp_step
 from pingpong_controller.control.two_arm_safety import GeometryGuard, project_joint_command
-from .rewards import (startup_left_command_cost,startup_left_reference_cost,idle_readiness_cost,startup_left_motion_cost,startup_left_quiet_credit,outward_tilt_cost,wrist_midline_approach_cost,passing_inward_y_cost,waiting_racket_motion_cost,waiting_racket_pose_cost,waiting_racket_site_target,passing_impact_hold_cost,passing_receiver_normal_hold_cost,receiver_normal_hold_eligible,bootstrap_cycle_motion_eligible,passing_stability_active,cycle_stability_cost,cycle_motion_cost_parts,passing_joint_readiness_cost,potential,settled_flight_reward,separable_handoff_reward,self_flight_reward,nominal_flight_velocity,self_departure_lateral_error_cost,self_interception_error_cost,
+from .rewards import (startup_left_command_cost,startup_left_reference_cost,idle_readiness_cost,startup_left_motion_cost,startup_left_quiet_credit,outward_tilt_cost,wrist_midline_approach_cost,passing_inward_y_cost,passing_contact_center_excess_cost,passing_first_pass_idle_hold_cost,passing_interception_xy_cost,passing_interception_xy_bonus,waiting_racket_motion_cost,waiting_racket_pose_cost,waiting_racket_site_target,passing_impact_hold_cost,passing_receiver_normal_hold_cost,receiver_normal_hold_eligible,bootstrap_cycle_motion_eligible,passing_stability_active,cycle_stability_cost,cycle_motion_cost_parts,passing_joint_readiness_cost,potential,settled_flight_reward,separable_handoff_reward,self_flight_reward,nominal_flight_velocity,self_departure_lateral_error_cost,self_interception_error_cost,
                       departure_velocity_quality,ballistic_departure_qualities,departure_height_error_cost,first_pass_trajectory_reward,receiving_guidance,airborne_guidance,
                       startup_lift_progress,startup_progress_eligible,startup_trajectory_quality,startup_first_departure_reward,startup_preparation_progress,startup_prelaunch_request_cost,startup_physical_launch_components,
                       preparation_launch_quality_reward,preparation_precision_credit,self_apex_target,self_contact_center_excess_cost,self_apex_event_reward,startup_xy_anchor_cost,startup_reference_height_cost,startup_height_barrier_cost,passing_height_margin_cost,startup_right_stability_components,passing_ball_spin_cost,startup_ball_spin_cost,bootstrap_departure_spin_cost,passing_quiet_contact_bonus,self_departure_qualities,first_pass_interception_cost,bootstrap_return_xy_cost,bootstrap_return_progress_reward,bootstrap_handoff_progress_reward)
@@ -155,6 +155,13 @@ class TaskState(NamedTuple):
     # Per-episode tangential friction (2, 2) and solreffriction (2, 2) ordered as [right, left].
     dr_pair_friction: object = 0.
     dr_pair_solreffriction: object = 0.
+    # Dec-8 Sim2Real gaps: quadratic air drag, edge COR collapse, next_arm switch lag, short-pass recovery.
+    dr_air_drag: object = 0.
+    dr_edge_cor_drop: object = 0.
+    dr_switch_lag_steps: object = 0
+    dr_next_arm_ring: object = 0
+    dr_short_pass_prob: object = 0.
+    flight_short_perturbed: object = False
 
     @property
     def elapsed(self):return self.elapsed_ticks*.001
@@ -326,6 +333,11 @@ def empty_metrics():
             "reward_startup_progress":jnp.asarray(0.),
             'reward_startup_preparation':jnp.asarray(0.),'reward_startup_impulse':jnp.asarray(0.),
             "reward_self_clearance_cost":jnp.asarray(0.),"reward_passing_inward_y_cost":jnp.asarray(0.),
+            "reward_passing_contact_center_excess":jnp.asarray(0.),
+            "reward_passing_first_pass_idle_hold_cost":jnp.asarray(0.),
+            "reward_passing_interception_xy_cost":jnp.asarray(0.),
+            "reward_passing_interception_xy_bonus":jnp.asarray(0.),
+            "reward_passing_tracking_error_cost":jnp.asarray(0.),
             "projection_sum":jnp.asarray(0.),"clearance_min":jnp.asarray(10.),"self_clearance_min":jnp.asarray(10.)}
 
 
@@ -516,13 +528,31 @@ class TwoArmJuggling:
         if self.sim2real_enabled:
             base_key=jax.random.fold_in(jax.random.PRNGKey(int(self.settings.get("seed",20261130))^0x5245414C),lane) if key is None else key
             dr_key,init_noise_key,next_dr_rng=jax.random.split(base_key,3)
-            u=jax.random.uniform(dr_key,(32,),dtype=jnp.float32)
+            u=jax.random.uniform(dr_key,(40,),dtype=jnp.float32)
             active_w=jnp.clip(jnp.asarray(self.t.get("sim2real_warm_w",0.) if warm_w is None else warm_w,dtype=jnp.float32),0.,1.)
             active_s=jnp.clip(jnp.asarray(self.t.get("sim2real_dr_scale",0.) if dr_scale is None else dr_scale,dtype=jnp.float32),0.,1.)
             bucket=lane%20
             dec07_asym=bool(self.t.get("sim2real_real_twin_asymmetric_cor",False))
             fric_dr=bool(self.t.get("sim2real_friction_dr_enabled",False))
-            if dec07_asym or fric_dr:
+            pareto_buckets=bool(self.t.get("sim2real_pareto_buckets",False))
+            indep_tilt_bucket=jnp.asarray(False)
+            if pareto_buckets:
+                # 20-bucket Pareto mixture (Dec-8 v3):
+                # 0..2 (15%): Clean nominal anchor | 3..5 (15%): Clean High-COR (S11) | 6..7 (10%): Dec-3 High-COR RealTwin (S12)
+                # 8..11 (20%): Dec-7/8 RealTwin (grip+asymCOR+mount-tilt+drag+switchLag+edgeCOR+shortPass)
+                # 12..13 (10%): Low-fric asym low-COR RealTwin (S13) | 14..15 (10%): Low-fric wide tilt (S10/S14b)
+                # 16..19 (20%): General full DR + rubber grip (mild mount tilt, never double-counted)
+                clean_anchor=bucket<3
+                high_cor_clean=(bucket>=3)&(bucket<6)
+                high_cor_twin=(bucket>=6)&(bucket<8)
+                high_cor_low_fric=(bucket>=3)&(bucket<8)
+                real_twin=(bucket>=8)&(bucket<12)
+                low_fric_asym_twin=(bucket>=12)&(bucket<14)
+                low_fric_asym=low_fric_asym_twin
+                indep_tilt_bucket=(bucket>=14)&(bucket<16)
+                low_fric_anchor=((bucket>=3)&(bucket<8))|((bucket>=12)&(bucket<16))
+                env_twin=real_twin|high_cor_twin|low_fric_asym_twin
+            elif dec07_asym or fric_dr:
                 real_twin=bucket<4
                 clean_anchor=(bucket>=4)&(bucket<6)
                 high_cor_clean=(bucket==6)
@@ -628,16 +658,27 @@ class TwoArmJuggling:
                 inw_lo,inw_hi=map(float,self.t.get("sim2real_real_twin_inward_tilt_deg_range",[1.2,3.8]))
                 ty_max_deg=float(self.t.get("sim2real_real_twin_tilt_y_max_deg",1.5))
                 inw_lo_r,inw_hi_r,max_t_r=math.radians(inw_lo),math.radians(inw_hi),math.radians(max_tilt_deg)
-                twin_r_tx=-jnp.minimum(inw_lo_r+u[18]*(inw_hi_r-inw_lo_r),max_t_r)*pert_s
-                twin_l_tx=+jnp.minimum(inw_lo_r+u[20]*(inw_hi_r-inw_lo_r),max_t_r)*pert_s
+                twin_r_tx=-jnp.clip(inw_lo_r+u[18]*(inw_hi_r-inw_lo_r),-max_t_r,max_t_r)*pert_s
+                twin_l_tx=+jnp.clip(inw_lo_r+u[20]*(inw_hi_r-inw_lo_r),-max_t_r,max_t_r)*pert_s
                 twin_r_ty=(u[19]*2.-1.)*math.radians(min(ty_max_deg,max_tilt_deg))*pert_s
                 twin_l_ty=(u[21]*2.-1.)*math.radians(min(ty_max_deg,max_tilt_deg))*pert_s
-                hc_r_tx=-math.radians(min(2.4,max_tilt_deg))*(0.2+0.8*u[18])*pert_s
-                hc_r_ty=math.radians(min(1.5,max_tilt_deg))*(-0.8+1.2*u[19])*pert_s
-                tx_r=jnp.where(real_twin,twin_r_tx,jnp.where(high_cor_twin,hc_r_tx,jnp.where(low_fric_asym_twin,0.,r_mag*jnp.cos(r_ang))))
-                ty_r=jnp.where(real_twin,twin_r_ty,jnp.where(high_cor_twin,hc_r_ty,jnp.where(low_fric_asym_twin,0.,r_mag*jnp.sin(r_ang))))
-                tx_l=jnp.where(real_twin,twin_l_tx,jnp.where(high_cor_twin|low_fric_asym_twin,0.,l_mag*jnp.cos(l_ang)))
-                ty_l=jnp.where(real_twin,twin_l_ty,jnp.where(high_cor_twin|low_fric_asym_twin,0.,l_mag*jnp.sin(l_ang)))
+                hc_r_tx=-math.radians(min(2.2,max_tilt_deg))*(0.2+0.8*u[18])*pert_s
+                hc_r_ty=math.radians(min(1.4,max_tilt_deg))*(-0.8+1.2*u[19])*pert_s
+                if pareto_buckets:
+                    # On rubber-grip general lanes, keep paddle tilt to real mount tolerance (<=1.5 deg)
+                    # to avoid double-counting tangential friction + large geometric tilt.
+                    grip_tilt_s=jnp.where(indep_tilt_bucket,1.,min(1.5/max(max_tilt_deg,1e-4),1.))
+                    gen_tx_r=r_mag*grip_tilt_s*jnp.cos(r_ang)
+                    gen_ty_r=r_mag*grip_tilt_s*jnp.sin(r_ang)
+                    gen_tx_l=l_mag*grip_tilt_s*jnp.cos(l_ang)
+                    gen_ty_l=l_mag*grip_tilt_s*jnp.sin(l_ang)
+                else:
+                    gen_tx_r=r_mag*jnp.cos(r_ang); gen_ty_r=r_mag*jnp.sin(r_ang)
+                    gen_tx_l=l_mag*jnp.cos(l_ang); gen_ty_l=l_mag*jnp.sin(l_ang)
+                tx_r=jnp.where(real_twin,twin_r_tx,jnp.where(high_cor_twin,hc_r_tx,jnp.where(low_fric_asym_twin,0.,gen_tx_r)))
+                ty_r=jnp.where(real_twin,twin_r_ty,jnp.where(high_cor_twin,hc_r_ty,jnp.where(low_fric_asym_twin,0.,gen_ty_r)))
+                tx_l=jnp.where(real_twin,twin_l_tx,jnp.where(high_cor_twin|low_fric_asym_twin,0.,gen_tx_l))
+                ty_l=jnp.where(real_twin,twin_l_ty,jnp.where(high_cor_twin|low_fric_asym_twin,0.,gen_ty_l))
             else:
                 twin_r_tx=-(0.25+0.75*u[18])*max_tilt_rad
                 twin_r_ty=(-0.75+1.00*u[19])*max_tilt_rad
@@ -662,6 +703,23 @@ class TwoArmJuggling:
                 ],axis=0)
             else:
                 dr_startup_racket_quats=dr_racket_quats
+            # Quadratic aerodynamic drag, edge COR collapse, next_arm switch delay, and short-pass recovery DR.
+            ad_lo,ad_hi=map(float,self.t.get("sim2real_air_drag_range",[0.0,0.0]))
+            rt_ad=jnp.clip(0.10+u[30]*0.05,ad_lo,ad_hi) if ad_hi>0. else jnp.asarray(0.,dtype=jnp.float32)
+            gen_ad=ad_lo+u[30]*(ad_hi-ad_lo)
+            dr_air_drag=(jnp.where(real_twin,rt_ad,jnp.where(high_cor_low_fric,0.,gen_ad))*pert_s).astype(jnp.float32)
+            ed_lo,ed_hi=map(float,self.t.get("sim2real_edge_cor_drop_range",[0.0,0.0]))
+            dr_edge_cor_drop=(jnp.where(high_cor_clean,0.,ed_lo+u[32]*(ed_hi-ed_lo))*pert_s).astype(jnp.float32)
+            max_sw_lag=int(self.t.get("sim2real_max_switch_lag_steps",0))
+            if max_sw_lag>0:
+                rt_sw=3.+u[31]*3.  # 15..30 ms
+                gen_sw=u[31]*float(max_sw_lag)
+                hc_sw=u[31]*min(4.,float(max_sw_lag))
+                dr_switch_lag_steps=jnp.clip(jnp.rint(jnp.where(real_twin,rt_sw,jnp.where(high_cor_twin,hc_sw,gen_sw))*pert_s).astype(jnp.int32),0,max_sw_lag)
+            else:
+                dr_switch_lag_steps=jnp.asarray(0,dtype=jnp.int32)
+            sp_prob=float(self.t.get("sim2real_short_pass_prob",0.0))
+            dr_short_pass_prob=(jnp.where(clean_anchor|high_cor_clean,0.,sp_prob*pert_s)).astype(jnp.float32)
             dr_active=ep_s>0.
             init_racket_quats=jnp.where(self_practice,dr_startup_racket_quats,dr_racket_quats)
             reset_model=self.model.replace(opt=self.model.opt.replace(gravity=dr_gravity),
@@ -712,12 +770,20 @@ class TwoArmJuggling:
                          dr_rmp_kp_mult=dr_rmp_kp_mult,dr_rmp_kd_mult=dr_rmp_kd_mult,dr_ball_ring=dr_ring,
                          dr_warm_w=active_w,dr_scale=active_s,dr_active=dr_active,
                          dr_racket_quats=dr_racket_quats,dr_startup_racket_quats=dr_startup_racket_quats,
-                         dr_pair_friction=dr_pair_friction,dr_pair_solreffriction=dr_pair_solreffriction)
+                         dr_pair_friction=dr_pair_friction,dr_pair_solreffriction=dr_pair_solreffriction,
+                         dr_air_drag=dr_air_drag,dr_edge_cor_drop=dr_edge_cor_drop,
+                         dr_switch_lag_steps=dr_switch_lag_steps,
+                         dr_next_arm_ring=jnp.full((8,),receiver,dtype=jnp.int32),
+                         dr_short_pass_prob=dr_short_pass_prob,flight_short_perturbed=no)
         else:
             s=s._replace(dr_racket_quats=self.base_racket_quats,
                          dr_startup_racket_quats=self.base_racket_quats,
                          dr_pair_friction=self.base_pair_friction,
-                         dr_pair_solreffriction=self.base_pair_solreffriction)
+                         dr_pair_solreffriction=self.base_pair_solreffriction,
+                         dr_air_drag=zero,dr_edge_cor_drop=zero,
+                         dr_switch_lag_steps=jnp.asarray(0,dtype=jnp.int32),
+                         dr_next_arm_ring=jnp.full((8,),receiver,dtype=jnp.int32),
+                         dr_short_pass_prob=zero,flight_short_perturbed=no)
         return s._replace(phi=self.potential(s,stage))
 
     def potential(self,s,stage):
@@ -739,20 +805,21 @@ class TwoArmJuggling:
     def observe(self,s):
         d=s.data
         physical_q=d.qpos[self.qids].reshape(2,7)
-        q=joint_frame(physical_q,s.next_arm,self.mirror_signs)
-        dq=joint_frame(d.qvel[self.dqids].reshape(2,7),s.next_arm,self.mirror_signs)/self.vmax
-        error=joint_frame(s.qref-physical_q,s.next_arm,self.mirror_signs)/self.t["observation_reference_scale_rad"]
-        previous=joint_frame(s.previous_action.reshape(2,7),s.next_arm,self.mirror_signs)
-        nominal=position_frame(self.nominal,s.next_arm,swap_arms=True)
+        obs_arm=s.dr_next_arm_ring[s.dr_switch_lag_steps] if self.sim2real_enabled else s.next_arm
+        q=joint_frame(physical_q,obs_arm,self.mirror_signs)
+        dq=joint_frame(d.qvel[self.dqids].reshape(2,7),obs_arm,self.mirror_signs)/self.vmax
+        error=joint_frame(s.qref-physical_q,obs_arm,self.mirror_signs)/self.t["observation_reference_scale_rad"]
+        previous=joint_frame(s.previous_action.reshape(2,7),obs_arm,self.mirror_signs)
+        nominal=position_frame(self.nominal,obs_arm,swap_arms=True)
         origin=jnp.mean(nominal,axis=0)
-        sites=position_frame(d.site_xpos[self.sites],s.next_arm,swap_arms=True)
-        rotations=rotation_frame(d.site_xmat[self.sites],s.next_arm,self.racket_axis_signs)
+        sites=position_frame(d.site_xpos[self.sites],obs_arm,swap_arms=True)
+        rotations=rotation_frame(d.site_xmat[self.sites],obs_arm,self.racket_axis_signs)
         poses=jnp.concatenate([(sites-nominal)/self.position_scale,rotations[:,:,:2].reshape(2,6)],axis=-1).ravel()
-        history=(position_frame(s.ball_history,s.next_arm)-origin)/self.position_scale
+        history=(position_frame(s.ball_history,obs_arm)-origin)/self.position_scale
         targets=(nominal[:,:2]-origin[:2])/self.position_scale[:2]
         obs=jnp.concatenate([(q-self.prepare).ravel(),dq.ravel(),error.ravel(),previous.ravel(),history.ravel(),poses,
                 jnp.clip(s.age_history/self.t["observation_age_scale_s"],0,1),targets.ravel(),
-                jnp.atleast_1d(s.observed.astype(jnp.float32)),jax.nn.one_hot(s.next_arm,2),jnp.atleast_1d(s.phase.astype(jnp.float32))])
+                jnp.atleast_1d(s.observed.astype(jnp.float32)),jax.nn.one_hot(obs_arm,2),jnp.atleast_1d(s.phase.astype(jnp.float32))])
         _,v=self.ball(s)
         v=position_frame(v,s.next_arm)
         clocks=jnp.array([s.elapsed,s.elapsed-s.pass_start,s.elapsed-s.last_hit,s.flight_age])
@@ -782,7 +849,7 @@ class TwoArmJuggling:
         assert obs.shape==(OBS_DIM,) and critic.shape==(CRITIC_DIM,)
         return obs,critic
 
-    def _events(self,s,previous_ball,previous_velocity,stage):
+    def _events(self,s,previous_ball,previous_velocity,stage,short_u=None):
         """Settle arrival once; freeze outgoing-flight rules at actual release."""
         d=s.data;ball,v=self.ball(s)
         contact=d.contact
@@ -830,7 +897,8 @@ class TwoArmJuggling:
         if self.r.get('final_handoff_reward','product')=='separable':
             actual=separable_handoff_reward(s.flight_height,s.flight_ecc,eccentric[arm],sites[arm],
                 self.region_reference(s)[arm],s.flight_kernel,self.t['apex_target_m'],s.flight_age,
-                self.r['handoff_final_per_s'],face_alignment[arm],self.p,self.r['final_handoff_quality_weights'])
+                self.r['handoff_final_per_s'],face_alignment[arm],self.p,self.r['final_handoff_quality_weights'],
+                receiver_face_discount=bool(self.r.get('passing_receiver_face_discount',False)))
             # Precision air rehearsal and the full task can expose identical
             # actor/critic states. They must agree on passing rewards rather
             # than make one shared value function fit conflicting targets.
@@ -886,7 +954,8 @@ class TwoArmJuggling:
                 eccentric[arm],face_alignment[arm],s.flight_age,eligible,self.r,
                 apex_target_m=self.t['apex_target_m'],
                 height_scale_m=self.r.get('passing_quiet_height_scale_m',.025),
-                center_scale_m=s.flight_kernel[3],flight_limit_s=self.t['handoff_timeout_s'])
+                center_scale_m=s.flight_kernel[3],flight_limit_s=self.t['handoff_timeout_s'],
+                exempt_horizontal=bool(self.r.get('passing_recovery_exempt_motion_cost',False))&s.flight_short_perturbed)
             qualified_quiet=jnp.where(height_allowed,quiet,0.)
             m['reward_height_floor_withheld']-=quiet-qualified_quiet
             quiet=qualified_quiet
@@ -920,6 +989,15 @@ class TwoArmJuggling:
             # the last first-arm self flight is still descending.
             self_contact=enter[0]&((s.phase==0)|self_hit)
             m['reward_self_contact_center_excess']=-jnp.where(self_contact,center_cost,0.)
+        if self.r.get('passing_contact_center_excess_cost',0.)>0:
+            pass_contact=enter[arm]&(s.phase==1)&valid_arrival&~self_hit
+            pass_eff_ecc=jnp.maximum(eccentric[arm],projected_eccentric[arm])
+            pass_cc=passing_contact_center_excess_cost(
+                pass_eff_ecc,
+                self.r['passing_contact_center_excess_cost'],
+                self.r.get('passing_contact_center_excess_radius_m',0.025),
+                self.r.get('passing_contact_center_excess_scale_m',0.015))
+            m['reward_passing_contact_center_excess']=-jnp.where(pass_contact,pass_cc,0.)
         m["reward_handoff"]=handoff;m["reward_height"]=height_credit;m["reward_self"]=self_credit
         m["reward_self_sustain"]=sustain
         m["reward_self_center"]=center_credit
@@ -958,6 +1036,18 @@ class TwoArmJuggling:
                      handoffs=s.handoffs+cross.astype(jnp.int32))
         release_arm=jnp.argmax(leave.astype(jnp.int32))
         departed=jnp.any(leave)&~s.flight_active&(release_arm==s.next_arm)&~wrong
+        if self.sim2real_enabled:
+            # Radial edge-impact COR collapse (real robot: ecc <= 35 mm nominal; 35..65 mm drops to ~72-78%).
+            edge_ecc=jnp.maximum(s.contact_ecc[release_arm],projected_eccentric[release_arm])
+            edge_frac=jnp.clip((edge_ecc-0.035)/0.030,0.,1.)
+            apply_edge=departed&(v[2]>0.)&(s.dr_edge_cor_drop>0.)&(edge_frac>0.)
+            racket_lin_ev,_=racket_world_velocities(self,s)
+            n_rel=R[release_arm,:,2]
+            v_rel_n=jnp.maximum(jnp.dot(v-racket_lin_ev[release_arm],n_rel),0.)
+            v_edge=v-(s.dr_edge_cor_drop*edge_frac)*v_rel_n*n_rel
+            v=jnp.where(apply_edge,v_edge,v)
+            d=d.replace(qvel=d.qvel.at[self.ball_dq:self.ball_dq+3].set(v))
+            s=s._replace(data=d)
         receiver=jnp.where(s.phase==0,0,1-release_arm)
         target=self.nominal[receiver]+jnp.array([0.,0.,self.p["ball_radius"]+self.p["racket_half_thickness"]])
         departure_target=jnp.where(s.phase==0,self_apex_target(s.flight_id,stage,self.t,departure=True),self.t['apex_target_m'])
@@ -1139,6 +1229,30 @@ class TwoArmJuggling:
         m['startup_first_departure_count']=first_launch.astype(jnp.float32)
         m['startup_first_departure_exit_offset_sum']=jnp.where(first_launch,jnp.sqrt(exit_squared),0.)
         m['startup_first_departure_quality_sum']=first_credit/max(self.r.get('startup_first_departure_gain',0.),1e-12)
+        do_short=jnp.asarray(False)
+        if self.sim2real_enabled and short_u is not None:
+            # Exogenous short-pass / wide-pass recovery disturbance applied AFTER sender departure scoring
+            # so sender gradients remain clean while receiver masters full-workspace high-gain interception.
+            p_short=jnp.where(first_pass,jnp.minimum(s.dr_short_pass_prob*1.25,0.50),s.dr_short_pass_prob)
+            do_short=launch&(s.phase==1)&(p_short>0.)&(short_u[0]<p_short)
+            x_lo,x_hi=map(float,self.t.get("sim2real_short_pass_x_range_m",[0.08,0.16]))
+            z_lo,z_hi=map(float,self.t.get("sim2real_short_pass_apex_range_m",[1.28,1.37]))
+            wx_lo,wx_hi=map(float,self.t.get("sim2real_wide_pass_x_range_m",[0.23,0.28]))
+            wz_lo,wz_hi=map(float,self.t.get("sim2real_wide_pass_apex_range_m",[1.40,1.48]))
+            wide_frac=float(self.t.get("sim2real_wide_pass_fraction",0.0))
+            is_wide=(wide_frac>0.)&(short_u[3]<wide_frac)
+            x_mag=jnp.where(is_wide,wx_lo+short_u[1]*(wx_hi-wx_lo),x_lo+short_u[1]*(x_hi-x_lo))
+            x_short=x_mag*jnp.where(receiver==1,1.,-1.)
+            z_short=jnp.where(is_wide,wz_lo+short_u[2]*(wz_hi-wz_lo),z_lo+short_u[2]*(z_hi-z_lo))
+            g_z=jnp.maximum(-s.dr_gravity[2],1.)
+            vz_short=jnp.sqrt(2.*g_z*jnp.maximum(z_short-ball[2],0.08))
+            disc_s=vz_short**2+2.*g_z*(ball[2]-target[2])
+            t_fl=jnp.maximum((vz_short+jnp.sqrt(jnp.maximum(disc_s,1e-6)))/g_z,0.15)
+            vx_short=(x_short-ball[0]-0.5*s.dr_gravity[0]*t_fl**2)/t_fl
+            v_short=jnp.array([vx_short,v[1],vz_short],dtype=jnp.float32)
+            v=jnp.where(do_short,v_short,v)
+            d=d.replace(qvel=d.qvel.at[self.ball_dq:self.ball_dq+3].set(v))
+            s=s._replace(data=d)
         s=s._replace(flight_active=s.flight_active|launch,flight_sender=jnp.where(launch,release_arm,s.flight_sender),
             flight_id=s.flight_id+launch.astype(jnp.int32),
             flight_receiver=jnp.where(launch,receiver,s.flight_receiver),flight_phase=jnp.where(launch,s.phase,s.flight_phase),
@@ -1148,13 +1262,13 @@ class TwoArmJuggling:
             flight_release_normal=jnp.where(launch,s.data.site_xmat[self.sites[release_arm],:,2],s.flight_release_normal),
             flight_release_site=jnp.where(launch,s.data.site_xpos[self.sites[release_arm]],s.flight_release_site),
             pass_start_ticks=jnp.where(first_pass,s.elapsed_ticks,s.pass_start_ticks),pass_started=s.pass_started|first_pass,
-            launched=s.launched|launch)
+            launched=s.launched|launch,flight_short_perturbed=jnp.where(launch,do_short,s.flight_short_perturbed))
         reward+=first_launch*self.r["launch_bonus"]
         m["reward_launch"]=first_launch*self.r["launch_bonus"]
         # Last self-flight remains self-flight after stable confirmation at apex.
         apex=s.flight_active&~s.apex_seen&(previous_velocity[2]>0)&(v[2]<=0)
         if self.r.get('passing_apex_margin_cost',0.)>0:
-            passing_apex=apex&(s.flight_phase==1)&s.pass_started
+            passing_apex=apex&(s.flight_phase==1)&s.pass_started&~s.flight_short_perturbed
             margin_cost=passing_apex_margin_cost(s.flight_height,self.t['apex_band_m'][0],
                 self.r['passing_apex_margin_m'],self.r['passing_apex_margin_cost'])
             m['reward_passing_apex_margin_cost']=-jnp.where(passing_apex,margin_cost,0.)
@@ -1272,7 +1386,8 @@ class TwoArmJuggling:
     def _active_step(self,s,action,stage):
         # Decode the joint policy once at the control boundary. References,
         # filters, delays, smoothness costs and safety remain physical R/L.
-        action=joint_frame(action.reshape(2,7),s.next_arm,self.mirror_signs).ravel()
+        obs_arm=s.dr_next_arm_ring[s.dr_switch_lag_steps] if self.sim2real_enabled else s.next_arm
+        action=joint_frame(action.reshape(2,7),obs_arm,self.mirror_signs).ravel()
         requested_physical=action
         action=jnp.clip(action,-1,1)
         qref,executed,near,gap,self_gap=project_joint_command(self.model,s.data,self.guard,s.qref,s.rmp,s.delay_ring,action,
@@ -1284,8 +1399,10 @@ class TwoArmJuggling:
         if reference_rate > 0:
             reference_cost = startup_left_reference_cost(requested_physical.reshape(2, 7)[1],
                 s.qref[1] - self.prepare[1], self.vmax, reference_rate)
+        short_u=None
         if self.sim2real_enabled:
-            next_dr_rng,hold_key,noise_key,reset_key=jax.random.split(s.dr_rng,4)
+            next_dr_rng,hold_key,noise_key,reset_key,short_key=jax.random.split(s.dr_rng,5)
+            short_u=jax.random.uniform(short_key,(4,),dtype=jnp.float32)
             hold_prob=float(self.t.get("sim2real_rmp_hold_probability",0.01))*jnp.where(s.dr_active,s.dr_scale,0.)
             target_updated=jax.random.uniform(hold_key,(),dtype=jnp.float32)>=hold_prob
             rmp_kp=jnp.asarray(self.c["rmp_kp"],dtype=jnp.float32)[None,:]*s.dr_rmp_kp_mult
@@ -1365,14 +1482,26 @@ class TwoArmJuggling:
                     ctrl_q=applied
                 prevball,prevv=self.ball(state)
                 d=mjx.step(step_model,state.data.replace(ctrl=state.data.ctrl.at[self.aids].set(ctrl_q.ravel())))
+                if self.sim2real_enabled:
+                    # Semi-implicit quadratic aerodynamic drag a_drag = -k_d * |v| * v while airborne.
+                    v_air=d.qvel[self.ball_dq:self.ball_dq+3]
+                    v_spd=jnp.sqrt(jnp.sum(v_air**2)+1e-12)
+                    drag_scale=jnp.where(~jnp.any(state.contact)&(state.dr_air_drag>0.),
+                                         1./(1.+state.dr_air_drag*v_spd*self.p["dt"]),1.)
+                    d=d.replace(qvel=d.qvel.at[self.ball_dq:self.ball_dq+3].set(v_air*drag_scale))
                 d=mjx.kinematics(step_model,d)
                 st=state._replace(data=d,delay_ring=ring,vel_delay_ring=vel_ring,delay_tick=tick+1,elapsed_ticks=state.elapsed_ticks+1,
                     flight_ticks=state.flight_ticks+state.flight_active.astype(jnp.int32))
                 ball,v=self.ball(st)
                 st=st._replace(flight_height=jnp.maximum(st.flight_height,ball[2]))
-                st,main,wrong,events=self._events(st,prevball,prevv,stage)
+                st,main,wrong,events=self._events(st,prevball,prevv,stage,short_u=short_u)
                 sites=d.site_xpos[self.sites];err=sites-self.region_reference(st)
-                region=jnp.mean(jnp.clip(jnp.sum(err[:,:2]**2,axis=-1)/self.r["region_xy_cost_scale_m"]**2+err[:,2]**2/self.r["region_z_cost_scale_m"]**2,0,1))
+                arm_region=jnp.clip(jnp.sum(err[:,:2]**2,axis=-1)/self.r["region_xy_cost_scale_m"]**2+err[:,2]**2/self.r["region_z_cost_scale_m"]**2,0,1)
+                if self.r.get("region_cost_idle_only_in_passing",False):
+                    # Never fight the actively receiving arm as it reaches inward for a short pass.
+                    region=jnp.where(st.phase==1,0.5*arm_region[1-st.next_arm],jnp.mean(arm_region))
+                else:
+                    region=jnp.mean(arm_region)
                 q=d.qpos[self.qids].reshape(2,7)
                 idle=1-st.next_arm
                 prepare=jnp.mean(jnp.clip(((q[idle]-self.prepare[idle])/self.r["idle_joint_scale_rad"])**2,0.,1.))
@@ -1461,6 +1590,8 @@ class TwoArmJuggling:
                         xy_scale=self.r.get('passing_cycle_xy_scale_m_s',.075),
                         angular_deadband=self.r.get('passing_cycle_angular_deadband_rad_s',.1),
                         angular_scale=self.r.get('passing_cycle_angular_scale_rad_s',.35)),jnp.zeros(2))
+                    if self.r.get('passing_recovery_exempt_motion_cost',False):
+                        parts=parts.at[0].set(jnp.where(st.flight_short_perturbed,0.,parts[0]))
                     passing_cycle=jnp.sum(parts)
                     cycle_cost+=passing_cycle
                     events['reward_passing_cycle_stability_cost']=-self.p['dt']*passing_cycle
@@ -1560,7 +1691,8 @@ class TwoArmJuggling:
                         closing_speed = (previous_margin - wrist_margin) / self.p["dt"]
                     cost_by_wrist = wrist_midline_approach_cost(
                         wrist_margin - guard.cfg["midline_margin_m"], midline_rate,
-                        closing_speed_m_s=closing_speed, lookahead_s=midline_lookahead)
+                        closing_speed_m_s=closing_speed, lookahead_s=midline_lookahead,
+                        width_m=self.r.get("wrist_midline_approach_width_m", .035))
                     midline_cost = jnp.where(st.phase == 1,
                         jnp.max(cost_by_wrist), 0.)
                 passing_height_cost=jnp.asarray(0.)
@@ -1579,13 +1711,43 @@ class TwoArmJuggling:
                         self.r["passing_inward_y_cost_per_s"],
                         self.r.get("passing_inward_y_deadband_m",.025),
                         self.r.get("passing_inward_y_scale_m",.040))
+                first_pass_idle_hold=jnp.asarray(0.)
+                if self.r.get("passing_first_pass_idle_hold_cost_per_s",0.)>0:
+                    first_pass_idle_hold=passing_first_pass_idle_hold_cost(
+                        sites,racket_linear,st.phase,st.pass_started,st.next_arm,v[2],st.contact,
+                        self.r["passing_first_pass_idle_hold_cost_per_s"],
+                        self.r.get("passing_first_pass_idle_x_max_m",0.185))
+                interception_xy_cost=jnp.asarray(0.)
+                if self.r.get("passing_interception_xy_cost_per_s",0.)>0:
+                    interception_xy_cost=passing_interception_xy_cost(
+                        st,ball,v,sites[st.next_arm],d.site_xmat[self.sites[st.next_arm],:,2],
+                        self.nominal[st.next_arm],self.p,self.r,
+                        gravity_vec=st.dr_gravity if self.sim2real_enabled else None,
+                        air_drag=st.dr_air_drag if self.sim2real_enabled else 0.)
+                interception_xy_bonus=jnp.asarray(0.)
+                if self.r.get("passing_interception_xy_bonus_per_s",0.)>0:
+                    interception_xy_bonus=passing_interception_xy_bonus(
+                        st,ball,v,sites[st.next_arm],d.site_xmat[self.sites[st.next_arm],:,2],
+                        self.nominal[st.next_arm],self.p,self.r,
+                        gravity_vec=st.dr_gravity if self.sim2real_enabled else None,
+                        air_drag=st.dr_air_drag if self.sim2real_enabled else 0.)
+                tracking_error_cost=jnp.asarray(0.)
+                if self.r.get("passing_tracking_error_cost_per_s",0.)>0:
+                    trk_db=float(self.r.get("passing_tracking_error_deadband_rad",0.22))
+                    trk_sc=float(self.r.get("passing_tracking_error_scale_rad",0.08))
+                    trk_ex=jnp.maximum(jnp.abs(s.qref-q)-trk_db,0.)/trk_sc
+                    tracking_error_cost=jnp.where(st.phase==1,self.r["passing_tracking_error_cost_per_s"]*jnp.sum(trk_ex**2),0.)
                 events["reward_self_clearance_cost"]=-self.p["dt"]*self_clearance_cost
                 events["reward_passing_inward_y_cost"]=-self.p["dt"]*inward_y_cost
+                events["reward_passing_first_pass_idle_hold_cost"]=-self.p["dt"]*first_pass_idle_hold
+                events["reward_passing_interception_xy_cost"]=-self.p["dt"]*interception_xy_cost
+                events["reward_passing_interception_xy_bonus"]=self.p["dt"]*interception_xy_bonus
+                events["reward_passing_tracking_error_cost"]=-self.p["dt"]*tracking_error_cost
                 left_command_cost=startup_left_command_cost(requested_physical,st.phase,
                     self.r.get("startup_left_command_cost_per_s",0.))
                 cost=fixed_cost+self.r["region_cost_per_s"]*region+self.r["idle_cost_per_s"]*idle_readiness+left_command_cost+self.r["startup_cost_per_s"]*(startup&starting)
                 phase_reference_cost = jnp.where(state.phase == 0, reference_cost, 0.)
-                cost += startup_motion_cost + passing_tilt_cost + midline_cost + passing_height_cost + inward_y_cost + phase_reference_cost + waiting_cost + pose_cost + impact_hold + receiver_hold + reference_hold + startup_reference_xy + startup_reference_z + cycle_cost + joint_ready_cost
+                cost += startup_motion_cost + passing_tilt_cost + midline_cost + passing_height_cost + inward_y_cost + first_pass_idle_hold + interception_xy_cost + tracking_error_cost + phase_reference_cost + waiting_cost + pose_cost + impact_hold + receiver_hold + reference_hold + startup_reference_xy + startup_reference_z + cycle_cost + joint_ready_cost
                 events['reward_waiting_racket_motion_cost']=-self.p['dt']*waiting_cost
                 events["reward_startup_left_reference_cost"] = -self.p["dt"] * phase_reference_cost
                 events["reward_wrist_midline_approach_cost"] = -self.p["dt"] * midline_cost
@@ -1756,7 +1918,8 @@ class TwoArmJuggling:
                 ordinary_cost=jnp.where(state.phase==0,self.r.get('self_failure_cost',self.r['failure_cost']),self.r['failure_cost'])
                 safety_cost=jnp.where(state.phase==0,self.r.get('self_safety_failure_cost',self.r['safety_failure_cost']),self.r['safety_failure_cost'])
                 penalty=(jnp.where(safety,safety_cost,ordinary_cost)*failure
-                         -events['reward_self_contact_center_excess']-events['reward_bootstrap_departure_spin_cost']
+                         -events['reward_self_contact_center_excess']-events['reward_passing_contact_center_excess']
+                         -events['reward_bootstrap_departure_spin_cost']
                          -events['reward_passing_apex_margin_cost'])
                 motion_baseline_eligible=stability_active&st.flight_active&(st.flight_phase==1)&~jnp.any(st.contact)&~failure
                 motion_baseline=self.p['dt']*self.r.get('passing_cycle_stability_baseline_per_s',0.)*motion_baseline_eligible.astype(jnp.float32)
@@ -1789,7 +1952,7 @@ class TwoArmJuggling:
                 events['reward_startup_impulse']=jnp.where(failure,0.,impulse_progress_credit)
                 events['startup_first_departure_quality_sum']=jnp.where(failure,0.,events['startup_first_departure_quality_sum'])
                 events['reward_self_apex_event']=jnp.where(failure,jnp.minimum(events['reward_self_apex_event'],0.),events['reward_self_apex_event'])
-                guide=(self.p["dt"]*(receiving_rate+flight_rate)+velocity_guide+startup_progress+launch_velocity_credit+
+                guide=(self.p["dt"]*(receiving_rate+flight_rate+interception_xy_bonus)+velocity_guide+startup_progress+launch_velocity_credit+
                        events['reward_self_apex_event']+
                        events['reward_first_pass_height_error']+events['reward_first_pass_trajectory']+events['reward_bootstrap_return_xy_error']+events['reward_bootstrap_return_progress']+events['reward_bootstrap_second_return_progress']+
                        events['reward_self_departure_lateral_error']+events['reward_self_departure_height_error']+
@@ -1825,7 +1988,8 @@ class TwoArmJuggling:
         s=s._replace(previous_action=executed,ball_history=history,age_history=ages,
                      observed=fresh,refresh_phase=refresh-fresh.astype(jnp.int32)*self.policy_hz)
         if self.sim2real_enabled:
-            s=s._replace(dr_ball_ring=dr_ring,dr_rng=next_dr_rng)
+            next_arm_ring=jnp.roll(s.dr_next_arm_ring,1).at[0].set(s.next_arm)
+            s=s._replace(dr_ball_ring=dr_ring,dr_next_arm_ring=next_arm_ring,dr_rng=next_dr_rng)
         if self.sim2real_enabled and float(self.t.get("sim2real_episode_duration_s",0.))>0.:
             phi=jnp.where(done&~(success&is_full_task_stage(stage)),0.,self.potential(s,stage))
         else:
