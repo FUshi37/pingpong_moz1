@@ -1,0 +1,161 @@
+"""Pure-Python contract, dimensions, curriculum, and config validation for mobile_straight_juggling.
+
+Deliberately imports no JAX, MuJoCo, or ROS libraries so ``resolve`` and
+``preflight`` work cleanly without numerical backends.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+
+TASK_NAME = "mobile_straight_juggling"
+OBSERVATION_SCHEMA = "mobile_straight_histrl_s2r_v1"
+CHECKPOINT_SCHEMA = "mobile-straight-mjx-full-v1"
+
+# Exact deployable observation & network dimensions
+ACT_DIM = 7
+BALL_HIST_FRAMES = 8
+ACTOR_OBS_DIM = 81
+HIST_LEN = 32
+HIST_STRIDE = 10  # 200 Hz / 10 = 20 Hz over 1.6 s
+HIST_FEAT_DIM = 31
+LATENT_DIM = 16
+PHYS_ID_DIM = 5
+CRITIC_EXTRA_DIM = 32
+CRITIC_OBS_DIM = ACTOR_OBS_DIM + CRITIC_EXTRA_DIM  # 113
+
+STAGE_NAMES = (
+    "launch_stationary",
+    "straight_slow_xy",
+    "straight_target_xy_60s",
+    "straight_full_s2r_60s",
+    "straight_viabplan_polish_60s",
+)
+
+GATE_RULE_VERSION = 1
+
+
+def training_input_specs(training: dict[str, Any]) -> list[dict[str, Any]]:
+    """Declare any extra authenticated binary inputs (none required for v1)."""
+    del training
+    return []
+
+
+def optimizer_schedule_values(settings: dict[str, Any], stage: int) -> tuple[float, float, float]:
+    """Return (learning_rate, entropy_coef, log_std_lr_scale) for ``stage``."""
+    base_lr = float(settings["learning_rate"])
+    base_ent = float(settings.get("entropy_coef", 0.0003))
+    base_std_scale = float(settings.get("log_std_lr_scale", 1.0))
+    sched = settings["curriculum"].get("optimizer_by_stage", [])
+    if sched:
+        row = sched[min(max(int(stage), 0), len(sched) - 1)]
+        return (
+            base_lr * float(row[0]),
+            base_ent * float(row[1]),
+            base_std_scale * float(row[2]),
+        )
+    return base_lr, base_ent, base_std_scale
+
+
+def stage_spec(settings: dict[str, Any], stage: int) -> dict[str, Any]:
+    """Return resolved per-stage parameters for stage index ``stage``."""
+    cur = settings["curriculum"]
+    idx = min(max(int(stage), 0), len(cur["stage_names"]) - 1)
+    return {
+        "name": str(cur["stage_names"][idx]),
+        "episode_s": float(cur["episode_duration_s_by_stage"][idx]),
+        "v_max_m_s": float(cur["v_max_m_s_by_stage"][idx]),
+        "a_max_m_s2": float(cur["a_max_m_s2_by_stage"][idx]),
+        "dr_scale": float(cur["dr_scale_by_stage"][idx]),
+        "mobile_prob": float(cur["mobile_prob_by_stage"][idx]),
+        "use_viabplan_profile": bool(cur["viabplan_profile_by_stage"][idx]),
+        "window_updates": int(cur["window_updates_by_stage"][idx]),
+        "min_episodes": int(cur["min_episodes_by_stage"][idx]),
+        "min_success_rate": float(cur["min_success_rate_by_stage"][idx]),
+        "max_land_err_m": float(cur["max_land_err_m_by_stage"][idx]),
+        "min_apex_in_band": float(cur["min_apex_in_band_by_stage"][idx]),
+        "max_angular_rms_deg_s": float(cur["max_angular_rms_deg_s_by_stage"][idx]),
+        "min_phys_id_r2": float(cur["min_phys_id_r2_by_stage"][idx]),
+        "min_stationary_success": float(cur["min_stationary_success_by_stage"][idx]),
+        "min_mobile_success": float(cur.get("min_mobile_success_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
+        "min_mobile_travel_m": float(cur.get("min_mobile_travel_m_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
+    }
+
+
+def validate_config(settings: dict[str, Any]) -> None:
+    """Validate mobile_straight_juggling training configuration without JAX/MuJoCo."""
+    for section in ("physics", "control", "base", "task", "reward", "curriculum"):
+        if section not in settings or not isinstance(settings[section], dict):
+            raise ValueError(f"mobile_straight_juggling requires [training.{section}] table")
+
+    p = settings["physics"]
+    c = settings["control"]
+    b = settings["base"]
+    t = settings["task"]
+    cur = settings["curriculum"]
+
+    if float(p["dt"]) <= 0.0 or float(c["dt"]) <= 0.0:
+        raise ValueError("physics.dt and control.dt must be positive")
+    micro = round(float(c["dt"]) / float(p["dt"]))
+    if abs(micro * float(p["dt"]) - float(c["dt"])) > 1e-9 or micro < 1:
+        raise ValueError("control.dt must be an integer multiple of physics.dt")
+
+    for vec_key in ("pd_kp", "pd_kd", "damping_scale", "armature_scale", "vmax_degrees", "amax_degrees", "jmax_degrees", "rmp_kp", "rmp_kd", "rmp_output_delay_ticks"):
+        if len(c[vec_key]) != ACT_DIM:
+            raise ValueError(f"control.{vec_key} must have length {ACT_DIM}")
+
+    if len(t["right_prepare_rad"]) != ACT_DIM:
+        raise ValueError(f"task.right_prepare_rad must have length {ACT_DIM}")
+
+    max_travel = float(t["max_travel_m"])
+    if not (0.2 <= max_travel <= 5.0):
+        raise ValueError(f"task.max_travel_m must be in [0.2, 5.0], got {max_travel}")
+    if float(b["tested_v_max_m_s"]) <= 0.0 or float(b["delay_vx_s"]) < 0.0:
+        raise ValueError("Invalid base FOPDT parameters")
+
+    norm_i = float(p.get("ball_normalized_inertia", 2.0 / 3.0))
+    if not (0.35 <= norm_i <= 0.75):
+        raise ValueError(f"physics.ball_normalized_inertia out of physical sphere range: {norm_i}")
+
+    names = tuple(cur["stage_names"])
+    if not names or len(names) != len(set(names)):
+        raise ValueError("curriculum.stage_names must be non-empty and unique")
+    n_stages = len(names)
+    per_stage_keys = (
+        "episode_duration_s_by_stage",
+        "v_max_m_s_by_stage",
+        "a_max_m_s2_by_stage",
+        "dr_scale_by_stage",
+        "mobile_prob_by_stage",
+        "viabplan_profile_by_stage",
+        "window_updates_by_stage",
+        "min_episodes_by_stage",
+        "min_success_rate_by_stage",
+        "max_land_err_m_by_stage",
+        "min_apex_in_band_by_stage",
+        "max_angular_rms_deg_s_by_stage",
+        "min_phys_id_r2_by_stage",
+        "min_stationary_success_by_stage",
+        "optimizer_by_stage",
+    )
+    for key in per_stage_keys:
+        if key not in cur or len(cur[key]) != n_stages:
+            raise ValueError(f"curriculum.{key} must match length {n_stages}")
+
+    for s_idx in range(n_stages):
+        if float(cur["v_max_m_s_by_stage"][s_idx]) > float(b["v_axis_max_m_s"]):
+            raise ValueError(f"Stage {s_idx} v_max exceeds base hardware v_axis_max_m_s")
+        if int(cur["window_updates_by_stage"][s_idx]) < 1:
+            raise ValueError(f"Stage {s_idx} window_updates must be >= 1")
+        if not (0.0 <= float(cur["min_success_rate_by_stage"][s_idx]) <= 1.0):
+            raise ValueError(f"Stage {s_idx} min_success_rate must lie in [0, 1]")
+
+    if int(cur["hold_target"]) < 1:
+        raise ValueError("curriculum.hold_target must be >= 1")
+
+    for lim_key in ("startup_orientation_limit_deg", "mobile_orientation_limit_deg"):
+        deg = float(c[lim_key])
+        if not (1.0 <= deg <= 30.0) or not math.isfinite(deg):
+            raise ValueError(f"control.{lim_key} must be in [1.0, 30.0] deg")

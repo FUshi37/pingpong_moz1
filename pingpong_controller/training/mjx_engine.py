@@ -51,6 +51,11 @@ def warm_start_exploration(learner,settings,source_stage_name,destination_stage)
 
 
 def execute():
+    resolved_path = os.environ.get("PINGPONG_RESOLVED_CONFIG")
+    if resolved_path and Path(resolved_path).is_file():
+        if json.loads(Path(resolved_path).read_text(encoding="utf-8")).get("task") == "mobile_straight_juggling":
+            from pingpong_controller.tasks.mobile_straight_juggling.engine import execute as execute_mobile_straight
+            return execute_mobile_straight()
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xml",type=Path,required=True)
     parser.add_argument("--save-dir",type=Path,required=True)

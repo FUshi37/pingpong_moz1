@@ -1,0 +1,21 @@
+# Major version v1: Straight-line (+/-X, +/-Y, <= 2.0 m) mobile juggling demo (Way-B launch)
+layers = { defaults = "../defaults.toml", task = "../tasks/mobile_straight_juggling.toml" }
+name = "mobile_straight_v1"
+version = "v1"
+seed = 42
+
+[training]
+# RTX 4090 batch: 2048 * 256 = 524,288 transitions/update; 16 minibatches * 4 epochs = 64 grad steps.
+n_envs = 2048
+n_steps = 256
+minibatch_size = 32768
+max_updates = 12000
+wandb_project = "moz1-mobile-straight-juggling"
+
+[runtime]
+device = "cuda"
+cuda_visible_devices = "0"
+host_memory_guard = true
+
+[runtime.environment]
+XLA_PYTHON_CLIENT_ALLOCATOR = "default"

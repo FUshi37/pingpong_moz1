@@ -1,0 +1,229 @@
+# Task configuration: Sim-to-Real straight-line (+/-X, +/-Y, <= 2.0 m) mobile juggling
+# Way-B autonomous placed-start launch -> 5 stable stationary hits -> straight-line walk.
+# Physics aligned with Dec-2026 MOZ1 V321/V325/2arms and audited hardware_id_verified.json.
+task = "mobile_straight_juggling"
+backend = "mjx"
+xml = "pingpong_controller/tools/rl_sim/moz1_pd_1ms_v98.xml"
+
+[runtime.environment]
+# Enforce FP32 HIGHEST precision across MJX physics, 1 kHz RMP, and 1D-TCN/MLP inference.
+JAX_DEFAULT_MATMUL_PRECISION = "highest"
+
+[training]
+n_envs = 2048
+n_steps = 256
+minibatch_size = 32768
+update_epochs = 4
+learning_rate = 0.0003
+entropy_coef = 0.0003
+log_std_lr_scale = 1.0
+gamma = 0.9995
+gae_lambda = 0.995
+clip_range = 0.2
+vf_coef = 0.5
+max_grad_norm = 0.5
+hidden_dim = 256
+initial_log_std = -0.5
+min_log_std = -4.0
+max_log_std = 0.0
+stage_transition_log_std = [-3.90, -3.95]
+adam_beta1 = 0.9
+adam_beta2 = 0.999
+adam_epsilon = 0.00001
+reward_scale = 1.0
+phys_id_loss_coef = 2.5
+critic_warmup_updates = 25
+critic_warmup_learning_rate = 0.0003
+max_updates = 16000
+wandb_project = "moz1-mobile-straight-juggling"
+
+[training.physics]
+dt = 0.001
+gravity = 9.81
+ball_radius = 0.02
+ball_mass = 0.004
+# Thin hollow ping-pong shell inertia factor I / (m * R^2) = 2/3 (2arms Dec-8 fix).
+ball_normalized_inertia = 0.6666666667
+ball_drag = 0.0904
+racket_radius = 0.075
+racket_half_thickness = 0.001
+# V98 real11 1 ms calibration: shift compiled fore-rubber Z from 7.0 mm to 9.5 mm
+# (top surface 10.5 mm) while preserving body inertia and 7.0 mm ee_site FK.
+racket_contact_geom_offset_m = 0.0025
+collision_segments = 16
+solver_iterations = 100
+solver_ls_iterations = 50
+pair_solref = [0.006836, 0.228086]
+pair_solreffriction = [0.0, 0.0]
+pair_solimp = [0.04, 0.7, 0.014298, 0.04, 8.021856]
+pair_friction = [0.13268182450948787, 0.11820649851379933, 0.0001544955787453423, 0.00002013852101985789, 0.00002013852101985789]
+pair_condim = 3
+pair_margin = 0.0
+pair_gap = 0.0
+fixed_pose_degrees = [0.0, 60.0, -90.0, 30.0, 0.0, 0.0, 0.0, 40.0]
+left_rest_degrees = [8.6, -14.3, 0.0, -34.4, 0.0, 0.0, 0.0]
+
+[training.control]
+dt = 0.005
+pd_kp = [112320.0, 184320.0, 133650.0, 73200.0, 30420.0, 62100.0, 35100.0]
+pd_kd = [9048.0, 9604.8, 9570.0, 4071.6, 3712.0, 5000.0, 2030.0]
+# Real MOZ1 servo velocity feedforward +(Kv/Kp)*qd_ref (removes 40-45 ms lag & ~31% speed loss).
+pd_velocity_feedforward = true
+damping_scale = [0.6084, 0.9984, 0.9984, 1.92, 0.58, 1.17, 0.78]
+armature_scale = [0.4524, 1.65, 0.92, 1.22, 0.58, 0.5336, 0.58]
+vmax_degrees = [210.0, 210.0, 240.0, 240.0, 300.0, 300.0, 300.0]
+velocity_tracking_margin = 1.05
+amax_degrees = [1300.0, 1300.0, 1800.0, 3000.0, 3000.0, 3000.0, 3000.0]
+jmax_degrees = [35000.0, 35000.0, 45000.0, 60000.0, 60000.0, 60000.0, 60000.0]
+rmp_kp = [400.0, 400.0, 400.0, 400.0, 400.0, 400.0, 400.0]
+rmp_kd = [40.0, 40.0, 36.8, 40.0, 40.0, 40.0, 40.0]
+rmp_angle_gap = 0.034906585
+rmp_acc_weight = 0.001
+rmp_velocity_feedforward = 0.5
+rmp_acceleration_feedforward = 0.0
+rmp_target_filter = 10
+rmp_output_filter = 35
+rmp_process_var = 50.0
+rmp_measure_var = 0.0001
+rmp_target_delay_ticks = 3
+rmp_output_delay_ticks = [18, 19, 19, 18, 18, 18, 18]
+rmp_jerk_limit = false
+reference_error_horizon_s = 0.35
+joint_margin_rad = 0.015
+# Base-frame W2 safe Cartesian workspace & 24-sweep CBF projection (+/-5 deg launch, +/-12 deg full-DR mobile).
+workspace_lower_m = [-0.18, -0.63, 0.96]
+workspace_upper_m = [0.18, -0.34, 1.15]
+workspace_projection_margin_m = 0.002
+startup_orientation_limit_deg = 5.0
+mobile_orientation_limit_deg = 15.0
+orientation_margin_deg = 0.1
+position_cbf_gain_s = 20.0
+orientation_cbf_gain_s = 20.0
+projection_sweeps = 24
+projection_backtracks = 6
+
+[training.base]
+# Audited 4-wheel omnidirectional base FOPDT from hardware_id_verified.json
+delay_vx_s = 0.042644
+delay_vy_s = 0.042685
+delay_wz_s = 0.039186
+tc_vx_s = 0.091344
+tc_vy_s = 0.089524
+tc_wz_s = 0.085635
+gain_vx = 0.99693
+gain_vy = 0.99733
+gain_wz = 0.99861
+a_acc_x_m_s2 = 2.48
+a_brake_x_m_s2 = 2.55
+a_acc_y_m_s2 = 2.48
+a_brake_y_m_s2 = 2.52
+wheel_radius_m = 0.10
+wheel_half_xy_m = 0.2423
+wheel_omega_safe_rad_s = 4.95
+v_axis_max_m_s = 0.70
+w_axis_max_rad_s = 1.445
+tested_v_max_m_s = 0.35
+sway_freq_hz = 2.2
+sway_damping_ratio = 0.28
+sway_gain_deg_per_mps2 = 0.42
+
+[training.task]
+# Verified right-arm prepare pose placing right_ee_site near (0.0, -0.490, 1.025) m
+right_prepare_rad = [0.2522139549255371, -0.47241276502609253, 0.706763505935669, 1.5368107557296753, 1.053017258644104, -0.1519947648048401, 0.12607072293758392]
+# Hard spatial displacement envelope requested for straight-line X/Y demo
+max_travel_m = 2.0
+observation_hz = 90.9
+apex_target_m = 1.425
+startup_apex_schedule_m = [1.14, 1.249, 1.40, 1.425]
+apex_band_m = [1.36, 1.54]
+stable_hits = 5
+startup_timeout_s = 16.0
+contact_release_gap_m = 0.002
+ball_floor_m = 0.80
+ball_ceiling_m = 2.10
+# Dec-2026 Sim-to-Real DR ranges (realistic MOZ1 indoor hardware bounds + safety margin, scaled by dr_scale)
+dr_racket_tilt_max_deg = 2.0
+dr_contact_damp_range = [0.18, 0.34]
+dr_pair_friction_range = [0.18, 0.65]
+dr_pair_solreffriction_time_range = [0.001, 0.004]
+dr_edge_cor_drop_max = 0.12
+dr_air_drag_range = [0.06, 0.13]
+dr_max_aero_acc_m_s2 = 0.35
+dr_max_horizontal_gravity_m_s2 = 0.10
+dr_rmp_kp_half_range = 0.10
+dr_rmp_kd_half_range = 0.10
+dr_rmp_hold_probability = 0.01
+dr_floor_tilt_max_deg = 0.8
+dr_ball_bias_xy_m = 0.004
+dr_ball_bias_z_range_m = [-0.016, 0.004]
+dr_mocap_noise_std_m = [0.0006, 0.0006, 0.0008]
+dr_max_hidden_lag_steps = 4
+
+[training.reward]
+# Way-B placed-start autonomous launch shaping (strictly bounded below failure_cost)
+startup_lift_progress_gain = 10.0
+startup_first_departure_gain = 6.0
+startup_prelaunch_dip_cost_per_s = 8.0
+# Light dense ballistic intercept guidance (dominated by completed-flight rewards)
+intercept_xy_per_s = 4.0
+ready_z_per_s = 1.5
+startup_level_per_s = 1.0
+# Dominant rate-invariant completed-flight outcome rewards (phase 1 max 40 > phase 0 max 32)
+self_sustain_per_flight = 4.0
+self_center_per_flight = 10.0
+self_apex_per_flight = 10.0
+self_region_per_flight = 8.0
+startup_region_cost_per_s = 1.5
+mobile_handover_bonus = 8.0
+mobile_sustain_per_flight = 6.0
+mobile_land_wide_per_flight = 4.0
+mobile_land_sharp_per_flight = 24.0
+mobile_center_per_flight = 6.0
+# Post-departure launch velocity reward (checked 25 ms after genuine release)
+vout_wide_per_flight = 3.0
+vout_sharp_per_flight = 12.0
+# Hardware smoothness, quietness & safety guard costs
+command_cost_per_s = 1.0
+delta_cost_per_s = 4.0
+projection_cost_per_s = 5.0
+posture_cost_per_s = 1.5
+tracking_error_cost_per_s = 10.0
+angular_motion_cost_per_s = 4.0
+upper_z_brake_cost_per_s = 4.0
+tilt_cost_per_s = 2.0
+failure_cost = 25.0
+
+[training.curriculum]
+hold_target = 5
+stage_names = [
+  "launch_stationary",
+  "straight_slow_xy",
+  "straight_target_xy_60s",
+  "straight_full_s2r_60s",
+  "straight_viabplan_polish_60s",
+]
+episode_duration_s_by_stage = [15.0, 20.0, 60.0, 60.0, 60.0]
+v_max_m_s_by_stage = [0.0, 0.15, 0.35, 0.38, 0.35]
+a_max_m_s2_by_stage = [0.0, 0.60, 1.20, 1.40, 1.20]
+dr_scale_by_stage = [0.0, 0.35, 0.65, 1.0, 1.0]
+rp_limit_deg_by_stage = [5.0, 6.5, 9.0, 12.0, 12.0]
+mobile_prob_by_stage = [0.0, 0.80, 0.80, 0.80, 0.80]
+viabplan_profile_by_stage = [false, false, false, false, true]
+window_updates_by_stage = [16, 20, 48, 48, 48]
+min_episodes_by_stage = [400, 400, 400, 400, 400]
+min_success_rate_by_stage = [0.97, 0.96, 0.95, 0.94, 0.96]
+max_land_err_m_by_stage = [0.045, 0.045, 0.050, 0.055, 0.048]
+min_apex_in_band_by_stage = [0.90, 0.88, 0.86, 0.84, 0.88]
+max_angular_rms_deg_s_by_stage = [28.0, 32.0, 38.0, 42.0, 36.0]
+min_phys_id_r2_by_stage = [0.0, 0.0, 0.70, 0.85, 0.88]
+min_stationary_success_by_stage = [0.0, 0.97, 0.98, 0.97, 0.98]
+min_mobile_success_by_stage = [0.0, 0.95, 0.94, 0.93, 0.95]
+min_mobile_travel_m_by_stage = [0.0, 0.85, 1.15, 1.15, 1.15]
+# [lr_mult, entropy_mult, log_std_lr_mult]
+optimizer_by_stage = [
+  [1.0, 1.0, 1.0],
+  [0.5, 0.05, 1.0],
+  [0.4, 0.05, 1.0],
+  [0.15, 0.0, 0.5],
+  [0.10, 0.0, 0.25],
+]

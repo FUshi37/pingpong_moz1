@@ -185,7 +185,10 @@ def preflight(config: Experiment, root: Path, python: str = sys.executable) -> d
             raise ValueError("Resume requires the source's matching progress CSV")
     inputs = []
     if config.backend == 'mjx':
-        from pingpong_controller.tasks.two_arm_juggling.spec import training_input_specs
+        if config.task == 'mobile_straight_juggling':
+            from pingpong_controller.tasks.mobile_straight_juggling.spec import training_input_specs
+        else:
+            from pingpong_controller.tasks.two_arm_juggling.spec import training_input_specs
         for item in training_input_specs(config.training):
             path=(root/Path(item['path']).expanduser()).resolve()
             if not path.is_file() or sha256(path)!=item['sha256']:

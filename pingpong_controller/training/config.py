@@ -240,7 +240,10 @@ class Experiment:
         if self.backend == "mjx":
             if self.profile:
                 raise ValueError("Native MJX tasks do not use historical profiles")
-            from pingpong_controller.tasks.two_arm_juggling.spec import validate_config
+            if self.task == "mobile_straight_juggling":
+                from pingpong_controller.tasks.mobile_straight_juggling.spec import validate_config
+            else:
+                from pingpong_controller.tasks.two_arm_juggling.spec import validate_config
             validate_config(_training_options(self.backend, self.training))
         if self.profile is not None and not isinstance(self.profile, str):
             raise ValueError("profile must be a string")
@@ -360,7 +363,10 @@ class Experiment:
             if self.resume:
                 argv += ["--resume-from", str(resume_path or (root / Path(self.resume.checkpoint).expanduser()).resolve())]
             if self.backend == 'mjx':
-                from pingpong_controller.tasks.two_arm_juggling.spec import training_input_specs
+                if self.task == 'mobile_straight_juggling':
+                    from pingpong_controller.tasks.mobile_straight_juggling.spec import training_input_specs
+                else:
+                    from pingpong_controller.tasks.two_arm_juggling.spec import training_input_specs
                 for item in training_input_specs(self.training):
                     argv += [item['argument'],str((root/Path(item['path']).expanduser()).resolve())]
             return argv
