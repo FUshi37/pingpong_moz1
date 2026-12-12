@@ -1,0 +1,126 @@
+{
+  "schema": "mobile_straight_deployment_contract_v1",
+  "release_id": "mobile_straight_v1_r15_pwarm_vff100_u8608_20261211",
+  "checkpoint_schema": "mobile-straight-mjx-full-v1",
+  "observation_schema": "mobile_straight_histrl_s2r_v1",
+  "runtime_module": "pingpong_controller.deployment.mobile_straight_numpy_runtime",
+  "planner_module": "pingpong_controller.tasks.mobile_straight_juggling.viabplan_line",
+  "model_xml": "pingpong_controller/tools/rl_sim/moz1_pd_1ms_v98.xml",
+  "frequencies_hz": {
+    "arm_policy_and_cbf": 200,
+    "viabplan_line_planner": 50,
+    "tcn_physics_decoder": 20,
+    "mocap_ball_nominal": 90.9,
+    "hardware_rmp": 1000
+  },
+  "dimensions": {
+    "actor_obs_dim": 81,
+    "hist_len": 32,
+    "hist_feat_dim": 31,
+    "latent_dim": 16,
+    "phys_id_dim": 5,
+    "act_dim": 7,
+    "ball_hist_frames": 8
+  },
+  "robot_posture": {
+    "right_arm_joints": [
+      "RightArm-0",
+      "RightArm-1",
+      "RightArm-2",
+      "RightArm-3",
+      "RightArm-4",
+      "RightArm-5",
+      "RightArm-6"
+    ],
+    "right_prepare_rad": [
+      0.2522139549255371,
+      -0.47241276502609253,
+      0.706763505935669,
+      1.5368107557296753,
+      1.053017258644104,
+      -0.1519947648048401,
+      0.12607072293758392
+    ],
+    "fixed_leg_waist_head_degrees": [
+      0.0,
+      60.0,
+      -90.0,
+      30.0,
+      0.0,
+      0.0,
+      0.0,
+      40.0
+    ],
+    "left_rest_degrees": [
+      8.6,
+      -14.3,
+      0.0,
+      -34.4,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "hardware_physics_alignment": {
+    "v98_racket_contact_geom_offset_m": 0.0025,
+    "compiled_fore_rubber_z_m": 0.0095,
+    "controller_fk_site": "right_ee_site (nominal 7.0 mm; do NOT shift FK to 9.50 mm)",
+    "ball_normalized_inertia": 0.6666666667,
+    "pd_velocity_feedforward": true,
+    "rmp_warm_covariance_required": true,
+    "pre_launch_hold_prepare_at_200hz_s": ">= 0.5-1.0 s before enabling policy"
+  },
+  "mocap_and_base_envelope": {
+    "base_rigid_body_lever_arm_xy_m": [
+      0.0962,
+      -0.2549
+    ],
+    "max_travel_m": 2.0,
+    "radial_brake_guard_m": 1.98,
+    "tested_v_max_m_s": 0.35,
+    "a_max_m_s2": 1.2,
+    "base_pure_delay_s": 0.042644,
+    "ball_age_timeout_s": 0.25
+  },
+  "safety_cbf_bounds": {
+    "workspace_lower_m": [
+      -0.18,
+      -0.63,
+      0.96
+    ],
+    "workspace_upper_m": [
+      0.18,
+      -0.34,
+      1.15
+    ],
+    "rp_limit_deg": 12.0,
+    "vmax_degrees": [
+      210.0,
+      210.0,
+      240.0,
+      240.0,
+      300.0,
+      300.0,
+      300.0
+    ],
+    "reference_error_horizon_s": 0.35,
+    "projection_sweeps": 24,
+    "projection_backtracks": 6
+  },
+  "way_b_launch_and_handover": {
+    "mode": "Way-B resting ball on right paddle autonomous launch",
+    "startup_apex_schedule_m": [
+      1.14,
+      1.249,
+      1.4,
+      1.425
+    ],
+    "steady_apex_band_m": [
+      1.36,
+      1.54
+    ],
+    "stable_hits_required": 5,
+    "stable_ecc_max_m": 0.038,
+    "reset_controller_before_every_relaunch": true
+  }
+}

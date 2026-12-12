@@ -1,0 +1,53 @@
+{
+  "schema": "mobile_straight_release_manifest_v1",
+  "release_id": "mobile_straight_v1_r15_pwarm_vff100_u8608_20261211",
+  "archive_date": "2026-12-12",
+  "code_commit": "b34922425b0fbaa817c1d871c76d8b61ac1b922d",
+  "status": "Converged across all 5 curriculum stages (S0->S4, hold=5/5) and passed Gate 1-3 offline verification under Zero-JAX pure-NumPy contract",
+  "training_host": "local RTX 4090 (W&B online confirmed)",
+  "wandb_run": "https://forge.coreweave.com/wandb/fushi37/moz1-mobile-straight-juggling/runs/qn1qai59",
+  "global_update": 8608,
+  "env_steps": 4414823168,
+  "progress_rows": 8608,
+  "stage": "straight_viabplan_polish_60s",
+  "observation_schema": "mobile_straight_histrl_s2r_v1",
+  "checkpoint_schema": "mobile-straight-mjx-full-v1",
+  "source_checkpoint": "runs/mobile_straight_v1_r15/training/checkpoints/u00008608_000008.pkl",
+  "source_checkpoint_sha256": "fc496238b38e4603f6772d5c964898656a38c497eb729474260122303a300c37",
+  "files": {
+    "policy.pkl": {
+      "sha256": "7567b9f6d8a016954abb0a4fc065326f54a8ebe92983c3cdf424bd8c1dc0945c",
+      "bytes": 563067
+    },
+    "progress.csv": {
+      "sha256": "f9fd8763a806414482327b88f1f4f5a2385bdc6276fc091a396f1876496a2797",
+      "bytes": 618349
+    },
+    "deployment_contract.json": {
+      "sha256": "5ede46ef72217645f50d8d29d1d30efb9b9c009579bca742ccc85198d7ebea92",
+      "bytes": 2994
+    },
+    "evaluation_3tier_gates.json": {
+      "sha256": "1fe8c2e557fc7d777a998e133355bb432c31e6eed2ca8e565219f350d2a24521",
+      "bytes": 12389
+    }
+  },
+  "evaluation_summary": {
+    "stage4_train_suc_pct": 97.1,
+    "stage4_train_mob_suc_pct": 96.6,
+    "stage4_train_land_cm": 2.34,
+    "stage4_train_ecc_mm": 13.2,
+    "stage4_train_r2": 0.946,
+    "gate1_zero_jax_max_act_diff": 3.576e-07,
+    "gate1_combined_tick_p99_ms": 1.51,
+    "gate2_s0_stat_clean_64x60s_pct": 100.0,
+    "gate2_s1_stat_s2r_64x60s_pct": 100.0,
+    "gate2_s2_walk_x_64x60s_pct": 100.0,
+    "gate2_s3_walk_y_64x60s_pct": 100.0,
+    "gate2_s4_walk_l_diag_64x60s_pct": 98.4,
+    "gate2_s5_contact_torture_64x60s_pct": 95.3,
+    "gate2_s6_ood_tilt_wind_64x60s_pct": 92.2,
+    "gate2_s7_mocap_degraded_64x60s_pct": 96.9,
+    "gate3_zero_jax_closed_loop_pass": "10/10"
+  }
+}
