@@ -1,0 +1,59 @@
+{
+  "schema": "mobile_straight_release_manifest_v1",
+  "release_id": "mobile_rss_v2_r12_pwarm_vff100_u13980_20261215",
+  "archive_date": "2026-12-16",
+  "code_commit": "7d7032f4e86d18182c364328cabad49f676e5ff0",
+  "controller_profile": "v1",
+  "status": "Converged across all 4 RSS v2 curriculum stages (S0->S3, hold=5/5, 9/9 gates) and passed Gate 1-3 offline verification under Zero-JAX pure-NumPy contract",
+  "training_host": "local RTX 4090 (W&B online confirmed)",
+  "wandb_run": "https://forge.coreweave.com/wandb/fushi37/moz1-mobile-rss-v2/runs/cudtxejc",
+  "global_update": 13980,
+  "best_checkpoint_update": 13977,
+  "env_steps": 7108489408,
+  "progress_rows": 13980,
+  "stage": "rss_v2_viabplan_polish_60s",
+  "observation_schema": "mobile_straight_histrl_s2r_v1",
+  "checkpoint_schema": "mobile-straight-mjx-full-v1",
+  "source_checkpoint": "runs/mobile_rss_v2_r12/training/checkpoints/u00013977_000009.pkl",
+  "source_checkpoint_sha256": "1f3e0c85c840b696a90ffd5a2761b46a309256490c6de975ee9f00dd94bd1413",
+  "files": {
+    "policy.pkl": {
+      "sha256": "ffee015b030e8b7c88f6bd0aba7bce7b6bb61dcbfd47614e467368cdb4561706",
+      "bytes": 563683
+    },
+    "progress.csv": {
+      "sha256": "b5a52ad0121350b96b0408d9582b69b48d7e507a0c5e9683666f0f64ba4ffc9d",
+      "bytes": 1039484
+    },
+    "deployment_contract.json": {
+      "sha256": "6a939399f186694544c2ca4210f778bc7624f434d15dba2c5718471a8c13252a",
+      "bytes": 3087
+    },
+    "evaluation_3tier_gates.json": {
+      "sha256": "4519fc5543f145c7031a6f34c93d7276ea7982548b2b3e2a1861162de999bd38",
+      "bytes": 6629
+    }
+  },
+  "evaluation_summary": {
+    "stage3_train_suc_pct": 91.3,
+    "stage3_train_mob_suc_pct": 89.0,
+    "stage3_train_mob_travel_m": 1.54,
+    "stage3_train_land_cm": 3.44,
+    "stage3_train_ecc_mm": 16.8,
+    "stage3_train_apex_pct": 93.0,
+    "stage3_train_ang_dps": 30.9,
+    "stage3_train_r2": 0.95,
+    "gate1_zero_jax_max_act_diff": 4.172e-07,
+    "gate1_20hz_full_p99_ms": 0.2203,
+    "gate1_200hz_mlp_p99_ms": 0.0273,
+    "gate2_stat_nominal_pct": 100.0,
+    "gate2_stat_full_dr_pct": 93.8,
+    "gate2_abrupt_reversal_pct": 95.3,
+    "gate2_chicane_slalom_pct": 96.9,
+    "gate2_sharp_pivot_pct": 93.8,
+    "gate2_low_doorway_t036_pct": 98.4,
+    "gate2_ood_soft_rubber_pct": 96.9,
+    "gate2_full_s3_mixed_dr_pct": 89.1,
+    "gate3_zero_jax_closed_loop_pass": "6/6"
+  }
+}

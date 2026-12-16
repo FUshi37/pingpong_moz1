@@ -1,0 +1,291 @@
+{
+  "schema": "mobile_rss_v2_3tier_gates_v1",
+  "release_id": "mobile_rss_v2_r12_pwarm_vff100_u13980_20261215",
+  "gate1_zero_jax_parity_and_latency": {
+    "zero_jax_subprocess_verified": true,
+    "parity_n_samples": 256,
+    "max_action_diff": 4.172e-07,
+    "max_latent_z_diff": 1.848e-06,
+    "max_phys_head_diff": 1.907e-06,
+    "single_thread_cpu_latency_ms": {
+      "tcn_20hz_full_refresh": {
+        "p50_ms": 0.2098,
+        "p99_ms": 0.2203,
+        "max_ms": 0.7045
+      },
+      "actor_200hz_cached_z": {
+        "p50_ms": 0.0251,
+        "p99_ms": 0.0273,
+        "max_ms": 0.0619
+      }
+    }
+  },
+  "gate2_deterministic_13x64x60s_matrix": [
+    {
+      "scenario": "1. Stationary Nominal (0 DR)",
+      "suc_pct": 100.0,
+      "land_cm": 0.95,
+      "ecc_mm": 2.8,
+      "apex_pct": 100.0,
+      "ang_dps": 26.9,
+      "trv_m": 0.0,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "2. Stationary Full 100% DR (3d tilt/0.65 wind/180ms occ)",
+      "suc_pct": 93.8,
+      "land_cm": 2.14,
+      "ecc_mm": 13.9,
+      "apex_pct": 99.7,
+      "ang_dps": 27.3,
+      "trv_m": 0.0,
+      "r2": "0.970"
+    },
+    {
+      "scenario": "3. Abrupt Zero-Pause Reversal (Pat0 v=0.55 a=2.0 Nom)",
+      "suc_pct": 95.3,
+      "land_cm": 4.3,
+      "ecc_mm": 17.2,
+      "apex_pct": 90.9,
+      "ang_dps": 33.3,
+      "trv_m": 1.47,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "4. Chicane / Slalom (Pat1 v=0.55 wz=0.80 Nom)",
+      "suc_pct": 96.9,
+      "land_cm": 4.69,
+      "ecc_mm": 19.3,
+      "apex_pct": 90.5,
+      "ang_dps": 34.2,
+      "trv_m": 1.31,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "5. Sharp-Pivot +/-90d (Pat2 v=0.55 wz=0.80 Nom)",
+      "suc_pct": 93.8,
+      "land_cm": 4.2,
+      "ecc_mm": 16.2,
+      "apex_pct": 91.3,
+      "ang_dps": 32.8,
+      "trv_m": 1.34,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "6. Spin-Reversal +/-110d (Pat3 v=0.55 wz=0.80 Nom)",
+      "suc_pct": 82.8,
+      "land_cm": 4.7,
+      "ecc_mm": 18.8,
+      "apex_pct": 89.6,
+      "ang_dps": 33.9,
+      "trv_m": 1.4,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "7. Forced Low-Doorway T=0.36s (Pat0-3 v=0.45 Nom)",
+      "suc_pct": 98.4,
+      "land_cm": 4.23,
+      "ecc_mm": 13.9,
+      "apex_pct": 99.1,
+      "ang_dps": 33.3,
+      "trv_m": 1.53,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "8. 15% Omni-Wheel Slip Stress (v=0.50 wz=0.75)",
+      "suc_pct": 87.5,
+      "land_cm": 4.35,
+      "ecc_mm": 17.6,
+      "apex_pct": 91.0,
+      "ang_dps": 33.3,
+      "trv_m": 1.56,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "9. 3.0d Wedge-Shim + 0.65 m/s2 Fan Wind (v=0.45)",
+      "suc_pct": 48.4,
+      "land_cm": 5.14,
+      "ecc_mm": 20.1,
+      "apex_pct": 89.9,
+      "ang_dps": 34.2,
+      "trv_m": 0.96,
+      "r2": "0.951"
+    },
+    {
+      "scenario": "10. 180 ms Mocap Blackout (100% envs, v=0.45)",
+      "suc_pct": 67.2,
+      "land_cm": 4.36,
+      "ecc_mm": 16.7,
+      "apex_pct": 91.0,
+      "ang_dps": 33.4,
+      "trv_m": 1.53,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "11. OOD Soft Rubber damp=0.34 + High Grip mu=0.60",
+      "suc_pct": 96.9,
+      "land_cm": 4.27,
+      "ecc_mm": 16.9,
+      "apex_pct": 80.1,
+      "ang_dps": 34.8,
+      "trv_m": 1.66,
+      "r2": "-151.620"
+    },
+    {
+      "scenario": "12. OOD Agile Stress (v=0.60 a=2.4 wz=0.85 sway=2.2x)",
+      "suc_pct": 34.4,
+      "land_cm": 5.07,
+      "ecc_mm": 22.0,
+      "apex_pct": 89.0,
+      "ang_dps": 35.4,
+      "trv_m": 1.38,
+      "r2": "n/a"
+    },
+    {
+      "scenario": "13. Full S3 100% DR Mixed Benchmark (All 4 Pats + DR)",
+      "suc_pct": 89.1,
+      "land_cm": 3.14,
+      "ecc_mm": 15.4,
+      "apex_pct": 93.1,
+      "ang_dps": 30.5,
+      "trv_m": 1.08,
+      "r2": "0.957"
+    }
+  ],
+  "gate3_zero_jax_cpu_mujoco_closed_loop_45s": [
+    {
+      "mission": "+X_Agile_0.50_Nom",
+      "success": true,
+      "surv_s": 45.0,
+      "handover_t_s": 4.33,
+      "hits": 86,
+      "max_travel_m": 1.73,
+      "max_yaw_deg": 0.0,
+      "land_err_cm": 3.54,
+      "ecc_mm": 11.1,
+      "apex_max_m": 1.51,
+      "max_tilt_deg": 8.2,
+      "max_dq_ratio": 0.66,
+      "decoded_tilt_deg": [
+        0.29,
+        0.07
+      ],
+      "decoded_aero": [
+        -0.09,
+        0.01
+      ]
+    },
+    {
+      "mission": "-Y_Agile_0.50_Nom",
+      "success": true,
+      "surv_s": 45.0,
+      "handover_t_s": 4.33,
+      "hits": 86,
+      "max_travel_m": 1.73,
+      "max_yaw_deg": 0.0,
+      "land_err_cm": 3.15,
+      "ecc_mm": 10.0,
+      "apex_max_m": 1.5,
+      "max_tilt_deg": 8.5,
+      "max_dq_ratio": 0.67,
+      "decoded_tilt_deg": [
+        0.09,
+        -0.23
+      ],
+      "decoded_aero": [
+        -0.07,
+        0.01
+      ]
+    },
+    {
+      "mission": "L_Corridor_3DoF_Yaw_0.65",
+      "success": true,
+      "surv_s": 45.0,
+      "handover_t_s": 4.33,
+      "hits": 88,
+      "max_travel_m": 1.86,
+      "max_yaw_deg": 70.9,
+      "land_err_cm": 3.33,
+      "ecc_mm": 14.5,
+      "apex_max_m": 1.47,
+      "max_tilt_deg": 9.5,
+      "max_dq_ratio": 0.67,
+      "decoded_tilt_deg": [
+        0.25,
+        -0.39
+      ],
+      "decoded_aero": [
+        0.0,
+        -0.03
+      ]
+    },
+    {
+      "mission": "Low_Doorway_1.34m_T0.38",
+      "success": true,
+      "surv_s": 45.0,
+      "handover_t_s": 4.33,
+      "hits": 98,
+      "max_travel_m": 1.57,
+      "max_yaw_deg": 0.0,
+      "land_err_cm": 2.78,
+      "ecc_mm": 10.1,
+      "apex_max_m": 1.43,
+      "max_tilt_deg": 7.9,
+      "max_dq_ratio": 0.67,
+      "decoded_tilt_deg": [
+        -0.21,
+        0.1
+      ],
+      "decoded_aero": [
+        0.03,
+        0.05
+      ],
+      "post_planner_fix_apex_max_m": 1.34,
+      "post_planner_fix_land_err_cm": 2.87
+    },
+    {
+      "mission": "RealTwin_Wedge+Wind+Slip+Occ",
+      "success": true,
+      "surv_s": 45.0,
+      "handover_t_s": 5.25,
+      "hits": 92,
+      "max_travel_m": 1.72,
+      "max_yaw_deg": 0.0,
+      "land_err_cm": 4.67,
+      "ecc_mm": 26.8,
+      "apex_max_m": 1.47,
+      "max_tilt_deg": 10.0,
+      "max_dq_ratio": 0.71,
+      "decoded_tilt_deg": [
+        2.13,
+        -2.49
+      ],
+      "decoded_aero": [
+        0.29,
+        -0.22
+      ]
+    },
+    {
+      "mission": "RealTwin_3DoF_Yaw+Wedge+Wind",
+      "success": true,
+      "surv_s": 45.0,
+      "handover_t_s": 5.26,
+      "hits": 92,
+      "max_travel_m": 1.8,
+      "max_yaw_deg": 60.1,
+      "land_err_cm": 4.61,
+      "ecc_mm": 21.4,
+      "apex_max_m": 1.47,
+      "max_tilt_deg": 10.3,
+      "max_dq_ratio": 0.7,
+      "decoded_tilt_deg": [
+        0.77,
+        -2.59
+      ],
+      "decoded_aero": [
+        -0.14,
+        -0.47
+      ]
+    }
+  ]
+}
