@@ -416,17 +416,22 @@ int main(void) {
         self.assertEqual(list_controller_versions(), ("v1", "v2"))
         cfg_v1 = Experiment.load(ROOT / "configs/training/versions/mobile_straight_v1.toml", root=ROOT)
         cfg_v2 = Experiment.load(ROOT / "configs/training/versions/mobile_straight_v2.toml", root=ROOT)
-        self.assertEqual((cfg_v1.version, cfg_v2.version), ("v1", "v2"))
+        cfg_rss_v2 = Experiment.load(ROOT / "configs/training/versions/mobile_rss_v2.toml", root=ROOT)
+        cfg_rss_v3 = Experiment.load(ROOT / "configs/training/versions/mobile_rss_v3.toml", root=ROOT)
+        self.assertEqual((cfg_v1.version, cfg_v2.version, cfg_rss_v2.version, cfg_rss_v3.version), ("v1", "v2", "v2", "v3"))
         self.assertNotEqual(cfg_v1.fingerprint, cfg_v2.fingerprint)
+        self.assertNotEqual(cfg_rss_v2.fingerprint, cfg_rss_v3.fingerprint)
 
         v1_expected = control_config_overrides("v1")
         v1_expected.pop("controller_profile")
         for key, value in v1_expected.items():
             self.assertEqual(cfg_v1.training["control"][key], value, f"v1 mismatch on {key}")
+            self.assertEqual(cfg_rss_v2.training["control"][key], value, f"rss_v2 mismatch on {key}")
 
         v2_expected = control_config_overrides("v2")
         for key, value in v2_expected.items():
             self.assertEqual(cfg_v2.training["control"][key], value, f"v2 mismatch on {key}")
+            self.assertEqual(cfg_rss_v3.training["control"][key], value, f"rss_v3 mismatch on {key}")
 
         self.assertTrue(CONTROLLER_SIM_PROFILES["v1"].pd_velocity_feedforward)
         self.assertFalse(CONTROLLER_SIM_PROFILES["v2"].pd_velocity_feedforward)
