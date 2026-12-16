@@ -106,6 +106,20 @@ def validate_config(settings: dict[str, Any]) -> None:
         if len(c[vec_key]) != ACT_DIM:
             raise ValueError(f"control.{vec_key} must have length {ACT_DIM}")
 
+    if "controller_profile" in c:
+        from pingpong_controller.simulation.controller_profiles import get_controller_profile
+
+        profile_ver = c["controller_profile"]
+        if not isinstance(profile_ver, str):
+            raise ValueError("control.controller_profile must be a string version identifier")
+        get_controller_profile(profile_ver)
+
+    for pos_key in ("pd_kp", "pd_kd", "damping_scale", "armature_scale", "rmp_kp", "rmp_kd"):
+        if any(not math.isfinite(float(v)) or float(v) <= 0.0 for v in c[pos_key]):
+            raise ValueError(f"control.{pos_key} entries must be finite and positive")
+    if any(type(v) is not int or v < 0 for v in c["rmp_output_delay_ticks"]):
+        raise ValueError("control.rmp_output_delay_ticks entries must be non-negative integers")
+
     if len(t["right_prepare_rad"]) != ACT_DIM:
         raise ValueError(f"task.right_prepare_rad must have length {ACT_DIM}")
 

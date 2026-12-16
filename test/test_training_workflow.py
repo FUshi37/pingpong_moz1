@@ -406,6 +406,37 @@ int main(void) {
                 payload = f"c{module}\nOptimState\n(I1\nI2\nI3\ntR.".encode()
                 self.assertEqual(loader(io.BytesIO(payload)).load(), stub(1, 2, 3))
 
+    def test_versioned_controller_profiles_preserve_v1_and_resolve_v2(self):
+        from pingpong_controller.simulation.controller_profiles import (
+            CONTROLLER_SIM_PROFILES,
+            control_config_overrides,
+            list_controller_versions,
+        )
+
+        self.assertEqual(list_controller_versions(), ("v1", "v2"))
+        cfg_v1 = Experiment.load(ROOT / "configs/training/versions/mobile_straight_v1.toml", root=ROOT)
+        cfg_v2 = Experiment.load(ROOT / "configs/training/versions/mobile_straight_v2.toml", root=ROOT)
+        self.assertEqual((cfg_v1.version, cfg_v2.version), ("v1", "v2"))
+        self.assertNotEqual(cfg_v1.fingerprint, cfg_v2.fingerprint)
+
+        v1_expected = control_config_overrides("v1")
+        v1_expected.pop("controller_profile")
+        for key, value in v1_expected.items():
+            self.assertEqual(cfg_v1.training["control"][key], value, f"v1 mismatch on {key}")
+
+        v2_expected = control_config_overrides("v2")
+        for key, value in v2_expected.items():
+            self.assertEqual(cfg_v2.training["control"][key], value, f"v2 mismatch on {key}")
+
+        self.assertTrue(CONTROLLER_SIM_PROFILES["v1"].pd_velocity_feedforward)
+        self.assertFalse(CONTROLLER_SIM_PROFILES["v2"].pd_velocity_feedforward)
+        with self.assertRaisesRegex(ValueError, "Unknown controller_profile"):
+            Experiment.load(
+                ROOT / "configs/training/versions/mobile_straight_v2.toml",
+                root=ROOT,
+                overrides=['training.control.controller_profile="v999"'],
+            )
+
 
 TRAINER = '''import argparse,json,os,sys
 from pathlib import Path

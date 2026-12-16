@@ -1,0 +1,47 @@
+# Major version v2: Straight-line (+/-X, +/-Y, <= 2.0 m) mobile juggling adapted to the
+# updated Dec-15 MOZ1 arm controller (/mx_robot_cmd MechUnitValueArray + /mx_robot_state).
+# Original v1 parameters remain preserved untouched in tasks/mobile_straight_juggling.toml
+# and versions/mobile_straight_v1.toml (registry version "v1").
+layers = { defaults = "../defaults.toml", task = "../tasks/mobile_straight_juggling.toml" }
+name = "mobile_straight_v2"
+version = "v2"
+seed = 42
+
+[training]
+# RTX 4090 batch: 2048 * 256 = 524,288 transitions/update; 16 minibatches * 4 epochs = 64 grad steps.
+n_envs = 2048
+n_steps = 256
+minibatch_size = 32768
+max_updates = 12000
+wandb_project = "moz1-mobile-straight-juggling"
+
+[training.control]
+# Identified from session_20261215_232915.tar.gz (14 real replay runs, 1 kHz coupled MJX FP32 HIGHEST).
+# Unseen 6-run holdout: q_rms=0.0179 deg, EE_rms=0.220 mm, tilt_rms=0.0244 deg, R2_q=0.999993.
+controller_profile = "v2"
+pd_kp = [200000.0, 200000.0, 200000.0, 189656.73, 35104.06, 187496.35, 128331.61]
+pd_kd = [993.75, 1061.43, 712.51, 940.74, 108.47, 397.64, 405.16]
+pd_velocity_feedforward = false
+damping_scale = [0.605285, 0.2, 5.0, 0.2, 0.360878, 0.302755, 0.360686]
+armature_scale = [0.4, 2.117611, 0.703852, 0.424789, 0.676373, 0.585858, 1.128576]
+rmp_kp = [377.6455, 370.3589, 372.4714, 379.0156, 375.722, 377.5885, 376.0178]
+rmp_kd = [36.7429, 36.3404, 36.3963, 36.8462, 37.1124, 37.2035, 37.0379]
+rmp_angle_gap = 0.034906585
+rmp_acc_weight = 0.001
+rmp_velocity_feedforward = 0.497899
+rmp_acceleration_feedforward = 0.069432
+rmp_target_filter = 10
+rmp_output_filter = 35
+rmp_process_var = 53.4016
+rmp_measure_var = 0.0001
+rmp_target_delay_ticks = 3
+rmp_output_delay_ticks = [9, 8, 10, 9, 10, 11, 10]
+rmp_jerk_limit = false
+
+[runtime]
+device = "cuda"
+cuda_visible_devices = "0"
+host_memory_guard = true
+
+[runtime.environment]
+XLA_PYTHON_CLIENT_ALLOCATOR = "default"
