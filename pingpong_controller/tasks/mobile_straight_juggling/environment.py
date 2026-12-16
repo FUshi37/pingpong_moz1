@@ -147,6 +147,7 @@ class DRParams(NamedTuple):
     odom_lag_steps: jax.Array
     occ_start_step: jax.Array
     occ_end_step: jax.Array
+    wheel_slip: Any = 0.0
 
 
 class MobileStraightState(NamedTuple):
@@ -229,6 +230,7 @@ class MobileStraightState(NamedTuple):
     ep_return: jax.Array
     rng: jax.Array
     ep_max_travel_m: Any = 0.0
+    man_wz_max: Any = 0.0
 
 
 class MobileStraightJugglingEnv:
@@ -361,11 +363,31 @@ class MobileStraightJugglingEnv:
         self.stage_dr_scale = jnp.asarray(self.cur["dr_scale_by_stage"], dtype=jnp.float32)
         self.stage_mobile_prob = jnp.asarray(self.cur["mobile_prob_by_stage"], dtype=jnp.float32)
         self.stage_viabplan = jnp.asarray(self.cur["viabplan_profile_by_stage"], dtype=jnp.bool_)
+        n_stg = len(self.cur["stage_names"])
         rp_deg_list = self.cur.get(
             "rp_limit_deg_by_stage",
-            [float(self.c["mobile_orientation_limit_deg"])] * len(self.cur["stage_names"]),
+            [float(self.c["mobile_orientation_limit_deg"])] * n_stg,
         )
         self.stage_rp_limit_rad = jnp.deg2rad(jnp.asarray(rp_deg_list, dtype=jnp.float32))
+
+        # Optional RSS v2 agile 3-DoF + wide-T doorway + wheel-slip curriculum hooks (exact v1 fallback defaults!)
+        self.rss_v2_maneuvers = bool(self.t.get("rss_v2_maneuvers", False))
+        self.wide_period_apex_mode = bool(self.t.get("wide_period_apex_mode", False))
+        self.low_doorway_t_prob = float(self.t.get("low_doorway_t_prob", 0.0))
+        self.dr_max_occlusion_steps = int(self.t.get("dr_max_occlusion_steps", 30))
+        self.alpha_acc_wz = float(self.b.get("alpha_acc_rad_s2", 5.06))
+        self.alpha_brk_wz = float(self.b.get("alpha_brake_rad_s2", 5.30))
+        self.sway_gain_yaw_deg = float(self.b.get("sway_gain_deg_per_radps2", 0.26))
+        self.stage_wz_max = jnp.asarray(self.cur.get("wz_max_rad_s_by_stage", [0.0] * n_stg), dtype=jnp.float32)
+        self.stage_abrupt_prob = jnp.asarray(self.cur.get("abrupt_reversal_prob_by_stage", [0.0] * n_stg), dtype=jnp.float32)
+        self.stage_wheel_slip = jnp.asarray(self.cur.get("wheel_slip_scale_by_stage", [0.0] * n_stg), dtype=jnp.float32)
+        self.stage_sway_max = jnp.asarray(self.cur.get("sway_mult_max_by_stage", [2.0] * n_stg), dtype=jnp.float32)
+        default_xy = [0.020 if i <= 1 else (0.050 if i == 2 else 0.030) for i in range(n_stg)]
+        default_tmin = [0.49 if i <= 1 else (0.46 if i == 2 else 0.48) for i in range(n_stg)]
+        default_tmax = [0.55 if i <= 1 else (0.58 if i == 2 else 0.56) for i in range(n_stg)]
+        self.stage_xy_span = jnp.asarray(self.cur.get("xy_span_m_by_stage", default_xy), dtype=jnp.float32)
+        self.stage_t_min = jnp.asarray(self.cur.get("t_min_s_by_stage", default_tmin), dtype=jnp.float32)
+        self.stage_t_max = jnp.asarray(self.cur.get("t_max_s_by_stage", default_tmax), dtype=jnp.float32)
 
     # ------------------------------------------------------------------
     # Coordinate helpers & analytical kinematics
@@ -411,11 +433,22 @@ class MobileStraightJugglingEnv:
     # Bounded +/-X & +/-Y straight-line maneuver generator (<= 2.0 m)
     # ------------------------------------------------------------------
 
-    def _straight_maneuver_cmd(self, s: MobileStraightState, t_sec: jax.Array) -> jax.Array:
-        """Piecewise trapezoidal straight-line command along +/-X, +/-Y, L-path, or diagonal.
+    def _straight_maneuver_cmd(
+        self,
+        s: MobileStraightState,
+        t_sec: jax.Array,
+        psi_cur: jax.Array | None = None,
+        bx_cur: jax.Array | None = None,
+        by_cur: jax.Array | None = None,
+    ) -> jax.Array:
+        """Piecewise 3-DoF body-frame base command supporting both v1 straight-line and v2 RSS maneuvers.
 
-        Strictly respects both 4-wheel polytope AND hard max_travel_m = 2.0 m travel bound.
+        Strictly respects both 4-wheel polytope AND hard max_travel_m radial bound.
         """
+        psi_use = s.base_psi if psi_cur is None else psi_cur
+        bx_use = s.base_x if bx_cur is None else bx_cur
+        by_use = s.base_y if by_cur is None else by_cur
+
         v = s.man_v_cruise
         a = jnp.maximum(s.man_accel, jnp.float32(0.25))
         dist = jnp.minimum(s.man_leg_dist, jnp.float32(self.max_travel_m - 0.05))
@@ -434,11 +467,11 @@ class MobileStraightJugglingEnv:
             return jnp.where((tau_leg >= 0.0) & (tau_leg <= t_leg), jnp.maximum(spd, 0.0), jnp.float32(0.0))
 
         t_mob = t_sec - s.man_t_start_s
-        # Optional ViabPlan-Line dead-time lead (~42.6 ms) in Stage 4
+        # Optional ViabPlan dead-time lead (~42.6 ms)
         t_eval = jnp.where(s.man_viabplan_mode, t_mob + jnp.float32(self.b["delay_vx_s"]), t_mob)
         active = (s.phase == jnp.int32(1)) & s.man_active & (t_eval >= 0.0)
 
-        # Pattern 0 (pure X), 1 (pure Y), 3 (diagonal): periodic out-and-back cycle = 2 * t_half
+        # Pattern 0 (straight / abrupt reversal) & base out-and-back cycle = 2 * t_half
         cycle2 = jnp.maximum(2.0 * t_half, 1e-3)
         tau2 = jnp.mod(jnp.maximum(t_eval, 0.0), cycle2)
         in_back2 = tau2 >= t_half
@@ -448,8 +481,7 @@ class MobileStraightJugglingEnv:
         vx_2 = spd2 * s.man_dir_x
         vy_2 = spd2 * s.man_dir_y
 
-        # Pattern 2 (L-corridor: +X leg -> +Y leg -> -Y leg -> -X leg, max hypot <= 2.0 m!)
-        # Each axis leg uses dist_l = min(dist, max_travel_m / sqrt(2) - 0.05) <= 1.36 m
+        # Pattern 2 (L-corridor / Sharp-Pivot: +X leg -> +Y leg -> -Y leg -> -X leg, max hypot <= max_travel_m)
         dist_l = jnp.minimum(dist, jnp.float32(self.max_travel_m / math.sqrt(2.0) - 0.05))
         t_ramp_l = jnp.minimum(t_ramp, jnp.sqrt(dist_l / a))
         v_eff_l = a * t_ramp_l
@@ -468,60 +500,136 @@ class MobileStraightJugglingEnv:
         vx_4 = jnp.where(seg_idx == 0, spd4 * s.man_dir_x, jnp.where(seg_idx == 3, -spd4 * s.man_dir_x, jnp.float32(0.0)))
         vy_4 = jnp.where(seg_idx == 1, spd4 * s.man_dir_y, jnp.where(seg_idx == 2, -spd4 * s.man_dir_y, jnp.float32(0.0)))
 
-        is_l = s.man_pattern == jnp.int32(2)
-        vx = jnp.where(active, jnp.where(is_l, vx_4, vx_2), jnp.float32(0.0))
-        vy = jnp.where(active, jnp.where(is_l, vy_4, vy_2), jnp.float32(0.0))
+        if not self.rss_v2_maneuvers:
+            is_l = s.man_pattern == jnp.int32(2)
+            vx_w = jnp.where(active, jnp.where(is_l, vx_4, vx_2), jnp.float32(0.0))
+            vy_w = jnp.where(active, jnp.where(is_l, vy_4, vy_2), jnp.float32(0.0))
+            wz = jnp.float32(0.0)
+        else:
+            # RSS v2 maneuvers:
+            #   0 = Tight/Sudden Abrupt Reversal (world X/Y/diag, wz = 0)
+            #   1 = Chicane / Doorway-Slalom (forward/back + orthogonal sinusoidal slalom + light yaw weave)
+            #   2 = Sharp-Pivot L-Corridor (X->Y with simultaneous +/-90 deg heading pivot)
+            #   3 = Spin-Reversal (world planar reversal + continuous oscillating yaw spin +/-110 deg)
+            w_cap = s.man_wz_max
+            # Smooth normalized trapezoid envelopes [0, 1] eliminate unphysical square-wave yaw jerk!
+            env_trap2 = jnp.clip(_trap_speed(tau_in2) / jnp.maximum(v_eff, jnp.float32(1e-4)), 0.0, 1.0)
+            env_trap4 = jnp.clip(spd4 / jnp.maximum(v_eff_l, jnp.float32(1e-4)), 0.0, 1.0)
+            # Chicane orthogonal slalom velocity perpendicular to (man_dir_x, man_dir_y) with C0-smooth yaw weave
+            phase_chic = jnp.float32(2.0 * math.pi) * tau_in2 / jnp.maximum(t_leg, jnp.float32(1.2))
+            v_lat = jnp.float32(0.55) * jnp.abs(spd2) * jnp.sin(phase_chic)
+            vx_chic = vx_2 - v_lat * s.man_dir_y
+            vy_chic = vy_2 + v_lat * s.man_dir_x
+            wz_chic = jnp.float32(0.35) * w_cap * jnp.sin(phase_chic) * env_trap2
 
-        # Hard 2.0 m radial boundary guard (prevents numerical drift beyond max_travel_m)
-        r_now = jnp.hypot(s.base_x, s.base_y)
-        outward_dot = s.base_x * vx + s.base_y * vy
+            # Sharp-Pivot smooth trapezoidal yaw during segments 1 & 2 (keeps heading cleanly inside +/-1.57 rad!)
+            yaw_piv_mag = jnp.sign(w_cap) * jnp.minimum(jnp.abs(w_cap), jnp.float32(1.57) / jnp.maximum(t_leg_l, jnp.float32(1.0)))
+            wz_piv = jnp.where(seg_idx == 1, yaw_piv_mag, jnp.where(seg_idx == 2, -yaw_piv_mag, jnp.float32(0.0))) * env_trap4
+
+            # Spin-Reversal: smooth trapezoidal oscillating yaw spin +/-1.8 rad synchronized to out-and-back cycle
+            yaw_spin_mag = jnp.sign(w_cap) * jnp.minimum(jnp.abs(w_cap), jnp.float32(1.80) / jnp.maximum(t_leg, jnp.float32(1.0)))
+            wz_spin = sgn2 * yaw_spin_mag * env_trap2
+
+            p = s.man_pattern
+            vx_w = jnp.where(p == 1, vx_chic, jnp.where(p == 2, vx_4, vx_2))
+            vy_w = jnp.where(p == 1, vy_chic, jnp.where(p == 2, vy_4, vy_2))
+            wz_raw = jnp.where(p == 1, wz_chic, jnp.where(p == 2, wz_piv, jnp.where(p == 3, wz_spin, jnp.float32(0.0))))
+            # Soft yaw range guard keeps base_yaw safely inside [-2.6, 2.6] rad (well inside MuJoCo +/-2pi)
+            wz_raw = jnp.where((psi_use > 2.4) & (wz_raw > 0.0), jnp.float32(0.0), wz_raw)
+            wz_raw = jnp.where((psi_use < -2.4) & (wz_raw < 0.0), jnp.float32(0.0), wz_raw)
+            vx_w = jnp.where(active, vx_w, jnp.float32(0.0))
+            vy_w = jnp.where(active, vy_w, jnp.float32(0.0))
+            wz = jnp.where(active, wz_raw, jnp.float32(0.0))
+
+        # Hard radial boundary guard in WORLD frame (prevents drift beyond max_travel_m)
+        r_now = jnp.hypot(bx_use, by_use)
+        outward_dot = bx_use * vx_w + by_use * vy_w
         at_edge = (r_now >= jnp.float32(self.max_travel_m - 0.02)) & (outward_dot > 0.0)
-        vx = jnp.where(at_edge, jnp.float32(0.0), vx)
-        vy = jnp.where(at_edge, jnp.float32(0.0), vy)
-        return self._clip_wheel_polytope(vx, vy, jnp.float32(0.0))
+        vx_w = jnp.where(at_edge, jnp.float32(0.0), vx_w)
+        vy_w = jnp.where(at_edge, jnp.float32(0.0), vy_w)
 
-    def _predict_future_base_xy(self, s: MobileStraightState, t_start_s: jax.Array, dt_horizon: jax.Array) -> tuple[jax.Array, jax.Array]:
-        """Integrate nominal FOPDT + delay over dt_horizon (8 substeps) for anticipatory launch planning."""
+        # Rotate desired world planar velocity into current body frame (exact identity when psi == 0!)
+        c_p, s_p = jnp.cos(psi_use), jnp.sin(psi_use)
+        vx_b = c_p * vx_w + s_p * vy_w
+        vy_b = -s_p * vx_w + c_p * vy_w
+        return self._clip_wheel_polytope(vx_b, vy_b, wz)
+
+    def _predict_future_base_xy_psi(
+        self, s: MobileStraightState, t_start_s: jax.Array, dt_horizon: jax.Array
+    ) -> tuple[jax.Array, jax.Array, jax.Array]:
+        """Integrate nominal 3-DoF FOPDT + delay over dt_horizon (8 exact-exp midpoint substeps) with exact R_z(psi)."""
         n_sub = 8
         h = jnp.maximum(dt_horizon, 0.0) / jnp.float32(n_sub)
+        h_safe = jnp.maximum(h, jnp.float32(1e-6))
         delay_s = jnp.float32(self.b["delay_vx_s"])
         tc_x = jnp.float32(self.b["tc_vx_s"])
         tc_y = jnp.float32(self.b["tc_vy_s"])
+        tc_w = jnp.float32(self.b["tc_wz_s"])
+        kx = (jnp.float32(1.0) - jnp.exp(-h / tc_x)) / h_safe
+        ky = (jnp.float32(1.0) - jnp.exp(-h / tc_y)) / h_safe
+        kw = (jnp.float32(1.0) - jnp.exp(-h / tc_w)) / h_safe
         gx = jnp.float32(self.b["gain_vx"])
         gy = jnp.float32(self.b["gain_vy"])
+        gw = jnp.float32(self.b["gain_wz"])
         a_acc_x = jnp.float32(self.b["a_acc_x_m_s2"])
         a_brk_x = jnp.float32(self.b["a_brake_x_m_s2"])
         a_acc_y = jnp.float32(self.b["a_acc_y_m_s2"])
         a_brk_y = jnp.float32(self.b["a_brake_y_m_s2"])
+        aw_acc = jnp.float32(self.alpha_acc_wz)
+        aw_brk = jnp.float32(self.alpha_brk_wz)
 
         def _fopdt(carry, i):
-            bx, by, vx, vy = carry
-            t_cmd = t_start_s + i.astype(jnp.float32) * h - delay_s
-            u = self._straight_maneuver_cmd(s, t_cmd)
-            dvx = jnp.clip((gx * u[0] - vx) / tc_x, -a_brk_x, a_acc_x)
-            dvy = jnp.clip((gy * u[1] - vy) / tc_y, -a_brk_y, a_acc_y)
+            bx, by, psi, vx, vy, wz = carry
+            t_cmd = t_start_s + (i.astype(jnp.float32) + jnp.float32(0.5)) * h - delay_s
+            u = self._straight_maneuver_cmd(s, t_cmd, psi_cur=psi, bx_cur=bx, by_cur=by)
+            dvx = jnp.clip((gx * u[0] - vx) * kx, -a_brk_x, a_acc_x)
+            dvy = jnp.clip((gy * u[1] - vy) * ky, -a_brk_y, a_acc_y)
+            dwz = jnp.clip((gw * u[2] - wz) * kw, -aw_brk, aw_acc)
             vx_n = vx + dvx * h
             vy_n = vy + dvy * h
-            bx_n = bx + 0.5 * (vx + vx_n) * h
-            by_n = by + 0.5 * (vy + vy_n) * h
-            return (bx_n, by_n, vx_n, vy_n), None
+            wz_n = wz + dwz * h
+            psi_mid = psi + jnp.float32(0.25) * (wz + wz_n) * h
+            vx_m = jnp.float32(0.5) * (vx + vx_n)
+            vy_m = jnp.float32(0.5) * (vy + vy_n)
+            cm, sm = jnp.cos(psi_mid), jnp.sin(psi_mid)
+            bx_n = bx + (cm * vx_m - sm * vy_m) * h
+            by_n = by + (sm * vx_m + cm * vy_m) * h
+            psi_n = psi + jnp.float32(0.5) * (wz + wz_n) * h
+            return (bx_n, by_n, psi_n, vx_n, vy_n, wz_n), None
 
-        (bx_f, by_f, _, _), _ = jax.lax.scan(
-            _fopdt, (s.base_x, s.base_y, s.base_vx, s.base_vy), jnp.arange(n_sub, dtype=jnp.int32)
+        (bx_f, by_f, psi_f, _, _, _), _ = jax.lax.scan(
+            _fopdt,
+            (s.base_x, s.base_y, s.base_psi, s.base_vx, s.base_vy, s.base_wz),
+            jnp.arange(n_sub, dtype=jnp.int32),
         )
-        return bx_f, by_f
+        return bx_f, by_f, psi_f
 
-    def _ballistic_intercept_body(self, p_b: jax.Array, v_b: jax.Array) -> tuple[jax.Array, jax.Array]:
-        z0 = p_b[2] - self.nom_site_pos[2] - jnp.float32(self.ball_radius + self.racket_half_thick)
-        vz = v_b[2]
+    def _ballistic_intercept_world_to_body(
+        self,
+        s: MobileStraightState,
+        p_ball_w: jax.Array,
+        v_ball_w: jax.Array,
+        t_now: jax.Array,
+    ) -> tuple[jax.Array, jax.Array, jax.Array]:
+        """Inertial world-frame ballistic flight projected into future predicted base pose (exact for wz != 0!)."""
+        z0 = p_ball_w[2] - self.nom_site_pos[2] - jnp.float32(self.ball_radius + self.racket_half_thick)
+        vz = v_ball_w[2]
         g = jnp.float32(self.gravity)
         disc = jnp.maximum(vz * vz + 2.0 * g * z0, 0.0)
         ttc = jnp.clip((vz + jnp.sqrt(disc)) / g, 0.0, 0.80)
-        sp = jnp.linalg.norm(v_b)
+        sp = jnp.linalg.norm(v_ball_w)
         drag_f = 1.0 / (1.0 + 0.5 * jnp.float32(self.nom_cd) * sp * ttc)
-        px = jnp.clip(p_b[0] + v_b[0] * ttc * drag_f, -0.22, 0.22)
-        py = jnp.clip(p_b[1] + v_b[1] * ttc * drag_f, -0.68, -0.28)
-        return jnp.array([px, py], dtype=jnp.float32), ttc
+        p_hit_w = jnp.array(
+            [p_ball_w[0] + v_ball_w[0] * ttc * drag_f, p_ball_w[1] + v_ball_w[1] * ttc * drag_f],
+            dtype=jnp.float32,
+        )
+        bx_k, by_k, psi_k = self._predict_future_base_xy_psi(s, t_now, ttc)
+        ck, sk = jnp.cos(psi_k), jnp.sin(psi_k)
+        dx = p_hit_w[0] - bx_k
+        dy = p_hit_w[1] - by_k
+        px = jnp.clip(ck * dx + sk * dy, -0.22, 0.22)
+        py = jnp.clip(-sk * dx + ck * dy, -0.68, -0.28)
+        return jnp.array([px, py], dtype=jnp.float32), p_hit_w, ttc
 
     def _desired_launch_vel_body(
         self,
@@ -531,34 +639,63 @@ class MobileStraightJugglingEnv:
         target_next_xy: jax.Array,
         target_T: jax.Array,
     ) -> jax.Array:
-        """Exact anticipatory world launch velocity expressed in current base frame."""
-        T = jnp.maximum(target_T, 0.34)
+        """Exact anticipatory world launch velocity expressed in current base frame (V_3D-viable for rss_v2)."""
+        T = jnp.maximum(target_T, 0.32)
         t_now = s.step_idx.astype(jnp.float32) * jnp.float32(self.dt)
-        bx_k, by_k = self._predict_future_base_xy(s, t_now, ttc)
-        bx_1, by_1 = self._predict_future_base_xy(s, t_now, ttc + T)
-        p_hit_wx = bx_k + p_hit_xy[0]
-        p_hit_wy = by_k + p_hit_xy[1]
-        p_next_wx = bx_1 + target_next_xy[0]
-        p_next_wy = by_1 + target_next_xy[1]
-        vx_des = (p_next_wx - p_hit_wx) / T
-        vy_des = (p_next_wy - p_hit_wy) / T
-        vz_des = 0.5 * jnp.float32(self.gravity) * T
-        sp = jnp.sqrt(vx_des * vx_des + vy_des * vy_des + vz_des * vz_des + 1e-8)
+        bx_k, by_k, psi_k = self._predict_future_base_xy_psi(s, t_now, ttc)
+        bx_1, by_1, psi_1 = self._predict_future_base_xy_psi(s, t_now, ttc + T)
+        ck, sk = jnp.cos(psi_k), jnp.sin(psi_k)
+        c1, s1 = jnp.cos(psi_1), jnp.sin(psi_1)
+        p_hit_wx = bx_k + ck * p_hit_xy[0] - sk * p_hit_xy[1]
+        p_hit_wy = by_k + sk * p_hit_xy[0] + ck * p_hit_xy[1]
+        p_next_wx = bx_1 + c1 * target_next_xy[0] - s1 * target_next_xy[1]
+        p_next_wy = by_1 + s1 * target_next_xy[0] + c1 * target_next_xy[1]
+        vx_w = (p_next_wx - p_hit_wx) / T
+        vy_w = (p_next_wy - p_hit_wy) / T
+        vz_w = 0.5 * jnp.float32(self.gravity) * T
+        if self.rss_v2_maneuvers:
+            # Project relative lateral launch impulse inside physically viable V_3D tilt cone (~14.5 deg <= 16 deg CBF!)
+            u_k = self._straight_maneuver_cmd(
+                s, t_now + ttc - jnp.float32(self.b["delay_vx_s"]), psi_cur=psi_k, bx_cur=bx_k, by_cur=by_k
+            )
+            v_pad_bx = u_k[0] - u_k[2] * p_hit_xy[1]
+            v_pad_by = u_k[1] + u_k[2] * p_hit_xy[0]
+            v_pad_wx = ck * v_pad_bx - sk * v_pad_by
+            v_pad_wy = sk * v_pad_bx + ck * v_pad_by
+            dv_wx = vx_w - v_pad_wx
+            dv_wy = vy_w - v_pad_wy
+            dv_mag = jnp.hypot(dv_wx, dv_wy)
+            # Specular reflection yields |dv_xy| ~= 2*tan(theta)*vz_w -> 0.46*vz_w (~13 deg tilt inside 18 deg CBF)
+            dv_cap = jnp.float32(0.46) * vz_w
+            scale = jnp.minimum(jnp.float32(1.0), dv_cap / jnp.maximum(dv_mag, jnp.float32(1e-6)))
+            vx_w = v_pad_wx + dv_wx * scale
+            vy_w = v_pad_wy + dv_wy * scale
+        sp = jnp.sqrt(vx_w * vx_w + vy_w * vy_w + vz_w * vz_w + 1e-8)
         cd = jnp.float32(self.nom_cd)
-        return jnp.array(
+        v_w = jnp.array(
             [
-                vx_des * (1.0 + 0.45 * cd * sp * T),
-                vy_des * (1.0 + 0.45 * cd * sp * T),
-                vz_des * (1.0 + 0.22 * cd * sp * T),
+                vx_w * (1.0 + 0.45 * cd * sp * T),
+                vy_w * (1.0 + 0.45 * cd * sp * T),
+                vz_w * (1.0 + 0.22 * cd * sp * T),
             ],
             dtype=jnp.float32,
         )
+        # Express in current base heading s.base_psi (reduces identically to v1 when psi == 0!)
+        return self._world_to_body_vec(v_w, s.base_psi)
 
     # ------------------------------------------------------------------
     # DR Sampling & Per-Env MJX Model Patching
     # ------------------------------------------------------------------
 
-    def _sample_dr(self, rng: jax.Array, dr_scale: jax.Array, lane: jax.Array, mobile_prob: jax.Array) -> DRParams:
+    def _sample_dr(
+        self,
+        rng: jax.Array,
+        dr_scale: jax.Array,
+        lane: jax.Array,
+        mobile_prob: jax.Array,
+        sway_max: jax.Array,
+        wheel_slip_scale: jax.Array,
+    ) -> DRParams:
         u = jax.random.uniform(rng, (36,), dtype=jnp.float32)
         # Stratified anchor layout (V325 r6 / 2arms Pareto recipe):
         # 10% clean stationary anchor, 10% DR stationary anchor, 80% mobile (when mobile_prob > 0).
@@ -629,7 +766,7 @@ class MobileStraightJugglingEnv:
         delay_delta = jnp.rint((u[16] * 2.0 - 1.0) * 2.0 * s_eff).astype(jnp.int32)
         base_delay_steps = jnp.clip(jnp.int32(nom_base_delay) + delay_delta, 6, 12)
         base_tc_scale = 1.0 + (u[17] * 2.0 - 1.0) * 0.20 * s_eff
-        sway_scale = 1.0 + (u[18] * 1.4 - 0.4) * s_eff  # [0.6, 2.0] when s_eff=1
+        sway_scale = 1.0 + (u[18] * (sway_max - jnp.float32(0.6)) - jnp.float32(0.4)) * s_eff
         max_floor_rad = jnp.float32(math.radians(float(self.t.get("dr_floor_tilt_max_deg", 1.5)))) * s_eff
         floor_tilt = jnp.array([(u[19] * 2.0 - 1.0) * max_floor_rad, (u[20] * 2.0 - 1.0) * max_floor_rad], dtype=jnp.float32)
 
@@ -648,11 +785,15 @@ class MobileStraightJugglingEnv:
         odom_scale = 1.0 + (u[25] * 2.0 - 1.0) * 0.05 * s_eff
         odom_lag_steps = jnp.clip(jnp.rint(u[26] * 4.0 * s_eff).astype(jnp.int32), 0, 4)
 
-        # Brief mid-episode Mocap occlusion (80..150 ms) in ~25% of full-DR episodes
-        do_occ = (s_eff >= 0.75) & (u[27] < 0.25)
+        # Brief mid-episode Mocap occlusion (80..dr_max_occlusion_steps*5 ms) in ~25% of full-DR episodes
+        do_occ = (s_eff >= 0.70) & (u[27] < 0.25)
         occ_start = jnp.where(do_occ, jnp.int32(1200) + jnp.rint(u[28] * 6000.0).astype(jnp.int32), jnp.int32(999999))
-        occ_len = jnp.int32(16) + jnp.rint(u[29] * 14.0).astype(jnp.int32)  # 80..150 ms
+        occ_span = float(max(self.dr_max_occlusion_steps - 16, 1))
+        occ_len = jnp.int32(16) + jnp.rint(u[29] * occ_span).astype(jnp.int32)
         occ_end = occ_start + occ_len
+
+        # Abrupt-reversal omni-wheel slip DR (unobserved by wheel odometry!)
+        wheel_slip = u[30] * wheel_slip_scale * s_eff
 
         return DRParams(
             is_stationary_anchor=is_stationary_anchor,
@@ -682,6 +823,7 @@ class MobileStraightJugglingEnv:
             odom_lag_steps=odom_lag_steps,
             occ_start_step=occ_start,
             occ_end_step=occ_end,
+            wheel_slip=wheel_slip,
         )
 
     def _patch_model(self, dr: DRParams):
@@ -717,18 +859,17 @@ class MobileStraightJugglingEnv:
         # Delayed/noisy Odom base twist (exactly what mx_robot_state provides on real MOZ1!)
         v_base_obs = s.odom_vel_ring[s.dr.odom_lag_steps]
 
-        # Upper ViabPlan-Line desired launch velocity using causal delayed ball position (zero noisy finite-diff!)
+        # Upper ViabPlan desired launch velocity using exact elapsed measurement span over held 90.9 Hz frames!
+        # Matches MobileStraightDeploymentController (k_span=5 -> 22-33 ms span, zero alternating-tick flicker!).
         p_latest_b = p_hist_b[0]
-        dt_span = jnp.maximum(s.age_hist[3] - s.age_hist[0], jnp.float32(0.015))
-        # p_hist_b is in the CURRENT base frame, so (p_hist_b[0] - p_hist_b[3]) / dt_span is WORLD velocity (in body heading).
-        # Subtract observed base velocity to obtain base-relative velocity matching step()'s _ballistic_intercept_body.
-        v_proxy_w_b = jnp.where(
-            s.age_hist[3] > s.age_hist[0] + 1e-4,
-            jnp.clip((p_hist_b[0] - p_hist_b[3]) / dt_span, -4.0, 4.0),
+        dt_span_exact = jnp.float32(5.0 * self.dt) + s.age_hist[5] - s.age_hist[0]
+        v_proxy_w = jnp.where(
+            dt_span_exact >= jnp.float32(0.008),
+            jnp.clip((s.ball_hist_world[0] - s.ball_hist_world[5]) / jnp.maximum(dt_span_exact, jnp.float32(0.010)), -4.0, 4.0),
             jnp.zeros(3, dtype=jnp.float32),
         )
-        v_proxy_rel_b = v_proxy_w_b - jnp.array([v_base_obs[0], v_base_obs[1], 0.0], dtype=jnp.float32)
-        p_hit_xy, ttc = self._ballistic_intercept_body(p_latest_b, v_proxy_rel_b)
+        t_now_obs = s.step_idx.astype(jnp.float32) * jnp.float32(self.dt)
+        p_hit_xy, _, ttc = self._ballistic_intercept_world_to_body(s, s.ball_hist_world[0], v_proxy_w, t_now_obs)
         sched_idx_obs = jnp.clip(s.flight_id, 0, self.startup_apex_sched.shape[0] - 1)
         guided_apex_obs = self.startup_apex_sched[sched_idx_obs]
         guided_vz_obs = jnp.sqrt(2.0 * jnp.float32(self.gravity) * jnp.maximum(guided_apex_obs - self.placed_ball_pos[2], 0.08))
@@ -784,12 +925,21 @@ class MobileStraightJugglingEnv:
             ]
         )  # Total = 31
 
-        # 32-D privileged state for Critic
+        # 32-D privileged state for Critic (exact rotating-frame relative velocity v_rel = R^T v_w - v_b - omega x p_b!)
         p_ball_true_b = self._world_to_body_pos(d.qpos[self.ball_q : self.ball_q + 3], bx, by, psi)
         v_ball_true_b = self._world_to_body_vec(d.qvel[self.ball_dq : self.ball_dq + 3], psi) - jnp.array(
-            [s.base_vx, s.base_vy, 0.0], dtype=jnp.float32
+            [s.base_vx - s.base_wz * p_ball_true_b[1], s.base_vy + s.base_wz * p_ball_true_b[0], 0.0],
+            dtype=jnp.float32,
         )
         spin_true_b = self._world_to_body_vec(d.qvel[self.ball_dq + 3 : self.ball_dq + 6], psi) / jnp.float32(50.0)
+        # Rotate static world disturbances into current body heading psi (matches phys_id_target & exact identity at psi=0!)
+        cp_o, sp_o = jnp.cos(psi), jnp.sin(psi)
+        aero_bx = cp_o * s.dr.aero_acc_xy[0] + sp_o * s.dr.aero_acc_xy[1]
+        aero_by = -sp_o * s.dr.aero_acc_xy[0] + cp_o * s.dr.aero_acc_xy[1]
+        ft_bx = cp_o * s.dr.floor_tilt[0] + sp_o * s.dr.floor_tilt[1]
+        ft_by = -sp_o * s.dr.floor_tilt[0] + cp_o * s.dr.floor_tilt[1]
+        bias_bx = cp_o * s.dr.ball_bias[0] + sp_o * s.dr.ball_bias[1]
+        bias_by = -sp_o * s.dr.ball_bias[0] + cp_o * s.dr.ball_bias[1]
         rem_s = jnp.clip((s.max_steps - s.step_idx).astype(jnp.float32) * jnp.float32(self.dt) / jnp.float32(10.0), 0.0, 1.0)
         priv = jnp.concatenate(
             [
@@ -810,12 +960,12 @@ class MobileStraightJugglingEnv:
                         s.dr.mount_pitch / math.radians(5.0),
                         (s.dr.contact_damp - self.nom_damp) / 0.08,
                         (s.dr.pair_friction[0] - self.nom_friction[0]) / 0.30,
-                        s.dr.aero_acc_xy[0],
-                        s.dr.aero_acc_xy[1],
-                        s.dr.floor_tilt[0] / 0.05,
-                        s.dr.floor_tilt[1] / 0.05,
-                        s.dr.ball_bias[0] / 0.005,
-                        s.dr.ball_bias[1] / 0.005,
+                        aero_bx,
+                        aero_by,
+                        ft_bx / 0.05,
+                        ft_by / 0.05,
+                        bias_bx / 0.005,
+                        bias_by / 0.005,
                         s.dr.ball_bias[2] / 0.015,
                         rem_s,
                         s.stable_streak.astype(jnp.float32) / float(self.stable_hits_req),
@@ -849,11 +999,15 @@ class MobileStraightJugglingEnv:
         dr_scale = self.stage_dr_scale[stage]
         v_max = self.stage_v_max[stage]
         a_max = self.stage_a_max[stage]
+        wz_max = self.stage_wz_max[stage]
+        abrupt_prob = self.stage_abrupt_prob[stage]
+        wheel_slip_scale = self.stage_wheel_slip[stage]
+        sway_max = self.stage_sway_max[stage]
         mobile_prob = self.stage_mobile_prob[stage]
         max_steps = self.stage_episode_steps[stage]
         viabplan_mode = self.stage_viabplan[stage]
 
-        dr = self._sample_dr(k_dr, dr_scale, lane, mobile_prob)
+        dr = self._sample_dr(k_dr, dr_scale, lane, mobile_prob, sway_max, wheel_slip_scale)
         step_model = self._patch_model(dr)
 
         # Arm starts at verified right_prepare_rad (tiny perturbation only with DR)
@@ -907,35 +1061,52 @@ class MobileStraightJugglingEnv:
         cov_warm = jnp.broadcast_to(self.p_warm_cov[None, :, :], rmp.target_covariance.shape)
         rmp = rmp._replace(target_covariance=cov_warm)
 
-        # Sample +/-X, +/-Y, L-corridor, or diagonal straight-line maneuver within max_travel_m = 2.0 m
-        um = jax.random.uniform(k_man, (10,), dtype=jnp.float32)
+        # Sample maneuver pattern & parameters (v1 straight-line or v2 RSS 3-DoF agile/abrupt/chicane/pivot/spin)
+        um = jax.random.uniform(k_man, (12,), dtype=jnp.float32)
         man_active = (~dr.is_stationary_anchor) & (um[0] < mobile_prob) & (v_max > 0.01)
-        # 35% pure X, 35% pure Y, 20% L-corridor (X then Y), 10% diagonal straight line
-        man_pattern = jnp.where(
-            um[1] < 0.35,
-            jnp.int32(0),
-            jnp.where(um[1] < 0.70, jnp.int32(1), jnp.where(um[1] < 0.90, jnp.int32(2), jnp.int32(3))),
-        )
         sx = jnp.where(um[2] < 0.5, jnp.float32(1.0), jnp.float32(-1.0))
         sy = jnp.where(um[3] < 0.5, jnp.float32(1.0), jnp.float32(-1.0))
         diag_ang = um[4] * jnp.float32(2.0 * math.pi)
-        man_dir_x = jnp.where(
-            man_pattern == 0,
-            sx,
-            jnp.where(man_pattern == 1, jnp.float32(0.0), jnp.where(man_pattern == 2, sx, jnp.cos(diag_ang))),
-        )
-        man_dir_y = jnp.where(
-            man_pattern == 0,
-            jnp.float32(0.0),
-            jnp.where(man_pattern == 1, sy, jnp.where(man_pattern == 2, sy, jnp.sin(diag_ang))),
-        )
-        v_lo = jnp.minimum(jnp.float32(0.08), v_max)
+        if not self.rss_v2_maneuvers:
+            # v1: 35% pure X, 35% pure Y, 20% L-corridor, 10% diagonal
+            man_pattern = jnp.where(
+                um[1] < 0.35,
+                jnp.int32(0),
+                jnp.where(um[1] < 0.70, jnp.int32(1), jnp.where(um[1] < 0.90, jnp.int32(2), jnp.int32(3))),
+            )
+            man_dir_x = jnp.where(
+                man_pattern == 0,
+                sx,
+                jnp.where(man_pattern == 1, jnp.float32(0.0), jnp.where(man_pattern == 2, sx, jnp.cos(diag_ang))),
+            )
+            man_dir_y = jnp.where(
+                man_pattern == 0,
+                jnp.float32(0.0),
+                jnp.where(man_pattern == 1, sy, jnp.where(man_pattern == 2, sy, jnp.sin(diag_ang))),
+            )
+            man_pause_s = jnp.float32(0.35) + um[8] * jnp.float32(1.05)
+            man_wz_max = jnp.float32(0.0)
+        else:
+            # v2 RSS: 25% Tight/Sudden Abrupt Reversal, 25% Chicane/Doorway-Slalom, 25% Sharp-Pivot L, 25% Spin-Reversal
+            man_pattern = jnp.clip(jnp.floor(um[1] * 4.0).astype(jnp.int32), 0, 3)
+            # For patterns 0, 1, 3 allow pure X (40%), pure Y (40%), or arbitrary angle (20%)
+            ax_sel = um[9]
+            dx_axis = jnp.where(ax_sel < 0.40, sx, jnp.where(ax_sel < 0.80, jnp.float32(0.0), jnp.cos(diag_ang)))
+            dy_axis = jnp.where(ax_sel < 0.40, jnp.float32(0.0), jnp.where(ax_sel < 0.80, sy, jnp.sin(diag_ang)))
+            man_dir_x = jnp.where(man_pattern == 2, sx, dx_axis)
+            man_dir_y = jnp.where(man_pattern == 2, sy, dy_axis)
+            # Zero-pause abrupt reversals with probability abrupt_prob!
+            is_abrupt = um[10] < abrupt_prob
+            man_pause_s = jnp.where(is_abrupt, jnp.float32(0.0), jnp.float32(0.15) + um[8] * jnp.float32(0.55))
+            w_lo = jnp.minimum(jnp.float32(0.20), wz_max)
+            man_wz_max = jnp.where(wz_max > 0.01, (w_lo + um[11] * jnp.maximum(wz_max - w_lo, 0.0)) * sx, jnp.float32(0.0))
+
+        v_lo = jnp.minimum(jnp.float32(0.12 if self.rss_v2_maneuvers else 0.08), v_max)
         man_v_cruise = v_lo + um[5] * jnp.maximum(v_max - v_lo, 0.0)
-        a_lo = jnp.minimum(jnp.float32(0.35), a_max)
+        a_lo = jnp.minimum(jnp.float32(0.80 if self.rss_v2_maneuvers else 0.35), a_max)
         man_accel = a_lo + um[6] * jnp.maximum(a_max - a_lo, 0.0)
-        # Leg length uniformly in [0.75, max_travel_m] (always <= 2.0 m)
+        # Leg length uniformly in [0.75, max_travel_m] (always <= max_travel_m)
         man_leg_dist = jnp.float32(0.75) + um[7] * jnp.maximum(jnp.float32(self.max_travel_m - 0.75), 0.1)
-        man_pause_s = jnp.float32(0.35) + um[8] * jnp.float32(1.05)
 
         # Initial ballistic target = nominal stationary center
         target_next_xy = self.nom_site_pos[:2]
@@ -1015,6 +1186,7 @@ class MobileStraightJugglingEnv:
             ep_return=jnp.float32(0.0),
             rng=k_next,
             ep_max_travel_m=jnp.float32(0.0),
+            man_wz_max=man_wz_max,
         )
         _, _, h0 = self.observe(state)
         return state._replace(hist_buf=jnp.tile(h0[None, :], (HIST_LEN, 1)))
@@ -1111,7 +1283,7 @@ class MobileStraightJugglingEnv:
             return_history=True,
         )
 
-        # 3. Advance calibrated omnidirectional base with TRUE 42.6 ms pure delay ring + FOPDT + 2.2 Hz sway
+        # 3. Advance calibrated 3-DoF omnidirectional base with TRUE 42.6 ms delay ring + FOPDT + wheel slip + 2.2 Hz sway
         t_now = s.step_idx.astype(jnp.float32) * dt
         u_raw = self._straight_maneuver_cmd(s, t_now)
         base_cmd_ring_n = jnp.concatenate([u_raw[None, :], s.base_cmd_ring[:-1]], axis=0)
@@ -1119,31 +1291,57 @@ class MobileStraightJugglingEnv:
 
         tc_x = jnp.float32(self.b["tc_vx_s"]) * s.dr.base_tc_scale
         tc_y = jnp.float32(self.b["tc_vy_s"]) * s.dr.base_tc_scale
+        tc_w = jnp.float32(self.b["tc_wz_s"]) * s.dr.base_tc_scale
         dvx = jnp.clip((jnp.float32(self.b["gain_vx"]) * u_delayed[0] - s.base_vx) / tc_x, -jnp.float32(self.b["a_brake_x_m_s2"]), jnp.float32(self.b["a_acc_x_m_s2"]))
         dvy = jnp.clip((jnp.float32(self.b["gain_vy"]) * u_delayed[1] - s.base_vy) / tc_y, -jnp.float32(self.b["a_brake_y_m_s2"]), jnp.float32(self.b["a_acc_y_m_s2"]))
-        vx_n = s.base_vx + dvx * dt
-        vy_n = s.base_vy + dvy * dt
-        bx_n = s.base_x + 0.5 * (s.base_vx + vx_n) * dt
-        by_n = s.base_y + 0.5 * (s.base_vy + vy_n) * dt
-        psi_n = s.base_psi
+        dwz = jnp.clip((jnp.float32(self.b["gain_wz"]) * u_delayed[2] - s.base_wz) / tc_w, -jnp.float32(self.alpha_brk_wz), jnp.float32(self.alpha_acc_wz))
+        # High-acceleration omni-wheel traction slip (scales acceleration transfer & biases wheel odom, never 200 Hz velocity drag!)
+        slip_trig = jnp.clip((jnp.hypot(dvx, dvy) + jnp.float32(0.35) * jnp.abs(dwz) - jnp.float32(0.55)) / jnp.float32(1.40), 0.0, 1.0)
+        slip_frac = s.dr.wheel_slip * slip_trig
+        dvx_gnd = dvx * (jnp.float32(1.0) - slip_frac) - jnp.float32(0.25) * slip_frac * dvy
+        dvy_gnd = dvy * (jnp.float32(1.0) - slip_frac) + jnp.float32(0.25) * slip_frac * dvx
+        dwz_gnd = dwz * (jnp.float32(1.0) - jnp.float32(0.70) * slip_frac)
+        vx_n = s.base_vx + dvx_gnd * dt
+        vy_n = s.base_vy + dvy_gnd * dt
+        wz_n = s.base_wz + dwz_gnd * dt
 
-        # 2.2 Hz 2nd-order chassis sway excited by base linear accel + static floor tilt
+        psi_mid = s.base_psi + jnp.float32(0.5) * (s.base_wz + wz_n) * dt
+        vx_mid = jnp.float32(0.5) * (s.base_vx + vx_n)
+        vy_mid = jnp.float32(0.5) * (s.base_vy + vy_n)
+        cm, sm = jnp.cos(psi_mid), jnp.sin(psi_mid)
+        bx_n = s.base_x + (cm * vx_mid - sm * vy_mid) * dt
+        by_n = s.base_y + (sm * vx_mid + cm * vy_mid) * dt
+        psi_n = s.base_psi + jnp.float32(0.5) * (s.base_wz + wz_n) * dt
+
+        # 2.2 Hz 2nd-order chassis sway excited by planar + yaw ground accel + static floor tilt
         wn = jnp.float32(2.0 * math.pi * float(self.b["sway_freq_hz"]))
         zeta = jnp.float32(self.b["sway_damping_ratio"])
         k_sw = jnp.float32(math.radians(float(self.b["sway_gain_deg_per_mps2"]))) * s.dr.sway_scale
-        u_sw = jnp.array([-k_sw * dvy, k_sw * dvx], dtype=jnp.float32)
+        k_sw_w = jnp.float32(math.radians(self.sway_gain_yaw_deg)) * s.dr.sway_scale
+        u_sw = jnp.array([-k_sw * dvy_gnd - k_sw_w * dwz_gnd, k_sw * dvx_gnd + jnp.float32(0.6) * k_sw_w * dwz_gnd], dtype=jnp.float32)
         sw_acc = wn * wn * (u_sw - s.sway_ang) - 2.0 * zeta * wn * s.sway_vel
         sw_vel_n = s.sway_vel + sw_acc * dt
-        sw_ang_n = jnp.clip(s.sway_ang + sw_vel_n * dt, -0.05, 0.05)
-        total_tilt = sw_ang_n + s.dr.floor_tilt
+        sw_ang_n = jnp.clip(s.sway_ang + sw_vel_n * dt, -0.07, 0.07)
+        # Rotate body-frame chassis sway into world-frame (base_roll, base_pitch precede base_yaw in XML!)
+        c_p0, s_p0 = jnp.cos(s.base_psi), jnp.sin(s.base_psi)
+        c_p1, s_p1 = jnp.cos(psi_n), jnp.sin(psi_n)
+        sw0_w = jnp.array([c_p0 * s.sway_ang[0] - s_p0 * s.sway_ang[1], s_p0 * s.sway_ang[0] + c_p0 * s.sway_ang[1]], dtype=jnp.float32)
+        sw1_w = jnp.array([c_p1 * sw_ang_n[0] - s_p1 * sw_ang_n[1], s_p1 * sw_ang_n[0] + c_p1 * sw_ang_n[1]], dtype=jnp.float32)
+        total_tilt = sw1_w + s.dr.floor_tilt
 
-        # Odom base velocity buffer with scale error + light noise
+        # Odom base velocity buffer sees wheel-spin overshoot during slip + scale error + light noise
         ko_v, ko_p, ko_occ = jax.random.split(k_obs, 3)
-        v_odom_now = jnp.array([vx_n * s.dr.odom_scale, vy_n * s.dr.odom_scale, 0.0], dtype=jnp.float32) + jax.random.normal(ko_v, (3,)) * jnp.float32(0.005)
+        vx_odom = vx_n + slip_frac * (jnp.float32(self.b["gain_vx"]) * u_delayed[0] - vx_n)
+        vy_odom = vy_n + slip_frac * (jnp.float32(self.b["gain_vy"]) * u_delayed[1] - vy_n)
+        wz_odom = wz_n + jnp.float32(0.70) * slip_frac * (jnp.float32(self.b["gain_wz"]) * u_delayed[2] - wz_n)
+        v_odom_now = jnp.array(
+            [vx_odom * s.dr.odom_scale, vy_odom * s.dr.odom_scale, wz_odom * s.dr.odom_scale],
+            dtype=jnp.float32,
+        ) + jax.random.normal(ko_v, (3,)) * jnp.array([0.005, 0.005, 0.008], dtype=jnp.float32)
         odom_vel_ring_n = jnp.concatenate([v_odom_now[None, :], s.odom_vel_ring[:-1]], axis=0)
 
         # 4. Step 1 kHz MuJoCo-MJX (5 substeps) with servo VFF, aerodynamic drag, & native contact hysteresis
-        base_ctrl_start = jnp.array([s.base_x, s.base_y, s.sway_ang[0] + s.dr.floor_tilt[0], s.sway_ang[1] + s.dr.floor_tilt[1], s.base_psi], dtype=jnp.float32)
+        base_ctrl_start = jnp.array([s.base_x, s.base_y, sw0_w[0] + s.dr.floor_tilt[0], sw0_w[1] + s.dr.floor_tilt[1], s.base_psi], dtype=jnp.float32)
         base_ctrl_end = jnp.array([bx_n, by_n, total_tilt[0], total_tilt[1], psi_n], dtype=jnp.float32)
         aero_f = jnp.array([self.ball_mass * s.dr.aero_acc_xy[0], self.ball_mass * s.dr.aero_acc_xy[1], 0.0], dtype=jnp.float32)
 
@@ -1323,8 +1521,15 @@ class MobileStraightJugglingEnv:
         guided_apex = self.startup_apex_sched[sched_idx]
 
         # Stationary stability streak (after first 3 transition launches, require 5 consecutive in-band hits within 38 mm)
-        in_band = (apex_sub_max >= self.apex_band[0]) & (apex_sub_max <= self.apex_band[1])
-        good_stable_hit = valid_catch & (s.phase == jnp.int32(0)) & (s.flight_id >= jnp.int32(4)) & in_band & (impact_ecc <= jnp.float32(0.038))
+        in_band_p0 = (apex_sub_max >= self.apex_band[0]) & (apex_sub_max <= self.apex_band[1])
+        if self.wide_period_apex_mode:
+            in_band_p1 = (jnp.abs(prev_flight_s - s.hit_target_T) <= jnp.float32(0.065)) & (
+                apex_sub_max <= jnp.float32(self.t["ball_ceiling_m"]) - jnp.float32(0.05)
+            )
+            in_band = jnp.where(s.phase == jnp.int32(0), in_band_p0, in_band_p1)
+        else:
+            in_band = in_band_p0
+        good_stable_hit = valid_catch & (s.phase == jnp.int32(0)) & (s.flight_id >= jnp.int32(4)) & in_band_p0 & (impact_ecc <= jnp.float32(0.038))
         bad_stable_hit = valid_catch & (s.phase == jnp.int32(0)) & (s.flight_id >= jnp.int32(4)) & (~good_stable_hit)
         stable_streak_n = jnp.where(
             good_stable_hit,
@@ -1363,19 +1568,31 @@ class MobileStraightJugglingEnv:
         dip_excess = jnp.maximum(self.nom_site_pos[2] - p_pad_b[2] - jnp.float32(0.015), 0.0) / jnp.float32(0.025)
         r_prelaunch_dip = jnp.where(prelaunch, -dt * jnp.float32(self.r["startup_prelaunch_dip_cost_per_s"]) * (dip_excess ** 2), jnp.float32(0.0))
 
-        # ---- Dense Ballistic Intercept Guidance (helps fast learning from scratch; dominated by hit rewards) ----
-        p_hit_true_xy, ttc_true = self._ballistic_intercept_body(p_ball_b, v_ball_b)
-        state_next_b = s._replace(base_x=bx_n, base_y=by_n, base_vx=vx_n, base_vy=vy_n, step_idx=step_n, phase=phase_n, man_t_start_s=man_t_start_n)
+        # ---- Dense Ballistic Intercept Guidance (exact inertial world-to-future-body for wz != 0!) ----
+        state_next_b = s._replace(
+            base_x=bx_n,
+            base_y=by_n,
+            base_psi=psi_n,
+            base_vx=vx_n,
+            base_vy=vy_n,
+            base_wz=wz_n,
+            step_idx=step_n,
+            phase=phase_n,
+            man_t_start_s=man_t_start_n,
+        )
+        p_hit_true_xy, _, ttc_true = self._ballistic_intercept_world_to_body(state_next_b, p_ball_w, v_ball_w, t_next)
         # Exact desired launch velocity for the bounce that JUST departed (ttc=0, starting at p_ball_b[:2]).
-        # (Do NOT use _ballistic_intercept_body on upward post-bounce velocity, which would jump to the NEXT bounce!)
         sched_idx_dep = jnp.clip(flight_id_n - jnp.int32(1), 0, self.startup_apex_sched.shape[0] - 1)
         guided_apex_dep = self.startup_apex_sched[sched_idx_dep]
         v_out_des_depart = self._desired_launch_vel_body(
             state_next_b, p_ball_b[:2], jnp.float32(0.0), s.target_next_xy, s.target_T
         )
+        guided_vz_dep = jnp.sqrt(2.0 * self.gravity * jnp.maximum(guided_apex_dep - self.placed_ball_pos[2], 0.10))
+        guided_T_dep = jnp.maximum(2.0 * guided_vz_dep / jnp.float32(self.gravity), jnp.float32(0.32))
+        v_p0_center_xy = jnp.clip((self.nom_site_pos[:2] - p_ball_b[:2]) / guided_T_dep, -0.45, 0.45)
         v_out_des_depart = jnp.where(
             phase_n == jnp.int32(0),
-            jnp.array([0.0, 0.0, jnp.sqrt(2.0 * self.gravity * jnp.maximum(guided_apex_dep - self.placed_ball_pos[2], 0.10))], dtype=jnp.float32),
+            jnp.array([v_p0_center_xy[0], v_p0_center_xy[1], guided_vz_dep], dtype=jnp.float32),
             v_out_des_depart,
         )
 
@@ -1416,10 +1633,11 @@ class MobileStraightJugglingEnv:
         vout_step_n = jnp.where(valid_depart, step_n + jnp.int32(5), s.vout_check_step)
         do_vout = pending_n & (step_n == vout_step_n)
         pending_n = jnp.where(do_vout, jnp.bool_(False), pending_n)
-        # Back-propagate 25 ms gravity/aero to true departure velocity in body frame
+        # Back-propagate 25 ms gravity/aero to true departure velocity in body frame (rotating world aero cleanly!)
         v_dep_w = v_ball_w + jnp.array([-s.dr.aero_acc_xy[0] * 0.025, -s.dr.aero_acc_xy[1] * 0.025, self.gravity * 0.025], dtype=jnp.float32)
         v_dep_b = self._world_to_body_vec(v_dep_w, psi_n)
-        aero_comp = jnp.array([-0.5 * s.dr.aero_acc_xy[0] * s.hit_target_T, -0.5 * s.dr.aero_acc_xy[1] * s.hit_target_T, 0.0], dtype=jnp.float32)
+        aero_comp_w = jnp.array([-0.5 * s.dr.aero_acc_xy[0] * s.hit_target_T, -0.5 * s.dr.aero_acc_xy[1] * s.hit_target_T, 0.0], dtype=jnp.float32)
+        aero_comp = self._world_to_body_vec(aero_comp_w, psi_n)
         dv_out = v_dep_b - (s.hit_vout_des_body + aero_comp)
         vout_err = jnp.sqrt(dv_out[0] ** 2 + dv_out[1] ** 2 + (1.05 * dv_out[2]) ** 2 + 1e-10)
         good_up = v_dep_b[2] > jnp.float32(1.10)
@@ -1439,8 +1657,9 @@ class MobileStraightJugglingEnv:
         ang_spd = jnp.linalg.norm(v_pad_ang_b)
         ang_excess = jnp.maximum(ang_spd - jnp.float32(0.15), 0.0) / jnp.float32(0.45)
         upper_z_excess = jnp.maximum(p_pad_b[2] - (self.guard.ws_upper[2] - jnp.float32(0.025)), 0.0) / jnp.float32(0.025)
+        p0_ball_near = jnp.linalg.norm(p_ball_b[:2] - self.nom_site_pos[:2]) < jnp.float32(0.08)
         p0_region_pen = jnp.where(
-            phase_n == jnp.int32(0),
+            (phase_n == jnp.int32(0)) & p0_ball_near,
             jnp.clip(jnp.linalg.norm(p_pad_b[:2] - self.nom_site_pos[:2]) / jnp.float32(0.08), 0.0, 1.5) ** 2,
             jnp.float32(0.0),
         )
@@ -1460,28 +1679,35 @@ class MobileStraightJugglingEnv:
             + jnp.float32(self.r.get("tilt_cost_per_s", 6.0)) * (tilt_excess ** 2)
         )
 
-        # Sample fresh upper ViabPlan target on each departure during mobile phase:
-        # Stage 1: +/-2 cm, T in [0.49, 0.55] s; Stage 2: +/-5 cm, T in [0.46, 0.58] s (broad steering mastery);
-        # Stages 3-4: +/-3 cm, T in [0.48, 0.56] s (matches ViabPlan-Line straight-line deployment envelope).
-        kt1, kt2, kt3 = jax.random.split(k_tgt, 3)
-        xy_span = jnp.where(
-            stage <= jnp.int32(1),
-            jnp.float32(0.020),
-            jnp.where(stage == jnp.int32(2), jnp.float32(0.050), jnp.float32(0.030)),
-        )
-        t_lo_mob = jnp.where(
-            stage <= jnp.int32(1),
-            jnp.float32(0.49),
-            jnp.where(stage == jnp.int32(2), jnp.float32(0.46), jnp.float32(0.48)),
-        )
-        t_hi_mob = jnp.where(
-            stage <= jnp.int32(1),
-            jnp.float32(0.55),
-            jnp.where(stage == jnp.int32(2), jnp.float32(0.58), jnp.float32(0.56)),
-        )
+        # Sample fresh upper ViabPlan target on each departure during mobile phase using per-stage ranges
+        kt1, kt2, kt3, kt4, kt5 = jax.random.split(k_tgt, 5)
+        xy_span = self.stage_xy_span[stage]
+        t_lo_mob = self.stage_t_min[stage]
+        t_hi_mob = self.stage_t_max[stage]
         mob_tx = self.nom_site_pos[0] + jax.random.uniform(kt1, minval=-xy_span, maxval=xy_span)
         mob_ty = self.nom_site_pos[1] + jax.random.uniform(kt2, minval=-xy_span, maxval=xy_span)
-        mob_T = jax.random.uniform(kt3, minval=t_lo_mob, maxval=t_hi_mob)
+        t_unif = jax.random.uniform(kt3, minval=t_lo_mob, maxval=t_hi_mob)
+        if self.low_doorway_t_prob > 0.0:
+            t_low_hi = jnp.minimum(jnp.float32(0.44), t_hi_mob)
+            t_low = jax.random.uniform(kt4, minval=t_lo_mob, maxval=jnp.maximum(t_low_hi, t_lo_mob + 1e-4))
+            mob_T = jnp.where(jax.random.uniform(kt5) < jnp.float32(self.low_doorway_t_prob), t_low, t_unif)
+        else:
+            mob_T = t_unif
+        if self.rss_v2_maneuvers:
+            # V_3D reversal viability guard (O(1), zero extra scan): prevent physically unsolvable >20 deg tilt
+            # demands when a random low-doorway T + opposite XY offset coincides with a full-speed abrupt reversal.
+            u_dep_now = self._straight_maneuver_cmd(state_next_b, t_next, psi_cur=psi_n, bx_cur=bx_n, by_cur=by_n)
+            u_dep_fut = self._straight_maneuver_cmd(
+                state_next_b, t_next + s.target_T + jnp.float32(0.5) * mob_T, psi_cur=psi_n, bx_cur=bx_n, by_cur=by_n
+            )
+            dv_rev = jnp.hypot(u_dep_fut[0] - u_dep_now[0], u_dep_fut[1] - u_dep_now[1]) + jnp.float32(0.45) * jnp.abs(
+                u_dep_fut[2] - u_dep_now[2]
+            )
+            v_steer = jnp.hypot(mob_tx - self.nom_site_pos[0], mob_ty - self.nom_site_pos[1]) / jnp.maximum(mob_T, jnp.float32(0.34))
+            over_cone = (dv_rev + v_steer) > jnp.float32(0.44) * (jnp.float32(0.5 * self.gravity) * mob_T)
+            mob_T = jnp.where(over_cone, jnp.maximum(mob_T, jnp.minimum(jnp.float32(0.54), t_hi_mob)), mob_T)
+            mob_tx = jnp.where(over_cone, self.nom_site_pos[0] + jnp.float32(0.35) * (mob_tx - self.nom_site_pos[0]), mob_tx)
+            mob_ty = jnp.where(over_cone, self.nom_site_pos[1] + jnp.float32(0.35) * (mob_ty - self.nom_site_pos[1]), mob_ty)
         # Keep stationary nominal target in phase 0; diverse viable target in phase 1
         new_tgt_xy = jnp.where(phase_n == jnp.int32(1), jnp.array([mob_tx, mob_ty], dtype=jnp.float32), self.nom_site_pos[:2])
         new_tgt_T = jnp.where(phase_n == jnp.int32(1), mob_T, jnp.float32(0.52))
@@ -1540,7 +1766,7 @@ class MobileStraightJugglingEnv:
             base_psi=psi_n,
             base_vx=vx_n,
             base_vy=vy_n,
-            base_wz=jnp.float32(0.0),
+            base_wz=wz_n,
             base_ax=dvx,
             base_ay=dvy,
             base_cmd_ring=base_cmd_ring_n,
@@ -1593,6 +1819,7 @@ class MobileStraightJugglingEnv:
             ep_return=s.ep_return + reward,
             rng=rng,
             ep_max_travel_m=ep_max_travel_n,
+            man_wz_max=s.man_wz_max,
         )
 
         # Push 20 Hz interaction history frame (HIST_STRIDE = 10 ticks = 50 ms)
@@ -1604,15 +1831,22 @@ class MobileStraightJugglingEnv:
             last_hist_ball_b=jnp.where(push_hist, p_latest_b, s.last_hist_ball_b),
         )
 
-        # 5-D body-frame identifiable net physical invariants & causal Proposition-2 mask:
-        # net paddle normal tilt (+X = mount_roll + floor_pitch, +Y = mount_pitch - floor_roll),
-        # net mid-air lateral acceleration (aero_acc_xy + horizontal gravity), and contact damping.
+        # 5-D body-frame identifiable net physical invariants & causal Proposition-2 mask (exact for wz != 0!):
+        # Rotate static world floor tilt & world lateral wind/gravity cleanly into current body heading psi_n.
+        c_n, s_n = jnp.cos(psi_n), jnp.sin(psi_n)
+        ft_bx = c_n * s.dr.floor_tilt[1] - s_n * s.dr.floor_tilt[0]
+        ft_by = -s_n * s.dr.floor_tilt[1] - c_n * s.dr.floor_tilt[0]
+        net_acc_w = jnp.array(
+            [s.dr.aero_acc_xy[0] + s.dr.gravity[0], s.dr.aero_acc_xy[1] + s.dr.gravity[1], 0.0],
+            dtype=jnp.float32,
+        )
+        net_acc_b = self._world_to_body_vec(net_acc_w, psi_n)
         phys_id_target = jnp.array(
             [
-                (s.dr.mount_roll + s.dr.floor_tilt[1]) / math.radians(5.0),
-                (s.dr.mount_pitch - s.dr.floor_tilt[0]) / math.radians(5.0),
-                (s.dr.aero_acc_xy[0] + s.dr.gravity[0]) / 1.0,
-                (s.dr.aero_acc_xy[1] + s.dr.gravity[1]) / 1.0,
+                (s.dr.mount_roll + ft_bx) / math.radians(5.0),
+                (s.dr.mount_pitch + ft_by) / math.radians(5.0),
+                net_acc_b[0] / 1.0,
+                net_acc_b[1] / 1.0,
                 (s.dr.contact_damp - self.nom_damp) / 0.08,
             ],
             dtype=jnp.float32,

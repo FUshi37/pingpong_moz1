@@ -270,21 +270,25 @@ class ViabPlanLine:
         pref_hit, vref_hit = mission.reference_at(t_mob_s + ttc)
         pref_next, vref_next = mission.reference_at(t_mob_s + ttc + 0.52)
 
+        # Ceiling-safe max T (preserve [0.44, 0.60] s for unconstrained ceiling; allow [0.34, t_ceil_max] under low doorway)
+        # Account for dynamic hit height (~+0.09 m above nominal rest site) + ball radius (0.02 m) + clearance (0.04 m)
+        dz_ceil = max(mission.ceiling_z_m - 0.150 - self.nom_z, 0.140)
+        t_ceil_max = min(0.60, 2.0 * math.sqrt(2.0 * dz_ceil / self.g))
+        t_min = 0.34 if mission.ceiling_z_m < 1.80 else min(0.44, t_ceil_max)
+        t_pref = min(0.52, t_ceil_max)
+
         # Warm-start around mission velocity
         mean = self._mean.copy()
         mean[0:2] = 0.5 * mean[0:2] + 0.5 * vref_hit
         mean[2:4] = 0.5 * mean[2:4] + 0.5 * vref_next
-        mean[4] = float(np.clip(mean[4], 0.44, 0.60))
+        mean[4] = float(np.clip(mean[4], t_min, t_ceil_max))
         std = np.array([0.14, 0.14, 0.14, 0.14, 0.045], dtype=np.float64)
 
         best_u1 = np.zeros(2)
         best_u2 = np.zeros(2)
-        best_T = 0.52
+        best_T = t_pref
         best_sigma_cm = 2.0
 
-        # Ceiling-safe max T
-        dz_ceil = max(mission.ceiling_z_m - 0.10 - self.nom_z, 0.22)
-        t_ceil_max = min(0.60, 2.0 * math.sqrt(2.0 * dz_ceil / self.g))
         # W2 half-widths around nom_xy
         hw = np.minimum(self.nom_xy - self.ws_lo, self.ws_hi - self.nom_xy)
 
@@ -293,10 +297,10 @@ class ViabPlanLine:
             cand[0] = mean
             cand[1, 0:2] = vref_hit
             cand[1, 2:4] = vref_next
-            cand[1, 4] = min(0.52, t_ceil_max)
+            cand[1, 4] = t_pref
             u1 = self._clip_v(cand[:, 0:2])
             u2 = self._clip_v(cand[:, 2:4])
-            T = np.clip(cand[:, 4], 0.44, t_ceil_max)
+            T = np.clip(cand[:, 4], t_min, t_ceil_max)
 
             bx_hit, bx_next, a_pre, a_post = self._rollout_base_fopdt(bx0, bv0, u1, u2, t_switch, ttc, T)
 
@@ -333,7 +337,7 @@ class ViabPlanLine:
                 12.0 * (err_hit**2 + err_next**2)
                 + 1.5 * np.sum((u2 - u1) ** 2, axis=-1)
                 + 0.4 * (a_pre**2 + a_post**2)
-                + 2.0 * (T - 0.52) ** 2
+                + 2.0 * (T - t_pref) ** 2
                 + 6.0 * (sigma_xy**2)
                 + 500.0 * over_2m**2
                 + 250.0 * over_tube**2

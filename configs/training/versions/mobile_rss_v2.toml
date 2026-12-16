@@ -1,0 +1,99 @@
+# Major version v2 (RSS Stage-2 Hardware Readiness):
+# 3-DoF omnidirectional + yaw (wz up to 0.85 rad/s), zero-pause abrupt reversals,
+# Chicane/Doorway-Slalom, Sharp-Pivot, Spin-Reversal, wide flight period T in [0.34, 0.64] s,
+# +/-6 cm lateral steering, omni-wheel slip DR, and elevated 3.0x chassis sway.
+# Warm-starts directly from converged mobile_straight_v1_r15 (u=8608) under identical 81-D / 32x31 / 5-D contract.
+layers = { defaults = "../defaults.toml", task = "../tasks/mobile_straight_juggling.toml" }
+name = "mobile_rss_v2"
+version = "v2"
+seed = 42
+
+[training]
+n_envs = 2048
+n_steps = 256
+minibatch_size = 32768
+max_updates = 20000
+min_log_std = -4.0
+phys_id_loss_coef = 2.5
+critic_warmup_updates = 30
+wandb_project = "moz1-mobile-rss-v2"
+
+[training.base]
+alpha_acc_rad_s2 = 5.06
+alpha_brake_rad_s2 = 5.30
+sway_gain_deg_per_radps2 = 0.26
+
+[training.task]
+rss_v2_maneuvers = true
+wide_period_apex_mode = true
+low_doorway_t_prob = 0.30
+max_travel_m = 2.2
+# Expanded hardware DR envelope stepping toward RSS real-robot wedge-shim, doorway, and fan experiments
+dr_racket_tilt_max_deg = 3.0
+dr_floor_tilt_max_deg = 1.0
+dr_contact_damp_range = [0.15, 0.30]
+dr_max_aero_acc_m_s2 = 0.65
+dr_max_horizontal_gravity_m_s2 = 0.12
+dr_ball_bias_z_range_m = [-0.016, 0.006]
+dr_max_occlusion_steps = 36
+
+[training.reward]
+# Proven r6 anti-rim-hit balance (preserves sharp land=3.65cm & ecc=15.8mm which drives survival!)
+intercept_xy_per_s = 7.0
+mobile_center_per_flight = 14.0
+failure_cost = 45.0
+
+[training.curriculum]
+hold_target = 5
+stage_names = [
+  "rss_v2_wideT_agile_30s",
+  "rss_v2_yaw_doorway_60s",
+  "rss_v2_full_s2r_60s",
+  "rss_v2_viabplan_polish_60s",
+]
+episode_duration_s_by_stage = [30.0, 60.0, 60.0, 60.0]
+v_max_m_s_by_stage = [0.45, 0.55, 0.55, 0.55]
+a_max_m_s2_by_stage = [1.80, 2.20, 2.20, 2.00]
+wz_max_rad_s_by_stage = [0.45, 0.75, 0.85, 0.80]
+t_min_s_by_stage = [0.38, 0.34, 0.34, 0.34]
+t_max_s_by_stage = [0.60, 0.64, 0.64, 0.64]
+xy_span_m_by_stage = [0.045, 0.055, 0.055, 0.055]
+abrupt_reversal_prob_by_stage = [0.40, 0.60, 0.70, 0.70]
+wheel_slip_scale_by_stage = [0.08, 0.12, 0.15, 0.15]
+sway_mult_max_by_stage = [1.8, 1.8, 1.8, 1.8]
+dr_scale_by_stage = [0.70, 0.85, 1.00, 1.00]
+rp_limit_deg_by_stage = [15.0, 16.0, 18.0, 18.0]
+mobile_prob_by_stage = [0.90, 0.90, 0.90, 0.90]
+viabplan_profile_by_stage = [false, false, false, true]
+window_updates_by_stage = [24, 48, 48, 48]
+min_episodes_by_stage = [400, 400, 400, 400]
+min_success_rate_by_stage = [0.94, 0.91, 0.90, 0.91]
+max_land_err_m_by_stage = [0.048, 0.048, 0.050, 0.038]
+min_apex_in_band_by_stage = [0.86, 0.86, 0.86, 0.90]
+max_angular_rms_deg_s_by_stage = [46.0, 44.0, 46.0, 35.0]
+min_phys_id_r2_by_stage = [0.86, 0.90, 0.91, 0.94]
+min_stationary_success_by_stage = [0.96, 0.96, 0.96, 0.975]
+min_mobile_success_by_stage = [0.93, 0.88, 0.87, 0.885]
+min_mobile_travel_m_by_stage = [1.20, 1.30, 1.35, 1.45]
+# Per-stage warm-start/transition log_std bounds: [p0_hi, p1_lo, p1_hi]
+stage_transition_log_std_by_stage = [
+  [-3.85, -3.60, -3.35],
+  [-3.85, -3.95, -3.75],
+  [-3.90, -3.98, -3.82],
+  [-4.00, -4.00, -3.98],
+]
+# [lr_mult, entropy_mult, log_std_lr_mult]
+optimizer_by_stage = [
+  [0.35, 0.00, 1.00],
+  [0.16, 0.00, 0.60],
+  [0.09, 0.00, 0.35],
+  [0.035, 0.00, 0.15],
+]
+
+[runtime]
+device = "cuda"
+cuda_visible_devices = "0"
+host_memory_guard = true
+
+[runtime.environment]
+XLA_PYTHON_CLIENT_ALLOCATOR = "default"

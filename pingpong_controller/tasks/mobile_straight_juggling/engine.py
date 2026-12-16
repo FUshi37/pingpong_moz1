@@ -205,7 +205,12 @@ def execute() -> None:
         name=run_name,
         mode="online",
         settings=wandb.Settings(init_timeout=90),
-        config={"backend": "mjx", "task": "mobile_straight_juggling", "observation_schema": OBSERVATION_SCHEMA},
+        config={
+            "backend": "mjx",
+            "task": resolved.get("task", "mobile_straight_juggling"),
+            "version": resolved.get("version", "v1"),
+            "observation_schema": OBSERVATION_SCHEMA,
+        },
     )
     gate = register_online_wandb(run)
     run.define_metric("train/update")
@@ -292,12 +297,20 @@ def execute() -> None:
 
     def _init_mobile_stage_exploration(lrn, stg_idx: int):
         """Ensure crisp phase-0 and bounded phase-1 exploration when entering/migrating to mobile stages."""
-        if stg_idx <= 0:
+        if float(stage_spec(c, stg_idx)["mobile_prob"]) <= 0.01:
             return lrn
-        p0_target, p1_target = map(float, c.get("stage_transition_log_std", [-3.35, -2.90]))
+        per_stg = c["curriculum"].get("stage_transition_log_std_by_stage")
+        if per_stg:
+            row = per_stg[min(max(int(stg_idx), 0), len(per_stg) - 1)]
+            p0_lo, p0_hi = float(row[0]) - 0.25, float(row[0])
+            p1_lo, p1_hi = (float(row[1]), float(row[2])) if len(row) >= 3 else (float(row[1]) - 0.45, float(row[1]))
+        else:
+            p0_target, p1_target = map(float, c.get("stage_transition_log_std", [-3.35, -2.90]))
+            p0_lo, p0_hi = p0_target - 0.35, p0_target
+            p1_lo, p1_hi = p1_target - 0.45, p1_target
         old_ls = lrn.params["log_std"]
-        new_row0 = jnp.clip(old_ls[0], jnp.float32(p0_target - 0.35), jnp.float32(p0_target))
-        new_row1 = jnp.clip(old_ls[1], jnp.float32(p1_target - 0.45), jnp.float32(p1_target))
+        new_row0 = jnp.clip(old_ls[0], jnp.float32(p0_lo), jnp.float32(p0_hi))
+        new_row1 = jnp.clip(old_ls[1], jnp.float32(p1_lo), jnp.float32(p1_hi))
         new_ls = jnp.stack([new_row0, new_row1], axis=0)
         new_params = dict(lrn.params, log_std=new_ls)
         new_m = dict(lrn.opt.m, log_std=jnp.zeros_like(new_ls))

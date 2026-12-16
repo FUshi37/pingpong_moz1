@@ -144,9 +144,32 @@ def validate_config(settings: dict[str, Any]) -> None:
         if key not in cur or len(cur[key]) != n_stages:
             raise ValueError(f"curriculum.{key} must match length {n_stages}")
 
+    # Optional v2 per-stage arrays (must match n_stages when provided)
+    optional_per_stage_keys = (
+        "rp_limit_deg_by_stage",
+        "min_mobile_success_by_stage",
+        "min_mobile_travel_m_by_stage",
+        "wz_max_rad_s_by_stage",
+        "xy_span_m_by_stage",
+        "t_min_s_by_stage",
+        "t_max_s_by_stage",
+        "abrupt_reversal_prob_by_stage",
+        "wheel_slip_scale_by_stage",
+        "sway_mult_max_by_stage",
+        "stage_transition_log_std_by_stage",
+    )
+    for key in optional_per_stage_keys:
+        if key in cur and len(cur[key]) != n_stages:
+            raise ValueError(f"curriculum.{key} must match length {n_stages}")
+
     for s_idx in range(n_stages):
         if float(cur["v_max_m_s_by_stage"][s_idx]) > float(b["v_axis_max_m_s"]):
             raise ValueError(f"Stage {s_idx} v_max exceeds base hardware v_axis_max_m_s")
+        if "wz_max_rad_s_by_stage" in cur and float(cur["wz_max_rad_s_by_stage"][s_idx]) > float(b["w_axis_max_rad_s"]):
+            raise ValueError(f"Stage {s_idx} wz_max exceeds base hardware w_axis_max_rad_s")
+        if "t_min_s_by_stage" in cur and "t_max_s_by_stage" in cur:
+            if float(cur["t_min_s_by_stage"][s_idx]) > float(cur["t_max_s_by_stage"][s_idx]):
+                raise ValueError(f"Stage {s_idx} t_min_s must be <= t_max_s")
         if int(cur["window_updates_by_stage"][s_idx]) < 1:
             raise ValueError(f"Stage {s_idx} window_updates must be >= 1")
         if not (0.0 <= float(cur["min_success_rate_by_stage"][s_idx]) <= 1.0):
