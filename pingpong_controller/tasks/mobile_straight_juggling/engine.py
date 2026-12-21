@@ -79,6 +79,8 @@ def _evaluate_window_gates(window_rows: list[dict[str, float]], spec: dict) -> d
         gates["mobile_travel"] = math.isfinite(mob_travel) and mob_travel >= float(spec["min_mobile_travel_m"])
     if float(spec["min_phys_id_r2"]) > 0.0:
         gates["phys_id_r2"] = math.isfinite(phys_r2) and phys_r2 >= float(spec["min_phys_id_r2"])
+    if float(spec.get("max_center_ecc_m", 0.0)) > 0.0:
+        gates["center_ecc"] = math.isfinite(center_ecc) and center_ecc <= float(spec["max_center_ecc_m"])
 
     passed = sum(1 for v in gates.values() if v)
     total = len(gates)

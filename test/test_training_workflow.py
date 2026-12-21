@@ -424,22 +424,35 @@ int main(void) {
 
         v1_expected = control_config_overrides("v1")
         v1_expected.pop("controller_profile")
+        self.assertEqual(v1_expected.pop("rmp_input_mode"), "position_only")
         for key, value in v1_expected.items():
             self.assertEqual(cfg_v1.training["control"][key], value, f"v1 mismatch on {key}")
             self.assertEqual(cfg_rss_v2.training["control"][key], value, f"rss_v2 mismatch on {key}")
+        self.assertEqual(cfg_v1.training["control"].get("rmp_input_mode", "position_only"), "position_only")
+        self.assertEqual(cfg_rss_v2.training["control"].get("rmp_input_mode", "position_only"), "position_only")
 
         v2_expected = control_config_overrides("v2")
+        self.assertEqual(v2_expected["rmp_input_mode"], "position_velocity")
+        self.assertEqual(v2_expected["rmp_target_filter"], 1)
         for key, value in v2_expected.items():
             self.assertEqual(cfg_v2.training["control"][key], value, f"v2 mismatch on {key}")
             self.assertEqual(cfg_rss_v3.training["control"][key], value, f"rss_v3 mismatch on {key}")
 
         self.assertTrue(CONTROLLER_SIM_PROFILES["v1"].pd_velocity_feedforward)
         self.assertFalse(CONTROLLER_SIM_PROFILES["v2"].pd_velocity_feedforward)
+        self.assertEqual((CONTROLLER_SIM_PROFILES["v1"].joint_cmd_mode, CONTROLLER_SIM_PROFILES["v2"].joint_cmd_mode), (0, 2))
+        self.assertEqual((CONTROLLER_SIM_PROFILES["v1"].publish_velocity, CONTROLLER_SIM_PROFILES["v2"].publish_velocity), (False, True))
         with self.assertRaisesRegex(ValueError, "Unknown controller_profile"):
             Experiment.load(
                 ROOT / "configs/training/versions/mobile_straight_v2.toml",
                 root=ROOT,
                 overrides=['training.control.controller_profile="v999"'],
+            )
+        with self.assertRaisesRegex(ValueError, "rmp_input_mode"):
+            Experiment.load(
+                ROOT / "configs/training/versions/mobile_straight_v2.toml",
+                root=ROOT,
+                overrides=['training.control.rmp_input_mode="invalid_mode"'],
             )
 
 

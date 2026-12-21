@@ -327,6 +327,9 @@ class MobileStraightJugglingEnv:
         self.rmp_output_delay = jnp.asarray(self.c["rmp_output_delay_ticks"], dtype=jnp.int32)
         self.ring_length = int(np.max(self.c["rmp_output_delay_ticks"])) + 1
         self.rmp_jerk_limit = bool(self.c.get("rmp_jerk_limit", False))
+        self.rmp_input_mode = str(self.c.get("rmp_input_mode", "position_only"))
+        if self.rmp_input_mode not in ("position_only", "position_velocity"):
+            raise ValueError(f"Unsupported control.rmp_input_mode: {self.rmp_input_mode!r}")
         self.pd_vff_enabled = bool(self.c.get("pd_velocity_feedforward", True))
         self.pd_vel_scale = (
             jnp.asarray(self.c["pd_kd"], dtype=jnp.float32)
@@ -1263,6 +1266,7 @@ class MobileStraightJugglingEnv:
 
         # 2. Advance 1 kHz recovered RMP (5 microsteps) with P_warm & DR gain/drop
         target_updated = jax.random.uniform(k_hold, (), dtype=jnp.float32) >= s.dr.rmp_hold_prob
+        vel_target = (qref_n - s.qref) / dt if self.rmp_input_mode == "position_velocity" else None
         rmp_n, q_hist, qd_hist, _ = joint_rmp_step(
             s.rmp,
             qref_n,
@@ -1275,6 +1279,7 @@ class MobileStraightJugglingEnv:
             self.sim_dt,
             jnt_kp=self.rmp_kp_nom * s.dr.rmp_kp_mult,
             jnt_kd=self.rmp_kd_nom * s.dr.rmp_kd_mult,
+            velocity_target=vel_target,
             servo_steps=self.microsteps,
             target_update_delay_steps=self.rmp_target_delay,
             target_updated=target_updated,
@@ -1597,8 +1602,19 @@ class MobileStraightJugglingEnv:
         )
 
         airborne = flight_active_n & (p_ball_b[2] > self.nom_site_pos[2] + jnp.float32(0.04))
-        err_xy_track = jnp.linalg.norm(p_pad_b[:2] - p_hit_true_xy)
+        p_pad_true_b = self._world_to_body_pos(d_next.site_xpos[self.ee_site], bx_n, by_n, psi_n)
+        pad_xy_track = p_pad_true_b[:2] if bool(self.r.get("use_true_paddle_intercept", False)) else p_pad_b[:2]
+        err_xy_track = jnp.linalg.norm(pad_xy_track - p_hit_true_xy)
         r_track_xy = jnp.where(airborne, dt * jnp.float32(self.r["intercept_xy_per_s"]) * (1.0 / (1.0 + (err_xy_track / 0.05) ** 2)), jnp.float32(0.0))
+        term_gain = jnp.float32(self.r.get("intercept_xy_terminal_per_s", 0.0))
+        term_ttc = jnp.float32(self.r.get("intercept_terminal_ttc_s", 0.14))
+        term_sig = jnp.float32(self.r.get("intercept_terminal_sigma_m", 0.015))
+        in_terminal = airborne & (v_ball_b[2] < jnp.float32(0.0)) & (ttc_true <= term_ttc)
+        r_track_terminal = jnp.where(
+            in_terminal,
+            dt * term_gain * jnp.exp(-0.5 * (err_xy_track / term_sig) ** 2),
+            jnp.float32(0.0),
+        )
         z_ready_err = jnp.abs(p_pad_b[2] - self.nom_site_pos[2])
         r_ready_z = jnp.where(airborne, dt * jnp.float32(self.r["ready_z_per_s"]) * (1.0 / (1.0 + (z_ready_err / 0.05) ** 2)), jnp.float32(0.0))
         r_level = jnp.where(airborne & (phase_n == jnp.int32(0)), dt * jnp.float32(self.r["startup_level_per_s"]) * jnp.exp(-0.5 * ((1.0 - n_pad_b[2]) / 0.04) ** 2), jnp.float32(0.0))
@@ -1608,23 +1624,27 @@ class MobileStraightJugglingEnv:
         T_err = jnp.abs(prev_flight_s - s.hit_target_T)
         t_norm = jnp.clip(prev_flight_s / jnp.float32(0.52), 0.35, 1.50)
 
-        # Phase 0 stationary reward (guided apex + native center + nominal XY region centering + sustain)
+        # Phase 0 stationary reward (guided apex + dual-scale native center + nominal XY region centering + sustain)
         q_apex_p0 = jnp.exp(-0.5 * ((apex_sub_max - guided_apex) / jnp.float32(0.045)) ** 2)
         q_cen_p0 = 1.0 / (1.0 + (impact_ecc / jnp.float32(0.020)) ** 2)
+        cen_sharp_sig = jnp.float32(self.r.get("center_sharp_sigma_m", 0.008))
+        q_cen_sharp = jnp.exp(-0.5 * (impact_ecc / cen_sharp_sig) ** 2)
         q_reg_p0 = jnp.exp(-0.5 * (land_err / jnp.float32(0.045)) ** 2)
         r_hit_p0 = t_norm * (
             jnp.float32(self.r["self_sustain_per_flight"])
             + jnp.float32(self.r["self_center_per_flight"]) * q_cen_p0
+            + jnp.float32(self.r.get("self_center_sharp_per_flight", 0.0)) * q_cen_sharp
             + jnp.float32(self.r["self_apex_per_flight"]) * q_apex_p0
             + jnp.float32(self.r.get("self_region_per_flight", 12.0)) * q_reg_p0
         )
 
-        # Phase 1 mobile reward (dual-scale landing precision + flight period + sweet-spot center)
+        # Phase 1 mobile reward (dual-scale landing precision + flight period + dual-scale sweet-spot center)
         r_hit_p1 = t_norm * (
             jnp.float32(self.r["mobile_sustain_per_flight"])
             + jnp.float32(self.r["mobile_land_wide_per_flight"]) * jnp.exp(-0.5 * (land_err / 0.080) ** 2) * jnp.exp(-0.5 * (T_err / 0.090) ** 2)
             + jnp.float32(self.r["mobile_land_sharp_per_flight"]) * jnp.exp(-0.5 * (land_err / 0.030) ** 2) * jnp.exp(-0.5 * (T_err / 0.045) ** 2)
             + jnp.float32(self.r["mobile_center_per_flight"]) * q_cen_p0
+            + jnp.float32(self.r.get("mobile_center_sharp_per_flight", 0.0)) * q_cen_sharp
         )
         r_catch = jnp.where(valid_catch, jnp.where(s.phase == jnp.int32(0), r_hit_p0, r_hit_p1), jnp.float32(0.0))
 
@@ -1749,7 +1769,7 @@ class MobileStraightJugglingEnv:
         reward = jnp.where(
             failed,
             r_fail,
-            r_startup_prog + r_first_depart + r_prelaunch_dip + r_handover + r_track_xy + r_ready_z + r_level + r_catch + r_vout + r_reg,
+            r_startup_prog + r_first_depart + r_prelaunch_dip + r_handover + r_track_xy + r_track_terminal + r_ready_z + r_level + r_catch + r_vout + r_reg,
         )
         ep_max_travel_n = jnp.maximum(s.ep_max_travel_m, jnp.hypot(bx_n, by_n))
 

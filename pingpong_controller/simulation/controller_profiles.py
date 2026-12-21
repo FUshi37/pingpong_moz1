@@ -6,13 +6,15 @@ parameter sets without initializing numerical backends.
 
 Version history:
 - ``v1`` (``moz1_ctrl_v1_legacy``): Legacy MOZ1 controller (``/mx_mix_command``,
-  Dec-2026 V321/V325/``recovered_rmp_rmpmd_v2`` baseline). Preserved verbatim;
-  never overwritten.
-- ``v2`` (``moz1_ctrl_v2_20261215``): Updated MOZ1 controller
-  (``/mx_robot_cmd`` ``MechUnitValueArray`` + ``/mx_robot_state``), identified
-  from ``session_20261215_232915.tar.gz`` (14 real replay runs across 7
-  trajectories x 2 repeats) in 1 kHz coupled MuJoCo/MJX with FP32 HIGHEST
-  precision.
+  position-only Kalman RMP, Dec-2026 V321/V325/``recovered_rmp_rmpmd_v2``
+  baseline). Preserved verbatim; never overwritten.
+- ``v2`` (``moz1_ctrl_v2_20261216_vff``): Updated MOZ1 velocity-feedforward RMP
+  controller (``/mx_robot_cmd`` ``MechUnitValueArray``, ``joint_cmd_mode=2``,
+  ``publish_velocity=True``, ``/mx_robot_state``), bypassing the position-only
+  Kalman differentiator and 10-tick target moving average (``rmp_input_mode=
+  "position_velocity"``, ``rmp_target_filter=1``). Identified from
+  ``session_20261216_142345.tar.gz`` (14 real replay runs across 7 trajectories
+  x 2 repeats) in 1 kHz coupled MuJoCo/MJX with FP32 HIGHEST precision.
 """
 
 from __future__ import annotations
@@ -36,6 +38,9 @@ class ControllerSimProfile:
     command_protocol: str
     command_topic: str
     state_topic: str
+    joint_cmd_mode: int
+    publish_velocity: bool
+    rmp_input_mode: str
     source_dataset: str
     source_archive_sha256: str | None
     source_manifest_sha256: str | None
@@ -74,6 +79,7 @@ class ControllerSimProfile:
         """Return the ``[training.control]`` key-value overrides for this version."""
         return {
             "controller_profile": self.version,
+            "rmp_input_mode": self.rmp_input_mode,
             "pd_kp": list(self.pd_kp),
             "pd_kd": list(self.pd_kd),
             "pd_velocity_feedforward": bool(self.pd_velocity_feedforward),
@@ -100,11 +106,14 @@ CONTROLLER_V1 = ControllerSimProfile(
     profile_id="moz1_ctrl_v1_legacy",
     description=(
         "Legacy MOZ1 controller baseline (recovered_rmp_rmpmd_v2, Dec-2026 V321/V325; "
-        "~100 ms total lag, legacy J2 rmp_kd=36.8, servo VFF enabled in mobile_straight_juggling)."
+        "position-only Kalman RMP, ~100 ms total lag, legacy J2 rmp_kd=36.8, servo VFF enabled)."
     ),
     command_protocol="mx_mix_command",
     command_topic="/mx_mix_command",
     state_topic="/joint_states",
+    joint_cmd_mode=0,
+    publish_velocity=False,
+    rmp_input_mode="position_only",
     source_dataset="real_20261210_v321_v325_baseline",
     source_archive_sha256=None,
     source_manifest_sha256=None,
@@ -132,42 +141,47 @@ CONTROLLER_V1 = ControllerSimProfile(
 
 CONTROLLER_V2 = ControllerSimProfile(
     version="v2",
-    profile_id="moz1_ctrl_v2_20261215",
+    profile_id="moz1_ctrl_v2_20261216_vff",
     description=(
-        "Updated MOZ1 controller (/mx_robot_cmd MechUnitValueArray + /mx_robot_state; "
-        "~84.5 ms total lag, ~15 ms faster than v1, pure position PD with zeta in [1.20, 2.94] "
-        "matching unseen real replay holdout at hardware repeatability floor)."
+        "Updated MOZ1 velocity-feedforward RMP controller (/mx_robot_cmd MechUnitValueArray "
+        "joint_cmd_mode=2, publish_velocity=True, /mx_robot_state); direct position+velocity "
+        "input (rmp_target_filter=1, Kalman differentiator bypassed, output_filter=35) + pure "
+        "position PD with zeta in [1.20, 2.23], matching unseen real replay holdout below the "
+        "hardware repeatability floor (0.0266 deg overall, 0.0147 deg / 0.192 mm on smooth meas)."
     ),
     command_protocol="mech_unit_value_array",
     command_topic="/mx_robot_cmd",
     state_topic="/mx_robot_state",
-    source_dataset="session_20261215_232915.tar.gz",
-    source_archive_sha256="2ed6a5d6fd00473f2dd0a3c7c4fff9e053bf139003e8e4ef39e19e5e67c07060",
-    source_manifest_sha256="6d55187338859cd178eb0f637d89971474ea02063abcdcf51bfb008c5fe5f4e4",
-    identified_date="2026-12-15",
-    pd_kp=(200000.0, 200000.0, 200000.0, 189656.73, 35104.06, 187496.35, 128331.61),
-    pd_kd=(993.75, 1061.43, 712.51, 940.74, 108.47, 397.64, 405.16),
+    joint_cmd_mode=2,
+    publish_velocity=True,
+    rmp_input_mode="position_velocity",
+    source_dataset="session_20261216_142345.tar.gz",
+    source_archive_sha256="cf12b084a45fbe4e82488053db85a93ed702b796cdbd9d438d5c4abfd89ef699",
+    source_manifest_sha256="46700fc1892ae47abda3fbf39d4c4f15e6687d053d3e9f2180576e56cb0fad51",
+    identified_date="2026-12-16",
+    pd_kp=(200000.0, 200000.0, 96987.88, 187408.91, 55610.83, 119496.73, 58468.42),
+    pd_kd=(1293.87, 1284.26, 548.16, 1031.34, 123.52, 329.86, 168.34),
     pd_velocity_feedforward=False,
-    damping_scale=(0.605285, 0.2, 5.0, 0.2, 0.360878, 0.302755, 0.360686),
-    armature_scale=(0.4, 2.117611, 0.703852, 0.424789, 0.676373, 0.585858, 1.128576),
-    rmp_kp=(377.6455, 370.3589, 372.4714, 379.0156, 375.722, 377.5885, 376.0178),
-    rmp_kd=(36.7429, 36.3404, 36.3963, 36.8462, 37.1124, 37.2035, 37.0379),
+    damping_scale=(1.659826, 4.034412, 0.2, 4.593697, 4.688115, 0.766163, 4.949154),
+    armature_scale=(2.5, 1.810118, 1.823244, 1.719487, 2.5, 0.4, 2.337245),
+    rmp_kp=(393.0109, 400.5235, 399.8152, 395.6756, 397.7188, 394.6198, 395.9311),
+    rmp_kd=(38.7586, 39.7331, 39.5878, 38.9501, 39.466, 39.2852, 39.4392),
     rmp_angle_gap=0.034906585,
     rmp_acc_weight=0.001,
-    rmp_velocity_feedforward=0.497899,
-    rmp_acceleration_feedforward=0.069432,
-    rmp_target_filter=10,
+    rmp_velocity_feedforward=0.505198,
+    rmp_acceleration_feedforward=0.0,
+    rmp_target_filter=1,
     rmp_output_filter=35,
-    rmp_process_var=53.4016,
+    rmp_process_var=50.0,
     rmp_measure_var=0.0001,
     rmp_target_delay_ticks=3,
-    rmp_output_delay_ticks=(9, 8, 10, 9, 10, 11, 10),
+    rmp_output_delay_ticks=(6, 6, 7, 7, 10, 9, 9),
     rmp_jerk_limit=False,
-    holdout_joint_rms_deg=0.017931,
-    holdout_ee_pos_rms_mm=0.220173,
-    holdout_paddle_tilt_rms_deg=0.024410,
-    holdout_r2_q=0.999993,
-    holdout_r2_qd=0.999882,
+    holdout_joint_rms_deg=0.026646,
+    holdout_ee_pos_rms_mm=0.460292,
+    holdout_paddle_tilt_rms_deg=0.035658,
+    holdout_r2_q=0.999975,
+    holdout_r2_qd=0.999644,
 )
 
 

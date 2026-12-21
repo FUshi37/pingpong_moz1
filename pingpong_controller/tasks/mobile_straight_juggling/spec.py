@@ -81,6 +81,7 @@ def stage_spec(settings: dict[str, Any], stage: int) -> dict[str, Any]:
         "min_stationary_success": float(cur["min_stationary_success_by_stage"][idx]),
         "min_mobile_success": float(cur.get("min_mobile_success_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
         "min_mobile_travel_m": float(cur.get("min_mobile_travel_m_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
+        "max_center_ecc_m": float(cur.get("max_center_ecc_m_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
     }
 
 
@@ -113,6 +114,15 @@ def validate_config(settings: dict[str, Any]) -> None:
         if not isinstance(profile_ver, str):
             raise ValueError("control.controller_profile must be a string version identifier")
         get_controller_profile(profile_ver)
+
+    if "rmp_input_mode" in c:
+        if c["rmp_input_mode"] not in ("position_only", "position_velocity"):
+            raise ValueError(
+                f"control.rmp_input_mode must be 'position_only' or 'position_velocity', got {c['rmp_input_mode']!r}"
+            )
+
+    if int(c.get("rmp_target_filter", 1)) < 1 or int(c.get("rmp_output_filter", 1)) < 1:
+        raise ValueError("control.rmp_target_filter and control.rmp_output_filter must be >= 1")
 
     for pos_key in ("pd_kp", "pd_kd", "damping_scale", "armature_scale", "rmp_kp", "rmp_kd"):
         if any(not math.isfinite(float(v)) or float(v) <= 0.0 for v in c[pos_key]):
@@ -171,6 +181,7 @@ def validate_config(settings: dict[str, Any]) -> None:
         "wheel_slip_scale_by_stage",
         "sway_mult_max_by_stage",
         "stage_transition_log_std_by_stage",
+        "max_center_ecc_m_by_stage",
     )
     for key in optional_per_stage_keys:
         if key in cur and len(cur[key]) != n_stages:

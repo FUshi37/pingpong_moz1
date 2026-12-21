@@ -142,6 +142,7 @@ def joint_rmp_step(
     joint_acceleration_feedforward: jax.Array | None = None,
     acceleration_weight: jax.Array | None = None,
     target_filter_length: jax.Array | None = None,
+    velocity_target: jax.Array | None = None,
     servo_steps: int = 1,
     target_update_delay_steps: int = 0,
     target_updated: bool | jax.Array = True,
@@ -152,7 +153,14 @@ def joint_rmp_step(
     """Advance the recovered joint RMP for one outer-loop command.
 
     Set ``servo_steps=5`` and ``dt_s=0.001`` for the 200 Hz policy / 1 kHz
-    planner contract.  Returned histories have shape ``(servo_steps, n, 7)``.
+    planner contract.  When ``velocity_target`` is ``None`` (legacy mode=0
+    position-only contract), the constant-acceleration Kalman estimator derives
+    target velocity and acceleration from ``position_target``.  When
+    ``velocity_target`` is provided (mode=2 direct position+velocity
+    feedforward contract), the Kalman velocity estimator is bypassed and the
+    clipped commanded velocity is held directly across sub-ticks (with the
+    same 20-tick stall deceleration guard if upstream updates stop).
+    Returned histories have shape ``(servo_steps, n, 7)``.
     """
 
     if dt_s <= 0.0 or servo_steps <= 0:
@@ -163,6 +171,11 @@ def joint_rmp_step(
         )
 
     target = jnp.asarray(position_target, dtype=state.q.dtype)
+    vel_target = (
+        None
+        if velocity_target is None
+        else jnp.asarray(velocity_target, dtype=state.q.dtype)
+    )
     q_min = jnp.asarray(q_min_rad, dtype=state.q.dtype)
     q_max = jnp.asarray(q_max_rad, dtype=state.q.dtype)
     qd_max = jnp.asarray(qd_max_rad_s, dtype=state.q.dtype)
@@ -255,70 +268,90 @@ def joint_rmp_step(
         accepted_target = jnp.where(
             is_target_update, new_accepted_target, value.accepted_target
         )
-        # These small feedback recurrences must retain full FP32 products.
-        # GPU DEFAULT dot precision can quantize a constant position and
-        # invent target velocity/acceleration that the planner then executes.
-        precision=jax.lax.Precision.HIGHEST
-        predicted_x = jnp.einsum("ij,...nj->...ni", transition, value.target_x,precision=precision)
-        predicted_covariance = (
-            jnp.einsum(
-                "ij,...njk,lk->...nil",
-                transition,
-                value.target_covariance,
-                transition,
-                precision=precision,
-            )
-            + process_covariance
-        )
-
-        def correct_estimator(_: None) -> tuple[jax.Array, jax.Array]:
-            innovation = accepted_target - predicted_x[..., 0]
-            innovation_covariance = predicted_covariance[..., 0, 0] + measure_var
-            gain = predicted_covariance[..., :, 0] / innovation_covariance[..., None]
-            corrected_x = predicted_x + gain * innovation[..., None]
-            kh = gain[..., :, None] * jnp.asarray(
-                [1.0, 0.0, 0.0], dtype=state.q.dtype
-            )
-            left = identity3 - kh
-            corrected_covariance = (
-                jnp.matmul(jnp.matmul(left,predicted_covariance,precision=precision),
-                           jnp.swapaxes(left,-1,-2),precision=precision)
-                + measure_var[..., None, None]
-                * gain[..., :, None]
-                * gain[..., None, :]
-            )
-            return corrected_x, corrected_covariance
-
-        braking_acceleration = jnp.clip(
-            -value.target_x[..., 1] / period, -qdd_max, qdd_max
-        )
-        decelerating_x = value.target_x.at[..., 2].set(
-            jnp.where(
-                jnp.abs(value.target_x[..., 1]) <= 1.0e-6,
-                0.0,
-                braking_acceleration,
-            )
-        )
-        decelerated_x = jnp.einsum(
-            "ij,...nj->...ni", transition, decelerating_x,precision=precision
-        )
-
-        def held_target_prediction(_: None) -> tuple[jax.Array, jax.Array]:
-            predict = value.ticks_since_target_update <= 20
-            return (
-                jnp.where(predict[..., None, None], predicted_x, decelerated_x),
-                predicted_covariance,
+        if vel_target is None:
+            # These small feedback recurrences must retain full FP32 products.
+            # GPU DEFAULT dot precision can quantize a constant position and
+            # invent target velocity/acceleration that the planner then executes.
+            precision=jax.lax.Precision.HIGHEST
+            predicted_x = jnp.einsum("ij,...nj->...ni", transition, value.target_x,precision=precision)
+            predicted_covariance = (
+                jnp.einsum(
+                    "ij,...njk,lk->...nil",
+                    transition,
+                    value.target_covariance,
+                    transition,
+                    precision=precision,
+                )
+                + process_covariance
             )
 
-        target_x, target_covariance = jax.lax.cond(
-            is_target_update,
-            correct_estimator,
-            held_target_prediction,
-            operand=None,
-        )
-        estimated_q = target_x[..., 0]
-        estimated_qd = jnp.clip(target_x[..., 1], -qd_max, qd_max)
-        estimated_qdd = target_x[..., 2]
+            def correct_estimator(_: None) -> tuple[jax.Array, jax.Array]:
+                innovation = accepted_target - predicted_x[..., 0]
+                innovation_covariance = predicted_covariance[..., 0, 0] + measure_var
+                gain = predicted_covariance[..., :, 0] / innovation_covariance[..., None]
+                corrected_x = predicted_x + gain * innovation[..., None]
+                kh = gain[..., :, None] * jnp.asarray(
+                    [1.0, 0.0, 0.0], dtype=state.q.dtype
+                )
+                left = identity3 - kh
+                corrected_covariance = (
+                    jnp.matmul(jnp.matmul(left,predicted_covariance,precision=precision),
+                               jnp.swapaxes(left,-1,-2),precision=precision)
+                    + measure_var[..., None, None]
+                    * gain[..., :, None]
+                    * gain[..., None, :]
+                )
+                return corrected_x, corrected_covariance
+
+            braking_acceleration = jnp.clip(
+                -value.target_x[..., 1] / period, -qdd_max, qdd_max
+            )
+            decelerating_x = value.target_x.at[..., 2].set(
+                jnp.where(
+                    jnp.abs(value.target_x[..., 1]) <= 1.0e-6,
+                    0.0,
+                    braking_acceleration,
+                )
+            )
+            decelerated_x = jnp.einsum(
+                "ij,...nj->...ni", transition, decelerating_x,precision=precision
+            )
+
+            def held_target_prediction(_: None) -> tuple[jax.Array, jax.Array]:
+                predict = value.ticks_since_target_update <= 20
+                return (
+                    jnp.where(predict[..., None, None], predicted_x, decelerated_x),
+                    predicted_covariance,
+                )
+
+            target_x, target_covariance = jax.lax.cond(
+                is_target_update,
+                correct_estimator,
+                held_target_prediction,
+                operand=None,
+            )
+            estimated_q = target_x[..., 0]
+            estimated_qd = jnp.clip(target_x[..., 1], -qd_max, qd_max)
+            estimated_qdd = target_x[..., 2]
+        else:
+            # Mode=2 direct position+velocity feedforward: bypass the Kalman
+            # velocity differentiator and hold the clipped upstream velocity
+            # target across servo sub-ticks, decelerating to zero if upstream
+            # updates stall beyond 20 ticks (matching mc_core safety semantics).
+            prev_qd = value.target_x[..., 1]
+            clipped_vel = jnp.clip(vel_target, -qd_max, qd_max)
+            braked_qd = prev_qd + jnp.clip(
+                -prev_qd, -qdd_max * period, qdd_max * period
+            )
+            hold_vel = (value.ticks_since_target_update <= 20)[..., None]
+            held_qd = jnp.where(hold_vel, prev_qd, braked_qd)
+            estimated_q = accepted_target
+            estimated_qd = jnp.where(is_target_update, clipped_vel, held_qd)
+            estimated_qdd = jnp.zeros_like(accepted_target)
+            target_x = jnp.stack(
+                (estimated_q, estimated_qd, estimated_qdd), axis=-1
+            )
+            target_covariance = value.target_covariance
         target_index = value.target_buffer_index
         target_q_buffer = value.target_q_buffer.at[..., target_index, :].set(
             estimated_q

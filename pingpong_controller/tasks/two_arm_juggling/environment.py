@@ -331,6 +331,9 @@ class TwoArmJuggling:
         self.nominal=self.guard.nominal
         self.delay=jnp.asarray(self.c["rmp_output_delay_ticks"])
         self.ring_length=int(np.max(self.c["rmp_output_delay_ticks"]))+1
+        self.rmp_input_mode=str(self.c.get("rmp_input_mode","position_only"))
+        if self.rmp_input_mode not in ("position_only","position_velocity"):
+            raise ValueError(f"Unsupported control.rmp_input_mode: {self.rmp_input_mode!r}")
         self.params=JointRMPParams(jnt_kp=400.,jnt_kd=40.,
             angle_gap_rad=(self.c["rmp_angle_gap"],)*7,acc_weight=self.c["rmp_acc_weight"],
             joint_velocity_feedforward=self.c["rmp_velocity_feedforward"],
@@ -1135,8 +1138,9 @@ class TwoArmJuggling:
             rmp_kp=jnp.asarray(self.c["rmp_kp"])
             rmp_kd=jnp.asarray(self.c["rmp_kd"])
             step_model=self.model
+        vel_target=(qref-s.qref)/jnp.float32(self.c["dt"]) if self.rmp_input_mode=="position_velocity" else None
         rmp,qhist,_,_=joint_rmp_step(s.rmp,qref,self.qmin,self.qmax,self.vmax,self.amax,self.jmax,self.params,
-                self.p["dt"],jnt_kp=rmp_kp,jnt_kd=rmp_kd,
+                self.p["dt"],jnt_kp=rmp_kp,jnt_kd=rmp_kd,velocity_target=vel_target,
                 servo_steps=self.microsteps,target_update_delay_steps=self.c["rmp_target_delay_ticks"],
                 target_updated=target_updated,
                 use_safety_bounds=True,use_jerk_limit=self.c["rmp_jerk_limit"],return_history=True)
