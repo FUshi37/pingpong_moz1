@@ -67,20 +67,48 @@ def init_histrl_params(
     key: jax.Array,
     hidden_dim: int = 256,
     initial_log_std: float = -0.5,
+    *,
+    use_history: bool = True,
+    history_encoder: str = "tcn",
+    hist_len: int = HIST_LEN,
 ) -> dict[str, Any]:
-    """Initialize HistRL-S2R actor, privileged critic, 3-layer 1D-TCN, and 5-D physics head."""
-    keys = jax.random.split(key, 10)
+    """Initialize HistRL-S2R (TCN/MLP/GRU) or memoryless DR-RL actor, privileged critic, and optional 5-D head."""
+    keys = jax.random.split(key, 12)
     s2 = math.sqrt(2.0)
-    enc = {
-        "c1": _ortho_conv1d(keys[0], 5, HIST_FEAT_DIM, 64, s2),
-        "c2": _ortho_conv1d(keys[1], 5, 64, 64, s2),
-        "c3": _ortho_conv1d(keys[2], 3, 64, 64, s2),
-        "fc": init_layer(keys[3], 64 * 3, LATENT_DIM, 1.0),
-    }
+    enc_mode = "none" if (not use_history) else str(history_encoder)
+    if enc_mode == "none":
+        pi = init_mlp(keys[5], ACTOR_OBS_DIM, hidden_dim, ACT_DIM, 0.01)
+        v = init_mlp(keys[6], CRITIC_OBS_DIM, hidden_dim, 1, 1.0)
+        log_std = jnp.full((2, ACT_DIM), float(initial_log_std), dtype=jnp.float32)
+        return {"pi": pi, "v": v, "log_std": log_std}
+
+    if enc_mode == "tcn":
+        enc = {
+            "c1": _ortho_conv1d(keys[0], 5, HIST_FEAT_DIM, 64, s2),
+            "c2": _ortho_conv1d(keys[1], 5, 64, 64, s2),
+            "c3": _ortho_conv1d(keys[2], 3, 64, 64, s2),
+            "fc": init_layer(keys[3], 64 * 3, LATENT_DIM, 1.0),
+        }
+    elif enc_mode == "mlp":
+        enc = {
+            "l1": init_layer(keys[0], int(hist_len) * HIST_FEAT_DIM, 128, s2),
+            "l2": init_layer(keys[1], 128, 64, s2),
+            "fc": init_layer(keys[3], 64, LATENT_DIM, 1.0),
+        }
+    elif enc_mode == "gru":
+        hdim = 64
+        enc = {
+            "wx": init_layer(keys[0], HIST_FEAT_DIM, 3 * hdim, 1.0),
+            "wh": init_layer(keys[1], hdim, 3 * hdim, 1.0),
+            "fc": init_layer(keys[3], hdim * 3, LATENT_DIM, 1.0),
+        }
+    else:
+        raise ValueError(f"Unsupported history_encoder: {enc_mode!r}")
+
     id_head = init_layer(keys[4], LATENT_DIM, PHYS_ID_DIM, 0.5)
     pi = init_mlp(keys[5], ACTOR_OBS_DIM + LATENT_DIM, hidden_dim, ACT_DIM, 0.01)
     v = init_mlp(keys[6], CRITIC_OBS_DIM, hidden_dim, 1, 1.0)
-    # Row 0: phase 0 (Way-B placed launch & stationary), Row 1: phase 1 (mobile straight walk)
+    # Row 0: phase 0 (Way-B placed launch & stationary), Row 1: phase 1 (mobile walk)
     log_std = jnp.full((2, ACT_DIM), float(initial_log_std), dtype=jnp.float32)
     return {"enc": enc, "id_head": id_head, "pi": pi, "v": v, "log_std": log_std}
 
@@ -107,13 +135,48 @@ def _conv1d_highest(x: jax.Array, layer: dict[str, jax.Array], stride: int = 1) 
     return y + layer["b"][None, None, :]
 
 
-def encode_history_jax(enc: dict[str, Any], hist: jax.Array) -> jax.Array:
-    """Encode 20 Hz history ``[B, 32, 31]`` -> ``[B, 16]`` latent ``z_t`` in ``[-1, 1]``."""
-    h = jax.nn.elu(_conv1d_highest(hist, enc["c1"], stride=1))
-    h = jax.nn.elu(_conv1d_highest(h, enc["c2"], stride=2))  # T=16
-    h = jax.nn.elu(_conv1d_highest(h, enc["c3"], stride=2))  # T=8
-    pooled = jnp.concatenate([jnp.mean(h, axis=1), jnp.mean(h[:, -3:, :], axis=1), h[:, -1, :]], axis=-1)
-    return jnp.tanh(_mm(pooled, enc["fc"]["w"]) + enc["fc"]["b"])
+def encode_history_jax(
+    enc: dict[str, Any],
+    hist: jax.Array,
+    *,
+    history_encoder: str = "tcn",
+    hist_len: int = HIST_LEN,
+) -> jax.Array:
+    """Encode 20 Hz history ``[B, L, 31]`` -> ``[B, 16]`` latent ``z_t`` in ``[-1, 1]``."""
+    h_in = hist[:, -int(hist_len) :, :]
+    if history_encoder == "tcn":
+        h = jax.nn.elu(_conv1d_highest(h_in, enc["c1"], stride=1))
+        h = jax.nn.elu(_conv1d_highest(h, enc["c2"], stride=2))
+        h = jax.nn.elu(_conv1d_highest(h, enc["c3"], stride=2))
+        t_tail = min(3, int(h.shape[1]))
+        pooled = jnp.concatenate([jnp.mean(h, axis=1), jnp.mean(h[:, -t_tail:, :], axis=1), h[:, -1, :]], axis=-1)
+        return jnp.tanh(_mm(pooled, enc["fc"]["w"]) + enc["fc"]["b"])
+    if history_encoder == "mlp":
+        x_flat = h_in.reshape((h_in.shape[0], -1))
+        u = jax.nn.elu(_mm(x_flat, enc["l1"]["w"]) + enc["l1"]["b"])
+        u = jax.nn.elu(_mm(u, enc["l2"]["w"]) + enc["l2"]["b"])
+        return jnp.tanh(_mm(u, enc["fc"]["w"]) + enc["fc"]["b"])
+    if history_encoder == "gru":
+        wx, bx = enc["wx"]["w"], enc["wx"]["b"]
+        wh, bh = enc["wh"]["w"], enc["wh"]["b"]
+        hdim = int(wh.shape[0])
+        h0 = jnp.zeros((h_in.shape[0], hdim), dtype=jnp.float32)
+
+        def _gru_step(hs, x_t):
+            gx = _mm(x_t, wx) + bx
+            gh = _mm(hs, wh) + bh
+            r_g = jax.nn.sigmoid(gx[:, :hdim] + gh[:, :hdim])
+            z_g = jax.nn.sigmoid(gx[:, hdim : 2 * hdim] + gh[:, hdim : 2 * hdim])
+            n_g = jnp.tanh(gx[:, 2 * hdim :] + r_g * gh[:, 2 * hdim :])
+            hs_n = (1.0 - z_g) * n_g + z_g * hs
+            return hs_n, hs_n
+
+        _, seq_t = jax.lax.scan(_gru_step, h0, jnp.swapaxes(h_in, 0, 1))
+        seq = jnp.swapaxes(seq_t, 0, 1)  # [B, L, hdim]
+        t_tail = min(3, int(seq.shape[1]))
+        pooled = jnp.concatenate([jnp.mean(seq, axis=1), jnp.mean(seq[:, -t_tail:, :], axis=1), seq[:, -1, :]], axis=-1)
+        return jnp.tanh(_mm(pooled, enc["fc"]["w"]) + enc["fc"]["b"])
+    raise ValueError(f"Unsupported history_encoder: {history_encoder!r}")
 
 
 def _phase_bounded_mean(raw: jax.Array, phase_is_mobile: jax.Array, linear_frac: float = 0.8) -> jax.Array:
@@ -129,11 +192,19 @@ def actor_critic_forward(
     hist: jax.Array,
     min_log_std: float,
     max_log_std: float,
+    *,
+    history_encoder: str = "tcn",
+    hist_len: int = HIST_LEN,
 ) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array]:
     """Return ``(mean [B,7], log_std [B,7], value [B], z [B,16], pred_phys [B,5])``."""
-    z = encode_history_jax(params["enc"], hist)
-    pred_phys = _mm(z, params["id_head"]["w"]) + params["id_head"]["b"]
-    x = jnp.concatenate([obs, z], axis=-1)
+    if history_encoder == "none" or "enc" not in params:
+        z = jnp.zeros((obs.shape[0], LATENT_DIM), dtype=jnp.float32)
+        pred_phys = jnp.zeros((obs.shape[0], PHYS_ID_DIM), dtype=jnp.float32)
+        x = obs
+    else:
+        z = encode_history_jax(params["enc"], hist, history_encoder=history_encoder, hist_len=hist_len)
+        pred_phys = _mm(z, params["id_head"]["w"]) + params["id_head"]["b"]
+        x = jnp.concatenate([obs, z], axis=-1)
     raw_mean = _apply_mlp_highest(params["pi"], x)
     # actor_obs[-2] is phase (0.0=launch/stationary, 1.0=mobile straight walk)
     phase_mobile = obs[..., -2] > 0.5
@@ -162,7 +233,10 @@ def make_rollout_and_update(env, config: dict[str, Any]):
     max_grad_norm = float(config["max_grad_norm"])
     min_log_std = float(config["min_log_std"])
     max_log_std = float(config["max_log_std"])
-    phys_id_coef = float(config.get("phys_id_loss_coef", 0.25))
+    use_history = bool(config.get("use_history", True))
+    history_encoder = "none" if (not use_history) else str(config.get("history_encoder", "tcn"))
+    hist_len = int(config.get("hist_len", HIST_LEN))
+    phys_id_coef = 0.0 if history_encoder == "none" else float(config.get("phys_id_loss_coef", 0.25))
     adam_b1 = float(config.get("adam_beta1", 0.9))
     adam_b2 = float(config.get("adam_beta2", 0.999))
     adam_eps = float(config.get("adam_epsilon", 1e-5))
@@ -177,7 +251,16 @@ def make_rollout_and_update(env, config: dict[str, Any]):
             key, k_act = jax.random.split(key)
             hist_c = st.hist_buf
             valid = jax.vmap(env.transition_active)(st)
-            mean, log_std, val, _, pred_p_step = actor_critic_forward(params, obs_c, cobs_c, hist_c, min_log_std, max_log_std)
+            mean, log_std, val, _, pred_p_step = actor_critic_forward(
+                params,
+                obs_c,
+                cobs_c,
+                hist_c,
+                min_log_std,
+                max_log_std,
+                history_encoder=history_encoder,
+                hist_len=hist_len,
+            )
             act = mean + jnp.exp(log_std) * jax.random.normal(k_act, mean.shape, dtype=jnp.float32)
             logp = normal_logprob(act, mean, log_std)
             st_n, obs_n, cobs_n, rew, done, m = jax.vmap(env.step, in_axes=(0, 0, None))(st, act, stage)
@@ -258,7 +341,14 @@ def make_rollout_and_update(env, config: dict[str, Any]):
         valid = mini.valid.astype(jnp.float32)
         cnt = jnp.maximum(jnp.sum(valid), 1.0)
         mean, log_std, value, _, pred_phys = actor_critic_forward(
-            params, mini.obs, mini.critic_obs, mini.hist, min_log_std, max_log_std
+            params,
+            mini.obs,
+            mini.critic_obs,
+            mini.hist,
+            min_log_std,
+            max_log_std,
+            history_encoder=history_encoder,
+            hist_len=hist_len,
         )
         logp = normal_logprob(mini.action, mean, log_std)
         ratio = jnp.exp(logp - mini.logp)

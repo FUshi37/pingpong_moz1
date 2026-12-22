@@ -1,0 +1,154 @@
+# Full-Convergence Extreme-DR & High-Yaw 3-DoF Training (unfinished v4) on Dec-16 v2 controller profile.
+# Preserves archived v1, mobile_straight_v2, mobile_rss_v3, and mobile_rss_v3_ood_r3 checkpoints untouched!
+# Full principled DR coverage of Table-I 6 corridors & Table-II S0-S6 without task-specific planner hacks:
+#   - paddle tilt up to 5.5 deg (margin for S1 4.5 deg & S2 7.0 deg OOD)
+#   - lateral wind up to 1.75 m/s^2 (margin above S5 1.55 & S6 1.40)
+#   - contact damping [0.118, 0.320] (e in [0.48, 0.82], margin above S5/S6 soft rubber)
+#   - S6 actuator DR: arm PD scale [0.75, 1.12] + extra arm command lag 0..10 ms (0..2 steps)
+#   - S3/S5/S6 shock DR: 20% post-handover step shocks + 25% mid-maneuver physical shocks
+#   - S4/S6 sensor DR: up to 200 ms vision occlusion (40% prob) + 15% packet drops + 25 ms hidden lag
+#   - full-rate 3-DoF corridor envelope: v_max=0.68 m/s, a_max=2.65 m/s^2, wz_max=1.44 rad/s (true in-place
+#     Sharp-Pivot & full-rate Spin-Reversal) + 15% causal unannounced reversals (observation-only, clean GT reward)
+#   - 26 deg relative roll/pitch CBF headroom for simultaneous S5/S6 extreme disturbances (runtime still configurable)
+layers = { defaults = "../defaults.toml", task = "../tasks/mobile_straight_juggling.toml" }
+name = "mobile_rss_v3_ood"
+version = "v4"
+seed = 42
+
+[training]
+n_envs = 2048
+n_steps = 256
+minibatch_size = 32768
+max_updates = 17000
+min_log_std = -4.5
+phys_id_loss_coef = 2.5
+use_history = true
+history_encoder = "tcn"
+hist_len = 32
+migrate_init_mode = "full"
+critic_warmup_updates = 15
+wandb_project = "moz1-mobile-rss-v2"
+
+[training.control]
+controller_profile = "v2"
+rmp_input_mode = "position_velocity"
+pd_kp = [200000.0, 200000.0, 96987.88, 187408.91, 55610.83, 119496.73, 58468.42]
+pd_kd = [1293.87, 1284.26, 548.16, 1031.34, 123.52, 329.86, 168.34]
+pd_velocity_feedforward = false
+damping_scale = [1.659826, 4.034412, 0.2, 4.593697, 4.688115, 0.766163, 4.949154]
+armature_scale = [2.5, 1.810118, 1.823244, 1.719487, 2.5, 0.4, 2.337245]
+rmp_kp = [393.0109, 400.5235, 399.8152, 395.6756, 397.7188, 394.6198, 395.9311]
+rmp_kd = [38.7586, 39.7331, 39.5878, 38.9501, 39.466, 39.2852, 39.4392]
+rmp_angle_gap = 0.034906585
+rmp_acc_weight = 0.001
+rmp_velocity_feedforward = 0.505198
+rmp_acceleration_feedforward = 0.0
+rmp_target_filter = 1
+rmp_output_filter = 35
+rmp_process_var = 50.0
+rmp_measure_var = 0.0001
+rmp_target_delay_ticks = 3
+rmp_output_delay_ticks = [6, 6, 7, 7, 10, 9, 9]
+rmp_jerk_limit = false
+mobile_orientation_limit_deg = 26.0
+
+[training.base]
+alpha_acc_rad_s2 = 5.06
+alpha_brake_rad_s2 = 5.30
+sway_gain_deg_per_radps2 = 0.26
+
+[training.task]
+rss_v2_maneuvers = true
+dr_high_yaw_pivot_mode = true
+dr_unannounced_rev_prob = 0.15
+wide_period_apex_mode = true
+low_doorway_t_prob = 0.30
+max_travel_m = 2.4
+# Full RSS Stage-2 S0-S6 + Table-I stress DR envelope
+dr_racket_tilt_max_deg = 5.5
+dr_floor_tilt_max_deg = 1.0
+dr_contact_damp_range = [0.118, 0.320]
+dr_max_aero_acc_m_s2 = 1.75
+dr_max_horizontal_gravity_m_s2 = 0.12
+dr_ball_bias_z_range_m = [-0.016, 0.006]
+dr_rmp_kp_half_range = 0.22
+dr_rmp_kd_half_range = 0.18
+dr_pd_scale_range = [0.75, 1.12]
+dr_arm_lag_max_steps = 2
+dr_max_hidden_lag_steps = 5
+dr_max_occlusion_steps = 40
+dr_obs_drop_prob = 0.15
+dr_handover_shock_prob = 0.20
+dr_mid_episode_shock_prob = 0.25
+disable_phys_id_mask = false
+
+[training.reward]
+# Exact Scheme A 10 mm sharp centering & failure_cost=190 matching r3 for smooth value transfer
+use_true_paddle_intercept = true
+intercept_xy_per_s = 8.0
+intercept_xy_terminal_per_s = 30.0
+intercept_terminal_ttc_s = 0.14
+intercept_terminal_sigma_m = 0.018
+center_sharp_sigma_m = 0.010
+self_center_per_flight = 16.0
+self_center_sharp_per_flight = 16.0
+mobile_sustain_per_flight = 18.0
+mobile_land_wide_per_flight = 8.0
+mobile_center_per_flight = 18.0
+mobile_center_sharp_per_flight = 22.0
+vout_wide_per_flight = 4.0
+vout_sharp_per_flight = 12.0
+posture_cost_per_s = 0.5
+failure_cost = 190.0
+
+[training.curriculum]
+hold_target = 5
+stage_names = [
+  "rss_v4_stage0_expand_18s",
+  "rss_v4_stage1_full_24s",
+  "rss_v4_stage2_polish_30s",
+]
+episode_duration_s_by_stage = [18.0, 24.0, 30.0]
+v_max_m_s_by_stage = [0.64, 0.68, 0.68]
+a_max_m_s2_by_stage = [2.55, 2.65, 2.65]
+wz_max_rad_s_by_stage = [1.42, 1.44, 1.44]
+t_min_s_by_stage = [0.34, 0.34, 0.34]
+t_max_s_by_stage = [0.66, 0.66, 0.66]
+xy_span_m_by_stage = [0.055, 0.058, 0.058]
+abrupt_reversal_prob_by_stage = [0.75, 0.80, 0.80]
+wheel_slip_scale_by_stage = [0.15, 0.15, 0.15]
+sway_mult_max_by_stage = [2.1, 2.2, 2.2]
+dr_scale_by_stage = [0.85, 1.00, 1.00]
+rp_limit_deg_by_stage = [26.0, 26.0, 26.0]
+mobile_prob_by_stage = [0.90, 0.90, 0.90]
+viabplan_profile_by_stage = [true, true, true]
+window_updates_by_stage = [24, 24, 32]
+min_episodes_by_stage = [400, 400, 400]
+min_success_rate_by_stage = [0.78, 0.80, 0.82]
+max_land_err_m_by_stage = [0.052, 0.048, 0.044]
+max_center_ecc_m_by_stage = [0.021, 0.019, 0.016]
+min_apex_in_band_by_stage = [0.70, 0.71, 0.72]
+max_angular_rms_deg_s_by_stage = [56.0, 54.0, 50.0]
+min_phys_id_r2_by_stage = [0.90, 0.91, 0.92]
+min_stationary_success_by_stage = [0.94, 0.95, 0.95]
+min_mobile_success_by_stage = [0.74, 0.76, 0.79]
+min_mobile_travel_m_by_stage = [0.90, 1.00, 1.05]
+stage_transition_log_std_by_stage = [
+  [-3.30, -3.15, -2.90],
+  [-3.45, -3.35, -3.10],
+  [-3.85, -3.75, -3.50],
+]
+# [lr_mult, entropy_mult, log_std_lr_mult]
+optimizer_by_stage = [
+  [0.32, 0.00, 0.55],
+  [0.22, 0.00, 0.40],
+  [0.12, 0.00, 0.25],
+]
+
+[runtime]
+device = "cuda"
+cuda_visible_devices = "0"
+host_memory_guard = true
+
+[runtime.environment]
+XLA_PYTHON_CLIENT_ALLOCATOR = "default"

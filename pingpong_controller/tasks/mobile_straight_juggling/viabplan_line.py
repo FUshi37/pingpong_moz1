@@ -109,6 +109,139 @@ class DecodedPhysics:
 
 
 @dataclass
+class FilteredPhysics:
+    """50 Hz world-frame filtered physical estimates for upward ViabPlan coupling."""
+
+    mount_roll_rad: float = 0.0
+    mount_pitch_rad: float = 0.0
+    aero_world_xy: tuple[float, float] = (0.0, 0.0)
+    aero_body_xy: tuple[float, float] = (0.0, 0.0)
+    e_eff: float = 0.678
+    confidence: float = 0.0
+    rebound_count: int = 0
+
+
+class OnlinePhysicsFilter:
+    """50 Hz online world-frame physics filter for upward HistRL -> ViabPlan coupling.
+
+    Rotates body-frame decoded wind acceleration ``a_w^b`` into inertial world frame via
+    ``base_yaw``, applies EMA smoothing with a smooth deadband gate (suppressing nominal-regime
+    noise), and updates effective restitution ``e_eff`` gated strictly on observable vertical
+    ball rebounds (zero simulation privilege).
+    """
+
+    def __init__(
+        self,
+        *,
+        e_nom: float = 0.678,
+        ema_aero: float = 0.22,
+        ema_tilt: float = 0.20,
+        ema_e: float = 0.28,
+        aero_deadband_lo: float = 0.24,
+        aero_deadband_hi: float = 0.44,
+        e_deadband: float = 0.032,
+        rebound_refractory_s: float = 0.22,
+    ) -> None:
+        self.e_nom = float(e_nom)
+        self.ema_aero = float(ema_aero)
+        self.ema_tilt = float(ema_tilt)
+        self.ema_e = float(ema_e)
+        self.aero_deadband_lo = float(aero_deadband_lo)
+        self.aero_deadband_hi = float(aero_deadband_hi)
+        self.e_deadband = float(e_deadband)
+        self.rebound_refractory_s = float(rebound_refractory_s)
+        self.reset()
+
+    def reset(self) -> None:
+        self._aero_w = np.zeros(2, dtype=np.float64)
+        self._tilt_rp = np.zeros(2, dtype=np.float64)
+        self._e_raw = float(self.e_nom)
+        self._prev_vz: float | None = None
+        self._last_rebound_t = -10.0
+        self._rebound_count = 0
+        self.state = FilteredPhysics(e_eff=self.e_nom)
+
+    def update(
+        self,
+        raw: DecodedPhysics,
+        *,
+        base_yaw: float,
+        now_s: float,
+        ball_vz_world: float | None = None,
+        rebound_detected: bool | None = None,
+    ) -> FilteredPhysics:
+        """Update filtered world-frame physics at 50 Hz (or 20 Hz decode cadence)."""
+        c, s = math.cos(float(base_yaw)), math.sin(float(base_yaw))
+        abx, aby = float(raw.aero_body_xy[0]), float(raw.aero_body_xy[1])
+        # Body -> World rotation: a_w = R_z(psi) @ a_b
+        aw_inst = np.array([c * abx - s * aby, s * abx + c * aby], dtype=np.float64)
+        conf = float(np.clip(raw.confidence, 0.0, 1.0))
+
+        # Vision-only rebound detector (downward -> upward velocity sign flip with refractory period)
+        if rebound_detected is None:
+            is_reb = False
+            if ball_vz_world is not None:
+                vz = float(ball_vz_world)
+                if (
+                    self._prev_vz is not None
+                    and self._prev_vz < -0.45
+                    and vz > 0.75
+                    and (float(now_s) - self._last_rebound_t) >= self.rebound_refractory_s
+                ):
+                    is_reb = True
+                self._prev_vz = vz
+        else:
+            is_reb = bool(rebound_detected)
+
+        if is_reb:
+            self._last_rebound_t = float(now_s)
+            self._rebound_count += 1
+
+        if conf >= 0.20:
+            a_a = self.ema_aero * conf
+            self._aero_w = (1.0 - a_a) * self._aero_w + a_a * aw_inst
+            a_t = self.ema_tilt * conf
+            self._tilt_rp = (1.0 - a_t) * self._tilt_rp + a_t * np.array(
+                [float(raw.mount_roll_rad), float(raw.mount_pitch_rad)], dtype=np.float64
+            )
+            if is_reb or (self._rebound_count >= 1 and 0.04 <= (float(now_s) - self._last_rebound_t) <= 0.16):
+                a_e = self.ema_e * conf
+                self._e_raw = (1.0 - a_e) * self._e_raw + a_e * float(np.clip(raw.e_eff, 0.50, 0.86))
+
+        # Smooth deadband gate on world-frame lateral wind acceleration
+        amag = float(np.linalg.norm(self._aero_w))
+        if amag <= self.aero_deadband_lo:
+            gate = 0.0
+        elif amag >= self.aero_deadband_hi:
+            gate = 1.0
+        else:
+            gate = (amag - self.aero_deadband_lo) / max(self.aero_deadband_hi - self.aero_deadband_lo, 1e-6)
+        aero_w_gated = self._aero_w * gate
+        aero_b_gated = (
+            float(c * aero_w_gated[0] + s * aero_w_gated[1]),
+            float(-s * aero_w_gated[0] + c * aero_w_gated[1]),
+        )
+
+        # Deadband on restitution around nominal e_nom
+        e_diff = self._e_raw - self.e_nom
+        if self._rebound_count == 0 or abs(e_diff) <= self.e_deadband:
+            e_out = self.e_nom
+        else:
+            e_out = float(np.clip(self._e_raw, 0.50, 0.86))
+
+        self.state = FilteredPhysics(
+            mount_roll_rad=float(self._tilt_rp[0]),
+            mount_pitch_rad=float(self._tilt_rp[1]),
+            aero_world_xy=(float(aero_w_gated[0]), float(aero_w_gated[1])),
+            aero_body_xy=aero_b_gated,
+            e_eff=e_out,
+            confidence=conf,
+            rebound_count=self._rebound_count,
+        )
+        return self.state
+
+
+@dataclass
 class LinePlanOutput:
     u_base_cmd: np.ndarray        # (3,) body-frame [vx, vy, 0.0] in 4-wheel polytope & <= v_max
     target_next_xy: np.ndarray    # (2,) body-frame next bounce target inside W2
@@ -139,6 +272,7 @@ class ViabPlanLine:
         n_samples: int = 96,
         n_iters: int = 2,
         seed: int = 0,
+        compensate_vout_phys: bool = False,
     ) -> None:
         self.nom_xy = np.asarray(nom_xy, dtype=np.float64)
         self.nom_z = float(nom_z)
@@ -155,6 +289,7 @@ class ViabPlanLine:
         self.n_samples = int(n_samples)
         self.n_iters = int(n_iters)
         self.rng = np.random.default_rng(seed)
+        self.compensate_vout_phys = bool(compensate_vout_phys)
 
         # Warm-start decision vector [u1_x, u1_y, u2_x, u2_y, T_next]
         self._mean = np.array([0.0, 0.0, 0.0, 0.0, 0.52], dtype=np.float64)
@@ -363,14 +498,23 @@ class ViabPlanLine:
         if np.linalg.norm(bx0) >= self.max_travel - 0.02 and float(np.dot(bx0, u_exec_xy)) > 0.0:
             u_exec_xy = np.zeros(2, dtype=np.float64)
 
-        # Compute exact desired launch velocity matching best plan
+        # Compute desired launch velocity matching best plan.
+        # Anti-double-compensation (default compensate_vout_phys=False): decoded (a_w, e_eff)
+        # informs upper trajectory prediction, feasibility, and V_3D above, while the downward
+        # v_out_des command sent to HistRL remains nominal (zero-wind, nominal-restitution),
+        # matching training environment._desired_launch_vel_body so HistRL cancels wind/e once.
         bx_h, bx_n, _, _ = self._rollout_base_fopdt(
             bx0, bv0, best_u1[None, :], best_u2[None, :], t_switch, ttc, np.array([best_T])
         )
         dp = (bx_n[0] + self.nom_xy) - p_hit_w_fixed
-        vx_d = dp[0] / best_T - 0.5 * aero[0] * best_T
-        vy_d = dp[1] / best_T - 0.5 * aero[1] * best_T
-        vz_d = 0.5 * self.g * best_T * (0.678 / max(e_eff, 0.50)) ** 0.15
+        if self.compensate_vout_phys:
+            vx_d = dp[0] / best_T - 0.5 * aero[0] * best_T
+            vy_d = dp[1] / best_T - 0.5 * aero[1] * best_T
+            vz_d = 0.5 * self.g * best_T * (0.678 / max(e_eff, 0.50)) ** 0.15
+        else:
+            vx_d = dp[0] / best_T
+            vy_d = dp[1] / best_T
+            vz_d = 0.5 * self.g * best_T
         sp = math.sqrt(vx_d * vx_d + vy_d * vy_d + vz_d * vz_d)
         v_out_des = np.array(
             [

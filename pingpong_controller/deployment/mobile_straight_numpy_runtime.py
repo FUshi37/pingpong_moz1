@@ -35,7 +35,9 @@ from pingpong_controller.tasks.mobile_straight_juggling.spec import (
 )
 from pingpong_controller.tasks.mobile_straight_juggling.viabplan_line import (
     DecodedPhysics,
+    FilteredPhysics,
     LinePlanOutput,
+    OnlinePhysicsFilter,
     StraightMission,
     ViabPlanLine,
 )
@@ -102,25 +104,40 @@ def _apply_mlp_np(mlp: dict[str, dict[str, np.ndarray]], x: np.ndarray) -> np.nd
 
 
 def extract_numpy_weights(params: dict[str, Any]) -> dict[str, Any]:
-    """Convert JAX or NumPy HistRL parameter dict into pure-NumPy FP32 arrays."""
+    """Convert JAX or NumPy HistRL / DR-RL parameter dict into pure-NumPy FP32 arrays."""
     def _conv(obj):
         if isinstance(obj, dict):
             return {k: _conv(v) for k, v in obj.items()}
         return _to_np(obj)
 
-    return {
-        "enc": _conv(params["enc"]),
-        "id_head": _conv(params["id_head"]),
-        "pi": _conv(params["pi"]),
-    }
+    out: dict[str, Any] = {"pi": _conv(params["pi"])}
+    if "enc" in params and params["enc"] is not None:
+        out["enc"] = _conv(params["enc"])
+    if "id_head" in params and params["id_head"] is not None:
+        out["id_head"] = _conv(params["id_head"])
+    return out
+
+
+def _sigmoid_np(x: np.ndarray) -> np.ndarray:
+    x64 = np.clip(x.astype(np.float64), -60.0, 60.0)
+    return (1.0 / (1.0 + np.exp(-x64))).astype(np.float32)
 
 
 class MobileStraightNumpyPolicy:
-    """Pure-NumPy zero-JAX inference engine matching HistRL-S2R JAX forward pass to < 1e-6."""
+    """Pure-NumPy zero-JAX inference engine matching HistRL-S2R (TCN/MLP/GRU) & memoryless DR-RL to < 1e-6."""
 
-    def __init__(self, weights: dict[str, Any], nom_damp: float = 0.228086) -> None:
+    def __init__(
+        self,
+        weights: dict[str, Any],
+        nom_damp: float = 0.228086,
+        *,
+        history_encoder: str = "tcn",
+        hist_len: int = HIST_LEN,
+    ) -> None:
         self.weights = extract_numpy_weights(weights)
         self.nom_damp = float(nom_damp)
+        self.history_encoder = str(history_encoder)
+        self.hist_len = int(hist_len)
         self._cached_z = np.zeros(LATENT_DIM, dtype=np.float32)
 
     @classmethod
@@ -140,37 +157,90 @@ class MobileStraightNumpyPolicy:
         else:
             learner = payload["learner"]
             params = learner.params if hasattr(learner, "params") else learner["params"]
-        nom_damp = float(payload["training_config"]["physics"]["pair_solref"][1])
-        return cls(params, nom_damp=nom_damp)
+        tcfg = payload.get("training_config", {})
+        nom_damp = float(tcfg["physics"]["pair_solref"][1])
+        history_encoder = str(tcfg.get("history_encoder", "tcn"))
+        if not bool(tcfg.get("use_history", True)):
+            history_encoder = "none"
+        hist_len = int(tcfg.get("hist_len", HIST_LEN))
+        return cls(params, nom_damp=nom_damp, history_encoder=history_encoder, hist_len=hist_len)
 
     def encode_history(self, hist_buf: np.ndarray) -> np.ndarray:
-        """Encode ``(32, 31)`` 20 Hz history buffer -> ``(16,)`` latent ``z_t``."""
+        """Encode 20 Hz history buffer ``(L, 31)`` -> ``(16,)`` latent ``z_t``."""
+        if self.history_encoder == "none" or "enc" not in self.weights:
+            self._cached_z = np.zeros(LATENT_DIM, dtype=np.float32)
+            return self._cached_z
         h = np.asarray(hist_buf, dtype=np.float32)
-        if h.shape != (HIST_LEN, HIST_FEAT_DIM):
-            raise ValueError(f"Expected hist_buf shape {(HIST_LEN, HIST_FEAT_DIM)}, got {h.shape}")
+        if h.ndim != 2 or h.shape[1] != HIST_FEAT_DIM:
+            raise ValueError(f"Expected hist_buf shape (L, {HIST_FEAT_DIM}), got {h.shape}")
+        if h.shape[0] > self.hist_len:
+            h = h[-self.hist_len :]
+        elif h.shape[0] < self.hist_len:
+            pad = np.repeat(h[:1], self.hist_len - h.shape[0], axis=0)
+            h = np.concatenate([pad, h], axis=0)
         enc = self.weights["enc"]
-        h = _elu_np(_conv1d_same_np(h, enc["c1"]["w"], enc["c1"]["b"], stride=1))
-        h = _elu_np(_conv1d_same_np(h, enc["c2"]["w"], enc["c2"]["b"], stride=2))
-        h = _elu_np(_conv1d_same_np(h, enc["c3"]["w"], enc["c3"]["b"], stride=2))
-        pooled = np.concatenate(
-            [np.mean(h.astype(np.float64), axis=0), np.mean(h[-3:].astype(np.float64), axis=0), h[-1].astype(np.float64)],
-            axis=0,
-        )
-        z = np.tanh(pooled @ enc["fc"]["w"].astype(np.float64) + enc["fc"]["b"].astype(np.float64)).astype(np.float32)
+        if self.history_encoder == "tcn":
+            h = _elu_np(_conv1d_same_np(h, enc["c1"]["w"], enc["c1"]["b"], stride=1))
+            h = _elu_np(_conv1d_same_np(h, enc["c2"]["w"], enc["c2"]["b"], stride=2))
+            h = _elu_np(_conv1d_same_np(h, enc["c3"]["w"], enc["c3"]["b"], stride=2))
+            tail = h[-min(3, h.shape[0]) :]
+            pooled = np.concatenate(
+                [
+                    np.mean(h.astype(np.float64), axis=0),
+                    np.mean(tail.astype(np.float64), axis=0),
+                    h[-1].astype(np.float64),
+                ],
+                axis=0,
+            )
+            z = np.tanh(pooled @ enc["fc"]["w"].astype(np.float64) + enc["fc"]["b"].astype(np.float64)).astype(
+                np.float32
+            )
+        elif self.history_encoder == "mlp":
+            x_flat = h.reshape(-1).astype(np.float64)
+            u = _elu_np((x_flat @ enc["l1"]["w"].astype(np.float64) + enc["l1"]["b"].astype(np.float64)).astype(np.float32))
+            u = _elu_np((u.astype(np.float64) @ enc["l2"]["w"].astype(np.float64) + enc["l2"]["b"].astype(np.float64)).astype(np.float32))
+            z = np.tanh(u.astype(np.float64) @ enc["fc"]["w"].astype(np.float64) + enc["fc"]["b"].astype(np.float64)).astype(
+                np.float32
+            )
+        elif self.history_encoder == "gru":
+            wx = enc["wx"]["w"].astype(np.float64)
+            bx = enc["wx"]["b"].astype(np.float64)
+            wh = enc["wh"]["w"].astype(np.float64)
+            bh = enc["wh"]["b"].astype(np.float64)
+            hdim = wh.shape[0]
+            hs = np.zeros(hdim, dtype=np.float64)
+            seq_out = np.zeros((h.shape[0], hdim), dtype=np.float64)
+            for t_i in range(h.shape[0]):
+                gx = h[t_i].astype(np.float64) @ wx + bx
+                gh = hs @ wh + bh
+                r_g = _sigmoid_np((gx[:hdim] + gh[:hdim]).astype(np.float32)).astype(np.float64)
+                z_g = _sigmoid_np((gx[hdim : 2 * hdim] + gh[hdim : 2 * hdim]).astype(np.float32)).astype(np.float64)
+                n_g = np.tanh(gx[2 * hdim :] + r_g * gh[2 * hdim :])
+                hs = (1.0 - z_g) * n_g + z_g * hs
+                seq_out[t_i] = hs
+            tail = seq_out[-min(3, seq_out.shape[0]) :]
+            pooled = np.concatenate([np.mean(seq_out, axis=0), np.mean(tail, axis=0), seq_out[-1]], axis=0)
+            z = np.tanh(pooled @ enc["fc"]["w"].astype(np.float64) + enc["fc"]["b"].astype(np.float64)).astype(
+                np.float32
+            )
+        else:
+            raise ValueError(f"Unsupported history_encoder: {self.history_encoder!r}")
         self._cached_z = z
         return z
 
     def decode_physics(self, z: np.ndarray | None = None, *, confidence: float = 1.0) -> DecodedPhysics:
-        """Linearly decode 5-D body-frame physical state for upward ViabPlan-Line coupling."""
+        """Linearly decode 5-D body-frame physical state for upward ViabPlan coupling."""
+        if self.history_encoder == "none" or "id_head" not in self.weights:
+            return DecodedPhysics(confidence=0.0)
         zv = self._cached_z if z is None else np.asarray(z, dtype=np.float32)
         head = self.weights["id_head"]
         raw = zv.astype(np.float64) @ head["w"].astype(np.float64) + head["b"].astype(np.float64)
         mount_roll = float(np.clip(raw[0] * math.radians(5.0), -math.radians(8.0), math.radians(8.0)))
         mount_pitch = float(np.clip(raw[1] * math.radians(5.0), -math.radians(8.0), math.radians(8.0)))
-        aero_bx = float(np.clip(raw[2], -1.5, 1.5))
-        aero_by = float(np.clip(raw[3], -1.5, 1.5))
-        damp_delta = float(np.clip(raw[4] * 0.08, -0.07, 0.12))
-        e_eff = float(np.clip(0.678 - 1.32 * damp_delta, 0.50, 0.85))
+        aero_bx = float(np.clip(raw[2], -1.8, 1.8))
+        aero_by = float(np.clip(raw[3], -1.8, 1.8))
+        damp_delta = float(np.clip(raw[4] * 0.08, -0.08, 0.14))
+        e_eff = float(np.clip(0.678 - 1.32 * damp_delta, 0.50, 0.86))
         return DecodedPhysics(
             mount_roll_rad=mount_roll,
             mount_pitch_rad=mount_pitch,
@@ -190,12 +260,17 @@ class MobileStraightNumpyPolicy:
         obs = np.asarray(actor_obs, dtype=np.float32)
         if obs.shape != (ACTOR_OBS_DIM,):
             raise ValueError(f"Expected actor_obs shape {(ACTOR_OBS_DIM,)}, got {obs.shape}")
-        if recompute_z and hist_buf is not None:
-            z = self.encode_history(hist_buf)
+        if self.history_encoder == "none":
+            z = np.zeros(LATENT_DIM, dtype=np.float32)
+            self._cached_z = z
+            pi_in = obs if self.weights["pi"]["l1"]["w"].shape[0] == ACTOR_OBS_DIM else np.concatenate([obs, z], axis=0)
         else:
-            z = self._cached_z
-        x = np.concatenate([obs, z], axis=0)
-        raw_mean = _apply_mlp_np(self.weights["pi"], x)
+            if recompute_z and hist_buf is not None:
+                z = self.encode_history(hist_buf)
+            else:
+                z = self._cached_z
+            pi_in = np.concatenate([obs, z], axis=0)
+        raw_mean = _apply_mlp_np(self.weights["pi"], pi_in)
         phase_mobile = bool(obs[-2] > 0.5)
         action = _phase_bounded_mean_np(raw_mean, phase_mobile)
         return action, z
@@ -263,6 +338,15 @@ class CpuSingleArmCbfProjector:
         self.dt = float(c["dt"])
 
         rp_rad = math.radians(float(rp_limit_deg))
+        self.ws_lower = np.asarray(c["workspace_lower_m"], dtype=np.float64)
+        self.ws_upper = np.asarray(c["workspace_upper_m"], dtype=np.float64)
+        self.ws_margin = float(c.get("workspace_projection_margin_m", 0.002))
+        self.rp_lim_exact = np.array([rp_rad, rp_rad], dtype=np.float64)
+        self.orient_margin = math.radians(float(c.get("orientation_margin_deg", 0.1)))
+        self.pos_gain_s = float(c.get("position_cbf_gain_s", 20.0))
+        self.ori_gain_s = float(c.get("orientation_cbf_gain_s", 20.0))
+        self.sweeps = int(c.get("projection_sweeps", 24))
+        self.backtracks = int(c.get("projection_backtracks", 6))
         self.config = CartesianPoseConstraintConfig(
             enabled=True,
             position_bounds_frame="absolute",
@@ -273,13 +357,32 @@ class CpuSingleArmCbfProjector:
             rpy_lower_rad=(-rp_rad, -rp_rad, -math.pi),
             rpy_upper_rad=(rp_rad, rp_rad, math.pi),
             rpy_axis_enabled=(True, True, False),
-            position_margin_m=float(c.get("workspace_projection_margin_m", 0.002)),
-            orientation_margin_rad=math.radians(float(c.get("orientation_margin_deg", 0.1))),
-            position_cbf_gain_s=float(c.get("position_cbf_gain_s", 20.0)),
-            orientation_cbf_gain_s=float(c.get("orientation_cbf_gain_s", 20.0)),
-            projection_max_sweeps=int(c.get("projection_sweeps", 24)),
-            exact_backstop_iterations=int(c.get("projection_backtracks", 6)),
+            position_margin_m=self.ws_margin,
+            orientation_margin_rad=self.orient_margin,
+            position_cbf_gain_s=self.pos_gain_s,
+            orientation_cbf_gain_s=self.ori_gain_s,
+            projection_max_sweeps=self.sweeps,
+            exact_backstop_iterations=self.backtracks,
         )
+
+    @staticmethod
+    def _matrix_to_euler_xyz(rot: np.ndarray) -> np.ndarray:
+        sp = float(np.clip(rot[0, 2], -1.0, 1.0))
+        pitch = math.asin(sp)
+        cp = math.cos(pitch)
+        if abs(cp) > 1.0e-6:
+            roll = math.atan2(-rot[1, 2], rot[2, 2])
+            yaw = math.atan2(-rot[0, 1], rot[0, 0])
+        else:
+            roll = math.atan2(rot[2, 1], rot[1, 1])
+            yaw = 0.0
+        return np.array([roll, pitch, yaw], dtype=np.float64)
+
+    def _is_pose_safe_exact(self, p_site: np.ndarray, R_site: np.ndarray) -> bool:
+        if not (np.all(p_site >= self.ws_lower) and np.all(p_site <= self.ws_upper)):
+            return False
+        rpy = self._matrix_to_euler_xyz(self.nom_site_mat.T @ R_site)
+        return bool(np.all(np.abs(rpy[:2]) <= self.rp_lim_exact))
 
     def _kinematics(self, q_arm: np.ndarray) -> PoseKinematics:
         self.data.qpos[self.base_q] = 0.0
@@ -305,25 +408,103 @@ class CpuSingleArmCbfProjector:
         q_meas: np.ndarray,
         action: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray, bool]:
+        """Exact NumPy twin of ``project_single_arm_qvel_jax`` (24-sweep Dykstra + FK backtrack)."""
+        q_r = np.asarray(q_ref, dtype=np.float64)
+        q_m = np.asarray(q_meas, dtype=np.float64)
         act = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
-        res = project_joint_qvel_to_cartesian_pose(
-            reference_q=np.asarray(q_ref, dtype=np.float64),
-            measured_q=np.asarray(q_meas, dtype=np.float64),
-            nominal_qvel=act * self.vmax,
-            center_position_m=self.nom_site_pos,
-            kinematics=self._kinematics,
-            config=self.config,
-            dt=self.dt,
-            joint_lower=self.qmin,
-            joint_upper=self.qmax,
-            joint_velocity_limit=self.vmax,
-            reference_error_limit=self.ref_err_lim,
+        nom_qvel = act * self.vmax
+
+        q_lo = np.maximum(self.qmin, q_m - self.ref_err_lim)
+        q_hi = np.minimum(self.qmax, q_m + self.ref_err_lim)
+        v_lo = np.maximum(-self.vmax, (q_lo - q_r) / self.dt)
+        v_hi = np.minimum(self.vmax, (q_hi - q_r) / self.dt)
+        v_lo_safe = np.minimum(v_lo, v_hi)
+        v_hi_safe = np.maximum(v_lo, v_hi)
+
+        kin = self._kinematics(q_r)
+        p_cur = kin.position_m
+        R_cur = kin.rotation_matrix
+        j_pos = kin.translation_jacobian
+        j_ang = kin.angular_jacobian
+
+        rel_rpy = self._matrix_to_euler_xyz(self.nom_site_mat.T @ R_cur)
+        r0, p0 = float(rel_rpy[0]), float(rel_rpy[1])
+        sp_mat = np.array(
+            [
+                [1.0, 0.0, math.sin(p0)],
+                [0.0, math.cos(r0), -math.sin(r0) * math.cos(p0)],
+                [0.0, math.sin(r0), math.cos(r0) * math.cos(p0)],
+            ],
+            dtype=np.float64,
         )
-        q_next = res.q_next.astype(np.float32)
-        executed = np.clip((res.q_next - np.asarray(q_ref, dtype=np.float64)) / (self.dt * self.vmax), -1.0, 1.0).astype(
-            np.float32
-        )
-        return q_next, executed, bool(res.intervened_by_pose or res.nonlinear_backstop_applied)
+        j_rpy = np.linalg.solve(sp_mat, self.nom_site_mat.T @ j_ang)
+
+        ws_lo_proj = self.ws_lower + self.ws_margin
+        ws_hi_proj = self.ws_upper - self.ws_margin
+        rp_lim_proj = np.maximum(self.rp_lim_exact - self.orient_margin, 0.01)
+
+        rows_list = [
+            j_pos[0], -j_pos[0], j_pos[1], -j_pos[1], j_pos[2], -j_pos[2],
+            j_rpy[0], -j_rpy[0], j_rpy[1], -j_rpy[1],
+        ]
+        bounds_list = [
+            self.pos_gain_s * (ws_hi_proj[0] - p_cur[0]),
+            self.pos_gain_s * (p_cur[0] - ws_lo_proj[0]),
+            self.pos_gain_s * (ws_hi_proj[1] - p_cur[1]),
+            self.pos_gain_s * (p_cur[1] - ws_lo_proj[1]),
+            self.pos_gain_s * (ws_hi_proj[2] - p_cur[2]),
+            self.pos_gain_s * (p_cur[2] - ws_lo_proj[2]),
+            self.ori_gain_s * (rp_lim_proj[0] - rel_rpy[0]),
+            self.ori_gain_s * (rel_rpy[0] + rp_lim_proj[0]),
+            self.ori_gain_s * (rp_lim_proj[1] - rel_rpy[1]),
+            self.ori_gain_s * (rel_rpy[1] + rp_lim_proj[1]),
+        ]
+        eye = np.eye(len(self.vmax), dtype=np.float64)
+        all_rows = np.vstack([np.asarray(rows_list, dtype=np.float64), eye, -eye])
+        all_bounds = np.concatenate([np.asarray(bounds_list, dtype=np.float64), v_hi_safe, -v_lo_safe])
+
+        scale = np.maximum(np.abs(self.vmax), 1.0e-6)
+        t_rows = all_rows * scale[None, :]
+        r_norm = np.maximum(np.linalg.norm(t_rows, axis=-1), 1.0e-9)
+        u_rows = t_rows / r_norm[:, None]
+        n_bounds = all_bounds / r_norm
+
+        selected = nom_qvel / scale
+        corrections = np.zeros_like(u_rows)
+        n_con = u_rows.shape[0]
+        for _ in range(self.sweeps):
+            for idx in range(n_con):
+                row = u_rows[idx]
+                cand = selected + corrections[idx]
+                viol = float(np.dot(row, cand) - n_bounds[idx])
+                if viol > 0.0:
+                    nxt = cand - viol * row
+                else:
+                    nxt = cand
+                corrections[idx] = cand - nxt
+                selected = nxt
+        qvel_proj = selected * scale
+        proj_intervened = bool(np.linalg.norm(qvel_proj - nom_qvel) > 1.0e-5)
+
+        cur_safe = self._is_pose_safe_exact(p_cur, R_cur)
+        q_cand0 = np.clip(q_r + qvel_proj * self.dt, self.qmin, self.qmax)
+        scale_bt = 1.0
+        q_safe = q_r.copy()
+        found_safe = False
+        for _ in range(self.backtracks):
+            q_try = np.clip(q_r + (scale_bt * qvel_proj) * self.dt, self.qmin, self.qmax)
+            kin_try = self._kinematics(q_try)
+            if self._is_pose_safe_exact(kin_try.position_m, kin_try.rotation_matrix):
+                q_safe = q_try
+                found_safe = True
+                break
+            scale_bt *= 0.5
+
+        q_next_f64 = (q_safe if found_safe else q_r) if cur_safe else q_cand0
+        q_next = q_next_f64.astype(np.float32)
+        executed = np.clip((q_next_f64 - q_r) / (self.dt * self.vmax), -1.0, 1.0).astype(np.float32)
+        intervened = bool(proj_intervened or (cur_safe and (not found_safe)))
+        return q_next, executed, intervened
 
 
 class MobileStraightDeploymentController:
@@ -353,6 +534,7 @@ class MobileStraightDeploymentController:
         self.real_rp_limit_deg = float(real_rp_limit_deg)
         self.startup_rp_limit_deg = float(startup_rp_limit_deg)
         self.cbf_projector = cbf_projector
+        self.physics_filter = OnlinePhysicsFilter()
 
         self.reset()
 
@@ -362,6 +544,7 @@ class MobileStraightDeploymentController:
         self.mobile_start_time_s: float | None = None
         self._mobile_plan_initialized = False
         self.q_ref = self.q_prep.copy()
+        self.qd_ref = np.zeros(ACT_DIM, dtype=np.float32)
         self.prev_action = np.zeros(ACT_DIM, dtype=np.float32)
         self.ball_hist_w = np.tile(self.nom_site_pos[None, :] + np.array([0.0, 0.0, 0.0235], dtype=np.float32), (BALL_HIST_FRAMES, 1))
         self.age_hist = np.zeros(BALL_HIST_FRAMES, dtype=np.float32)
@@ -377,6 +560,8 @@ class MobileStraightDeploymentController:
             solve_time_ms=0.0,
         )
         self.decoded_phys = DecodedPhysics()
+        self.physics_filter.reset()
+        self.filtered_phys = self.physics_filter.state
 
     def enable_mobile_phase(self, now_s: float) -> None:
         """Explicitly transition from stationary phase 0 to straight-line mobile phase 1."""
@@ -447,17 +632,47 @@ class MobileStraightDeploymentController:
                 self.hist_buf = np.concatenate([self.hist_buf[1:], hframe[None, :]], axis=0)
             self.last_hist_ball_b = p_hist_b[0].copy()
 
+        # 50 Hz inertial ball velocity & online physics filter (exact rotating-frame relative velocity for wz != 0!)
+        k_span = min(5, BALL_HIST_FRAMES - 1)
+        dt_span = float(k_span * self.dt + self.age_hist[k_span] - self.age_hist[0])
+        if dt_span >= 0.008:
+            v_ball_w = np.clip((self.ball_hist_w[0] - self.ball_hist_w[k_span]) / dt_span, -4.0, 4.0).astype(
+                np.float64
+            )
+        else:
+            v_ball_w = np.zeros(3, dtype=np.float64)
+        v_ball_w_b = np.array(
+            [c * v_ball_w[0] + s * v_ball_w[1], -s * v_ball_w[0] + c * v_ball_w[1], v_ball_w[2]],
+            dtype=np.float64,
+        )
+        wz_odom = float(odom_vel_body[2])
+        v_ball_rel_b = v_ball_w_b - np.array(
+            [
+                float(odom_vel_body[0]) - wz_odom * float(p_hist_b[0, 1]),
+                float(odom_vel_body[1]) + wz_odom * float(p_hist_b[0, 0]),
+                0.0,
+            ],
+            dtype=np.float64,
+        )
+        if (self.step_count % 4 == 0) or (self.step_count == 1):
+            self.filtered_phys = self.physics_filter.update(
+                self.decoded_phys,
+                base_yaw=float(base_yaw),
+                now_s=float(now_s),
+                ball_vz_world=float(v_ball_w[2]),
+            )
+
         # 50 Hz ViabPlan-Line update in mobile phase (exact measurement time span over held 90.9 Hz frames)
         if self.phase == 1 and self.mobile_start_time_s is not None and (
             (self.step_count % 4 == 0) or (not self._mobile_plan_initialized)
         ):
-            k_span = min(5, BALL_HIST_FRAMES - 1)
-            dt_span = float(k_span * self.dt + self.age_hist[k_span] - self.age_hist[0])
-            if dt_span >= 0.008:
-                v_ball_w_b = np.clip((p_hist_b[0] - p_hist_b[k_span]) / dt_span, -4.0, 4.0)
-            else:
-                v_ball_w_b = np.zeros(3, dtype=np.float64)
-            v_ball_rel_b = v_ball_w_b - np.array([float(odom_vel_body[0]), float(odom_vel_body[1]), 0.0], dtype=np.float64)
+            phys_for_line = DecodedPhysics(
+                mount_roll_rad=self.filtered_phys.mount_roll_rad,
+                mount_pitch_rad=self.filtered_phys.mount_pitch_rad,
+                aero_body_xy=self.filtered_phys.aero_body_xy,
+                e_eff=self.filtered_phys.e_eff,
+                confidence=self.filtered_phys.confidence,
+            )
             self.last_plan = self.planner.solve(
                 now_s - self.mobile_start_time_s,
                 base_pos_xy,
@@ -465,7 +680,7 @@ class MobileStraightDeploymentController:
                 p_hist_b[0],
                 v_ball_rel_b,
                 self.mission,
-                self.decoded_phys,
+                phys_for_line,
             )
             self._mobile_plan_initialized = True
 
@@ -510,6 +725,7 @@ class MobileStraightDeploymentController:
             self.decoded_phys = self.policy.decode_physics(z, confidence=conf)
 
         # Apply optional 24-sweep CBF projection (matching training safety guard) or raw QVEL integration
+        q_prev = self.q_ref.copy()
         if self.cbf_projector is not None:
             q_next, executed, intervened = self.cbf_projector(self.q_ref, np.asarray(q_meas, dtype=np.float32), action)
             self.q_ref = q_next
@@ -519,4 +735,5 @@ class MobileStraightDeploymentController:
             self.prev_action = np.clip(action, -1.0, 1.0).astype(np.float32)
             self.q_ref = self.q_ref + self.prev_action * self.vmax * self.dt
             self.last_cbf_intervened = False
+        self.qd_ref = ((self.q_ref - q_prev) / float(self.dt)).astype(np.float32)
         return self.q_ref.copy(), u_base, self.last_plan, self.decoded_phys

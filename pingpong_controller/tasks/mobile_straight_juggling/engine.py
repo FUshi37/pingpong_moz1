@@ -272,7 +272,14 @@ def execute() -> None:
 
     rng = jax.random.PRNGKey(int(resolved["seed"]))
     rng, k_init, k_env = jax.random.split(rng, 3)
-    params = init_histrl_params(k_init, hidden_dim=int(c["hidden_dim"]), initial_log_std=float(c.get("initial_log_std", -0.5)))
+    params = init_histrl_params(
+        k_init,
+        hidden_dim=int(c["hidden_dim"]),
+        initial_log_std=float(c.get("initial_log_std", -0.5)),
+        use_history=bool(c.get("use_history", True)),
+        history_encoder=str(c.get("history_encoder", "tcn")),
+        hist_len=int(c.get("hist_len", 32)),
+    )
     learner = TrainState(params, adam_init(params))
 
     stage = 0
@@ -321,8 +328,103 @@ def execute() -> None:
 
     if saved:
         stage = int(saved["stage"])
-        learner = jax.device_put(saved["learner"])
-        rng = jax.device_put(saved["rng"])
+        exact = resolved["resume"]["mode"] == "continue"
+        migrate_init = str(c.get("migrate_init_mode", "full")) if not exact else "full"
+        if exact or migrate_init == "full":
+            learner = jax.device_put(saved["learner"])
+        elif migrate_init == "obs_only_fresh_enc":
+            # Apples-to-apples migration for multi-seed HistRL, memoryless DR-RL, and encoder/loss ablations:
+            # Transfer ONLY the nominal 81-D observation actor reflex (function-preserving Net2WiderNet if hidden_dim > old_h);
+            # discard any parent history encoder/id_head/latent slice and keep freshly seed-initialized enc/id_head/Adam!
+            import numpy as _np
+
+            rng_np = _np.random.default_rng(int(resolved["seed"]) * 10007 + 31)
+            old_p = jax.device_get(saved["learner"].params)
+            new_p = jax.device_get(params)
+            old_pi = old_p["pi"]
+            new_pi = new_p["pi"]
+            old_h = int(old_pi["l1"]["w"].shape[1])
+            new_h = int(new_pi["l1"]["w"].shape[1])
+            obs_d = int(old_pi["l1"]["w"].shape[0]) - 16 if "enc" in old_p else int(old_pi["l1"]["w"].shape[0])
+
+            def _widen_mlp(src_mlp: dict, dst_mlp: dict, in_slice: int, bias_shift: _np.ndarray | None = None) -> dict:
+                w1_s = _np.asarray(src_mlp["l1"]["w"][:in_slice, :], dtype=_np.float32)
+                b1_s = _np.asarray(src_mlp["l1"]["b"], dtype=_np.float32).copy()
+                if bias_shift is not None:
+                    b1_s = b1_s + _np.asarray(bias_shift, dtype=_np.float32)
+                w2_s = _np.asarray(src_mlp["l2"]["w"], dtype=_np.float32)
+                b2_s = _np.asarray(src_mlp["l2"]["b"], dtype=_np.float32)
+                wo_s = _np.asarray(src_mlp["out"]["w"], dtype=_np.float32)
+                bo_s = _np.asarray(src_mlp["out"]["b"], dtype=_np.float32)
+                oh = int(w1_s.shape[1])
+                nh = int(dst_mlp["l1"]["w"].shape[1])
+                w1_d = _np.asarray(dst_mlp["l1"]["w"], dtype=_np.float32).copy()
+                if nh == oh:
+                    w1_d[:in_slice, :] = w1_s
+                    if w1_d.shape[0] > in_slice:
+                        w1_d[in_slice:, :] *= 0.01
+                    return {
+                        "l1": {"w": w1_d, "b": b1_s.copy()},
+                        "l2": {"w": w2_s.copy(), "b": b2_s.copy()},
+                        "out": {"w": wo_s.copy(), "b": bo_s.copy()},
+                    }
+                # Exact function-preserving Net2WiderNet (oh -> nh) with tiny seed-unique symmetry breaking
+                extra = nh - oh
+                idx1 = rng_np.integers(0, oh, size=extra)
+                idx2 = rng_np.integers(0, oh, size=extra)
+                cnt1 = _np.ones(oh, dtype=_np.float32)
+                for ii in idx1:
+                    cnt1[ii] += 1.0
+                cnt2 = _np.ones(oh, dtype=_np.float32)
+                for ii in idx2:
+                    cnt2[ii] += 1.0
+                w1_ext = _np.concatenate([w1_s, w1_s[:, idx1]], axis=1)
+                b1_ext = _np.concatenate([b1_s, b1_s[idx1]], axis=0)
+                w1_ext[:, oh:] += rng_np.normal(0.0, 1e-3, size=w1_ext[:, oh:].shape).astype(_np.float32)
+                w1_d[:in_slice, :] = w1_ext
+                if w1_d.shape[0] > in_slice:
+                    w1_d[in_slice:, :] *= 0.01
+                # Split incoming weights of l2 across replicated l1 neurons, then widen l2 output
+                w2_in = _np.concatenate([w2_s / cnt1[:, None], w2_s[idx1, :] / cnt1[idx1, None]], axis=0)
+                w2_ext = _np.concatenate([w2_in, w2_in[:, idx2]], axis=1)
+                b2_ext = _np.concatenate([b2_s, b2_s[idx2]], axis=0)
+                w2_ext[:, oh:] += rng_np.normal(0.0, 1e-3, size=w2_ext[:, oh:].shape).astype(_np.float32)
+                wo_ext = _np.concatenate([wo_s / cnt2[:, None], wo_s[idx2, :] / cnt2[idx2, None]], axis=0)
+                return {
+                    "l1": {"w": w1_d, "b": b1_ext},
+                    "l2": {"w": w2_ext, "b": b2_ext},
+                    "out": {"w": wo_ext, "b": bo_s.copy()},
+                }
+
+            # Absorb parent static zero-history bias z0 @ W_z into layer-1 bias b1 so obs-only reflex starts centered
+            pi_bias_shift = None
+            if "enc" in old_p and int(old_pi["l1"]["w"].shape[0]) > obs_d:
+                from .network import encode_history_jax
+
+                old_cfg = saved.get("training_config", {})
+                old_enc_mode = str(old_cfg.get("history_encoder", "tcn"))
+                old_hlen = int(old_cfg.get("hist_len", 32))
+                z0 = _np.asarray(
+                    encode_history_jax(
+                        jax.tree.map(lambda a: jnp.asarray(a, dtype=jnp.float32), old_p["enc"]),
+                        jnp.zeros((1, old_hlen, 31), dtype=jnp.float32),
+                        history_encoder=old_enc_mode,
+                        hist_len=old_hlen,
+                    )[0],
+                    dtype=_np.float32,
+                )
+                pi_bias_shift = z0 @ _np.asarray(old_pi["l1"]["w"][obs_d:, :], dtype=_np.float32)
+
+            new_p["pi"] = _widen_mlp(old_pi, new_pi, obs_d, bias_shift=pi_bias_shift)
+            if "v" in old_p and int(old_p["v"]["l1"]["w"].shape[0]) == int(new_p["v"]["l1"]["w"].shape[0]):
+                new_p["v"] = _widen_mlp(old_p["v"], new_p["v"], int(old_p["v"]["l1"]["w"].shape[0]))
+            new_p["log_std"] = _np.asarray(old_p["log_std"], dtype=_np.float32).copy()
+            params_init = jax.device_put(jax.tree.map(lambda a: jnp.asarray(a, dtype=jnp.float32), new_p))
+            learner = TrainState(params_init, adam_init(params_init))
+        else:
+            raise ValueError(f"Unsupported migrate_init_mode: {migrate_init!r}")
+        if exact:
+            rng = jax.device_put(saved["rng"])
         update = int(saved["update"])
         stage_update = int(saved["stage_update"])
         env_steps = resume_env_steps(saved)
