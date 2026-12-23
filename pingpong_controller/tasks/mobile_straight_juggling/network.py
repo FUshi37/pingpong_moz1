@@ -71,14 +71,16 @@ def init_histrl_params(
     use_history: bool = True,
     history_encoder: str = "tcn",
     hist_len: int = HIST_LEN,
+    actor_obs_dim: int = ACTOR_OBS_DIM,
+    critic_obs_dim: int = CRITIC_OBS_DIM,
 ) -> dict[str, Any]:
     """Initialize HistRL-S2R (TCN/MLP/GRU) or memoryless DR-RL actor, privileged critic, and optional 5-D head."""
     keys = jax.random.split(key, 12)
     s2 = math.sqrt(2.0)
     enc_mode = "none" if (not use_history) else str(history_encoder)
     if enc_mode == "none":
-        pi = init_mlp(keys[5], ACTOR_OBS_DIM, hidden_dim, ACT_DIM, 0.01)
-        v = init_mlp(keys[6], CRITIC_OBS_DIM, hidden_dim, 1, 1.0)
+        pi = init_mlp(keys[5], int(actor_obs_dim), hidden_dim, ACT_DIM, 0.01)
+        v = init_mlp(keys[6], int(critic_obs_dim), hidden_dim, 1, 1.0)
         log_std = jnp.full((2, ACT_DIM), float(initial_log_std), dtype=jnp.float32)
         return {"pi": pi, "v": v, "log_std": log_std}
 
@@ -106,8 +108,8 @@ def init_histrl_params(
         raise ValueError(f"Unsupported history_encoder: {enc_mode!r}")
 
     id_head = init_layer(keys[4], LATENT_DIM, PHYS_ID_DIM, 0.5)
-    pi = init_mlp(keys[5], ACTOR_OBS_DIM + LATENT_DIM, hidden_dim, ACT_DIM, 0.01)
-    v = init_mlp(keys[6], CRITIC_OBS_DIM, hidden_dim, 1, 1.0)
+    pi = init_mlp(keys[5], int(actor_obs_dim) + LATENT_DIM, hidden_dim, ACT_DIM, 0.01)
+    v = init_mlp(keys[6], int(critic_obs_dim), hidden_dim, 1, 1.0)
     # Row 0: phase 0 (Way-B placed launch & stationary), Row 1: phase 1 (mobile walk)
     log_std = jnp.full((2, ACT_DIM), float(initial_log_std), dtype=jnp.float32)
     return {"enc": enc, "id_head": id_head, "pi": pi, "v": v, "log_std": log_std}

@@ -31,6 +31,7 @@ from pingpong_controller.deployment.mobile_straight_numpy_runtime import (
     DEFAULT_FLOOR_TILT_DEG,
     DEFAULT_MOCAP_MINUS_ODOM_DELAY_S,
     MobileStraightNumpyPolicy,
+    compute_explicit_ball_features_np,
     mocap_base_xy_from_rigid_body,
 )
 from pingpong_controller.tasks.mobile_straight_juggling.spec import (
@@ -589,24 +590,39 @@ class MobileRSSV2DeploymentController:
                 mob_ramp = min(max((float(now_s) - (self.mobile_start_time_s or float(now_s))) / 0.5, 0.0), 1.0)
                 u_base = self.last_plan_3d.u_base_cmd.copy()
 
-            actor_obs = np.concatenate(
-                [
-                    np.asarray(q_meas, dtype=np.float32) - self.q_prep.astype(np.float32),
-                    np.asarray(dq_meas, dtype=np.float32) / self.vmax.astype(np.float32),
-                    (self.q_ref - np.asarray(q_meas, dtype=np.float32)) / 0.35,
-                    self.prev_action,
-                    (np.asarray(p_pad_b, dtype=np.float32) - self.nom_site_pos.astype(np.float32)) / np.array([0.25, 0.15, 0.20], dtype=np.float32),
-                    np.asarray(R_pad_b[:, :2], dtype=np.float32).ravel(),
-                    ((p_hist_b - self.nom_site_pos.astype(np.float32)[None, :]) / pos_scale[None, :]).ravel(),
-                    np.clip(self.age_hist / 0.25, 0.0, 1.0),
-                    np.array([1.0 if latest_age < 0.25 else 0.0], dtype=np.float32),
-                    np.asarray(odom_vel_body, dtype=np.float32),
-                    (tgt_xy - self.nom_site_pos[:2].astype(np.float32)) / 0.15,
-                    np.array([(eff_T - 0.52) / 0.12], dtype=np.float32),
-                    v_out_des - np.array([0.0, 0.0, 2.55], dtype=np.float32),
-                    np.array([float(self.phase), float(mob_ramp)], dtype=np.float32),
-                ]
-            ).astype(np.float32)
+            obs_parts = [
+                np.asarray(q_meas, dtype=np.float32) - self.q_prep.astype(np.float32),
+                np.asarray(dq_meas, dtype=np.float32) / self.vmax.astype(np.float32),
+                (self.q_ref - np.asarray(q_meas, dtype=np.float32)) / 0.35,
+                self.prev_action,
+                (np.asarray(p_pad_b, dtype=np.float32) - self.nom_site_pos.astype(np.float32)) / np.array([0.25, 0.15, 0.20], dtype=np.float32),
+                np.asarray(R_pad_b[:, :2], dtype=np.float32).ravel(),
+                ((p_hist_b - self.nom_site_pos.astype(np.float32)[None, :]) / pos_scale[None, :]).ravel(),
+                np.clip(self.age_hist / 0.25, 0.0, 1.0),
+                np.array([1.0 if latest_age < 0.25 else 0.0], dtype=np.float32),
+                np.asarray(odom_vel_body, dtype=np.float32),
+                (tgt_xy - self.nom_site_pos[:2].astype(np.float32)) / 0.15,
+                np.array([(eff_T - 0.52) / 0.12], dtype=np.float32),
+                v_out_des - np.array([0.0, 0.0, 2.55], dtype=np.float32),
+            ]
+            if self.policy.explicit_ball_features:
+                ws_z_lo = float(self.cbf_projector.ws_lower[2]) if (self.cbf_projector is not None and hasattr(self.cbf_projector, "ws_lower")) else 0.96
+                ws_z_hi = float(self.cbf_projector.ws_upper[2]) if (self.cbf_projector is not None and hasattr(self.cbf_projector, "ws_upper")) else 1.15
+                obs_parts.append(
+                    compute_explicit_ball_features_np(
+                        p_meas_w=self.ball_hist_w[0],
+                        v_obs_w=v_ball_w_at_obs,
+                        age_s=float(self.age_hist[0]),
+                        base_pos_xy=base_pos_xy,
+                        base_yaw=float(base_yaw),
+                        odom_vel_body=odom_vel_body,
+                        p_pad_b=p_pad_b,
+                        nom_site_pos=self.nom_site_pos,
+                        ws_z_bounds=(ws_z_lo, ws_z_hi),
+                    )
+                )
+            obs_parts.append(np.array([float(self.phase), float(mob_ramp)], dtype=np.float32))
+            actor_obs = np.concatenate(obs_parts).astype(np.float32)
 
             action, z = self.policy.act(actor_obs, self.hist_buf, recompute_z=recompute_z)
             if recompute_z:

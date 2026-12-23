@@ -1,0 +1,195 @@
+# Precision-Centered & Natural Elbow-Down 3-DoF HistRL-S2R (v5) on Dec-16 v2 controller profile.
+# Preserves all archived v1, mobile_straight_v2, mobile_rss_v3, and mobile_rss_v3_ood (v4) configs & weights untouched!
+# Jointly solves both user-identified issues from first principles:
+#   1. Normal human-like elbow-down arm swivel (12-58 deg, z_el <= 1.11 m, J3 <= 80 deg):
+#      - Hard safe J3 upper bound (80 deg; +24 deg margin over max 55.9 deg needed across juggling workspace)
+#      - Smooth zero-FK 3-D swivel corridor hinge + elbow height ceiling + proximal-weighted posture cost
+#      - Restores 71% of horizontal XY centering authority back to high-stiffness, low-delay shoulder/elbow (J1-J4)
+#   2. Sub-10mm precision centering across nominal, high-yaw (Sharp-Pivot/Spin-Reversal), and S0-S6 disturbances:
+#      - Explicit 6-D causal actor features (87-D actor / 119-D critic, zero privilege, bit-matched NumPy runtime):
+#        latency-compensated (p_hit_xy - p_pad_xy), ttc at actual paddle height, and rotating-frame v_rel_b
+#      - Fixes +67 mm impact-height mismatch in terminal intercept guidance (use_actual_pad_z_intercept=true + ready_z=6.0)
+#      - Tri-scale centering reward adding a 5 mm ultra-sharp kernel + 10 mm terminal tracking kernel
+#      - 25% clean precision anchors mixed with 75% full S0-S6 extreme DR + crisp low-noise Stage-4 polish
+layers = { defaults = "../defaults.toml", task = "../tasks/mobile_straight_juggling.toml" }
+name = "mobile_rss_v5"
+version = "v5"
+seed = 42
+
+[training]
+n_envs = 2048
+n_steps = 256
+minibatch_size = 32768
+max_updates = 12000
+initial_log_std = -0.5
+min_log_std = -4.5
+phys_id_loss_coef = 2.5
+use_history = true
+history_encoder = "tcn"
+hist_len = 32
+critic_warmup_updates = 15
+wandb_project = "moz1-mobile-rss-v2"
+
+[training.control]
+controller_profile = "v2"
+rmp_input_mode = "position_velocity"
+pd_kp = [200000.0, 200000.0, 96987.88, 187408.91, 55610.83, 119496.73, 58468.42]
+pd_kd = [1293.87, 1284.26, 548.16, 1031.34, 123.52, 329.86, 168.34]
+pd_velocity_feedforward = false
+damping_scale = [1.659826, 4.034412, 0.2, 4.593697, 4.688115, 0.766163, 4.949154]
+armature_scale = [2.5, 1.810118, 1.823244, 1.719487, 2.5, 0.4, 2.337245]
+rmp_kp = [393.0109, 400.5235, 399.8152, 395.6756, 397.7188, 394.6198, 395.9311]
+rmp_kd = [38.7586, 39.7331, 39.5878, 38.9501, 39.466, 39.2852, 39.4392]
+rmp_angle_gap = 0.034906585
+rmp_acc_weight = 0.001
+rmp_velocity_feedforward = 0.505198
+rmp_acceleration_feedforward = 0.0
+rmp_target_filter = 1
+rmp_output_filter = 35
+rmp_process_var = 50.0
+rmp_measure_var = 0.0001
+rmp_target_delay_ticks = 3
+rmp_output_delay_ticks = [6, 6, 7, 7, 10, 9, 9]
+rmp_jerk_limit = false
+mobile_orientation_limit_deg = 26.0
+# Hard kinematic safety ceiling preventing upside-down elbow flip (active juggling needs J3 <= 56 deg)
+arm_j3_max_deg = 80.0
+
+[training.base]
+alpha_acc_rad_s2 = 5.06
+alpha_brake_rad_s2 = 5.30
+sway_gain_deg_per_radps2 = 0.26
+
+[training.task]
+explicit_ball_features = true
+rss_v2_maneuvers = true
+dr_high_yaw_pivot_mode = true
+dr_unannounced_rev_prob = 0.15
+dr_precision_anchor_prob = 0.25
+wide_period_apex_mode = true
+low_doorway_t_prob = 0.30
+max_travel_m = 2.4
+# Must be strictly < Stage-0 episode duration (15.0 s) so balancing without launching always fails!
+startup_timeout_s = 10.0
+prelaunch_timeout_s = 2.5
+# Full RSS Stage-2 S0-S6 + Table-I stress DR envelope
+dr_racket_tilt_max_deg = 5.5
+dr_floor_tilt_max_deg = 1.0
+dr_contact_damp_range = [0.118, 0.320]
+dr_max_aero_acc_m_s2 = 1.75
+dr_max_horizontal_gravity_m_s2 = 0.12
+dr_ball_bias_z_range_m = [-0.016, 0.006]
+dr_rmp_kp_half_range = 0.22
+dr_rmp_kd_half_range = 0.18
+dr_pd_scale_range = [0.75, 1.12]
+dr_arm_lag_max_steps = 2
+dr_max_hidden_lag_steps = 5
+dr_max_occlusion_steps = 40
+dr_obs_drop_prob = 0.15
+dr_handover_shock_prob = 0.20
+dr_mid_episode_shock_prob = 0.25
+disable_phys_id_mask = false
+
+[training.reward]
+# Launch shaping for clean from-scratch Way-B autonomous launch
+startup_lift_progress_gain = 22.0
+startup_first_departure_gain = 14.0
+self_sustain_per_flight = 8.0
+# Exact impact-height terminal tracking + tri-scale ultra-sharp centering (20 mm + 10 mm + 5 mm!)
+use_true_paddle_intercept = true
+use_actual_pad_z_intercept = true
+gate_p0_sharp_center_by_apex = true
+intercept_xy_per_s = 8.0
+intercept_xy_terminal_per_s = 25.0
+intercept_terminal_ttc_s = 0.14
+intercept_terminal_sigma_m = 0.010
+ready_z_per_s = 12.0
+ready_z_sigma_m = 0.030
+upper_z_brake_cost_per_s = 18.0
+center_sharp_sigma_m = 0.010
+center_ultra_sigma_m = 0.005
+self_center_per_flight = 14.0
+self_center_sharp_per_flight = 16.0
+self_center_ultra_per_flight = 16.0
+self_apex_wide_per_flight = 18.0
+self_apex_per_flight = 32.0
+mobile_sustain_per_flight = 24.0
+mobile_land_wide_per_flight = 10.0
+mobile_land_sharp_per_flight = 40.0
+mobile_center_per_flight = 16.0
+mobile_center_sharp_per_flight = 22.0
+mobile_center_ultra_per_flight = 24.0
+vout_wide_per_flight = 10.0
+vout_sharp_per_flight = 34.0
+# Natural elbow-down swivel corridor [12, 58] deg + elbow ceiling 1.11 m + light proximal posture anchor
+posture_cost_per_s = 0.8
+posture_joint_weights = [2.2, 1.5, 2.8, 0.8, 1.0, 0.8, 0.8]
+swivel_cost_per_s = 14.0
+swivel_min_deg = 12.0
+swivel_max_deg = 58.0
+swivel_scale_deg = 15.0
+elbow_z_cost_per_s = 12.0
+elbow_z_max_m = 1.11
+elbow_z_scale_m = 0.05
+failure_cost = 180.0
+
+[training.curriculum]
+hold_target = 5
+stage_names = [
+  "v5_s0_launch_normal_arm",
+  "v5_s1_agile_3dof_20s",
+  "v5_s2_full_envelope_24s",
+  "v5_s3_extreme_s2r_30s",
+  "v5_s4_razor_polish_30s",
+]
+episode_duration_s_by_stage = [15.0, 20.0, 24.0, 30.0, 30.0]
+v_max_m_s_by_stage = [0.0, 0.48, 0.68, 0.68, 0.68]
+a_max_m_s2_by_stage = [0.0, 1.90, 2.65, 2.65, 2.65]
+wz_max_rad_s_by_stage = [0.0, 1.05, 1.44, 1.44, 1.44]
+t_min_s_by_stage = [0.46, 0.36, 0.34, 0.34, 0.34]
+t_max_s_by_stage = [0.58, 0.64, 0.66, 0.66, 0.66]
+xy_span_m_by_stage = [0.020, 0.048, 0.058, 0.058, 0.058]
+abrupt_reversal_prob_by_stage = [0.0, 0.55, 0.75, 0.80, 0.80]
+wheel_slip_scale_by_stage = [0.0, 0.10, 0.14, 0.15, 0.15]
+sway_mult_max_by_stage = [1.0, 1.7, 2.1, 2.2, 2.2]
+dr_scale_by_stage = [0.0, 0.45, 0.80, 1.00, 1.00]
+failure_cost_by_stage = [25.0, 120.0, 160.0, 180.0, 180.0]
+rp_limit_deg_by_stage = [8.0, 18.0, 24.0, 26.0, 26.0]
+mobile_prob_by_stage = [0.0, 0.85, 0.90, 0.90, 0.90]
+viabplan_profile_by_stage = [false, false, false, true, true]
+window_updates_by_stage = [16, 24, 24, 28, 32]
+min_episodes_by_stage = [400, 400, 400, 400, 400]
+min_success_rate_by_stage = [0.97, 0.85, 0.70, 0.56, 0.56]
+max_land_err_m_by_stage = [0.040, 0.052, 0.054, 0.053, 0.048]
+max_center_ecc_m_by_stage = [0.0110, 0.0130, 0.0125, 0.0115, 0.0105]
+max_swivel_deg_by_stage = [56.0, 58.0, 59.0, 59.0, 58.0]
+min_apex_in_band_by_stage = [0.78, 0.69, 0.66, 0.66, 0.67]
+max_angular_rms_deg_s_by_stage = [42.0, 50.0, 52.0, 48.0, 46.0]
+min_phys_id_r2_by_stage = [0.0, 0.84, 0.89, 0.91, 0.92]
+min_stationary_success_by_stage = [0.0, 0.95, 0.94, 0.93, 0.94]
+min_mobile_success_by_stage = [0.0, 0.80, 0.65, 0.50, 0.50]
+min_mobile_travel_m_by_stage = [0.0, 0.80, 0.95, 0.82, 0.82]
+# [p0_hi, p1_lo, p1_hi]
+stage_transition_log_std_by_stage = [
+  [-0.50, -0.50, -0.50],
+  [-3.20, -2.50, -1.80],
+  [-3.45, -3.20, -2.55],
+  [-3.75, -3.65, -3.20],
+  [-4.20, -4.30, -3.95],
+]
+# [lr_mult, entropy_mult, log_std_lr_mult]
+optimizer_by_stage = [
+  [1.00, 1.00, 1.00],
+  [0.65, 0.15, 0.80],
+  [0.40, 0.02, 0.60],
+  [0.22, 0.00, 0.45],
+  [0.14, 0.00, 0.25],
+]
+
+[runtime]
+device = "cuda"
+cuda_visible_devices = "0"
+host_memory_guard = true
+
+[runtime.environment]
+XLA_PYTHON_CLIENT_ALLOCATOR = "default"

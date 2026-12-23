@@ -12,12 +12,16 @@ from typing import Any
 
 TASK_NAME = "mobile_straight_juggling"
 OBSERVATION_SCHEMA = "mobile_straight_histrl_s2r_v1"
+OBSERVATION_SCHEMA_EXPLICIT = "mobile_straight_histrl_s2r_v2_explicit"
+SUPPORTED_OBSERVATION_SCHEMAS = (OBSERVATION_SCHEMA, OBSERVATION_SCHEMA_EXPLICIT)
 CHECKPOINT_SCHEMA = "mobile-straight-mjx-full-v1"
 
 # Exact deployable observation & network dimensions
 ACT_DIM = 7
 BALL_HIST_FRAMES = 8
 ACTOR_OBS_DIM = 81
+EXPLICIT_BALL_FEAT_DIM = 6
+ACTOR_OBS_DIM_EXPLICIT = ACTOR_OBS_DIM + EXPLICIT_BALL_FEAT_DIM  # 87
 HIST_LEN = 32
 HIST_STRIDE = 10  # 200 Hz / 10 = 20 Hz over 1.6 s
 HIST_FEAT_DIM = 31
@@ -25,6 +29,26 @@ LATENT_DIM = 16
 PHYS_ID_DIM = 5
 CRITIC_EXTRA_DIM = 32
 CRITIC_OBS_DIM = ACTOR_OBS_DIM + CRITIC_EXTRA_DIM  # 113
+CRITIC_OBS_DIM_EXPLICIT = ACTOR_OBS_DIM_EXPLICIT + CRITIC_EXTRA_DIM  # 119
+
+
+def explicit_ball_features_enabled(settings: dict[str, Any] | None) -> bool:
+    """Return True when causal 6-D explicit intercept/ttc/v_rel_b actor features are enabled."""
+    if not settings:
+        return False
+    return bool(settings.get("task", {}).get("explicit_ball_features", False))
+
+
+def actor_obs_dim_for_settings(settings: dict[str, Any] | None) -> int:
+    return ACTOR_OBS_DIM_EXPLICIT if explicit_ball_features_enabled(settings) else ACTOR_OBS_DIM
+
+
+def critic_obs_dim_for_settings(settings: dict[str, Any] | None) -> int:
+    return CRITIC_OBS_DIM_EXPLICIT if explicit_ball_features_enabled(settings) else CRITIC_OBS_DIM
+
+
+def observation_schema_for_settings(settings: dict[str, Any] | None) -> str:
+    return OBSERVATION_SCHEMA_EXPLICIT if explicit_ball_features_enabled(settings) else OBSERVATION_SCHEMA
 
 STAGE_NAMES = (
     "launch_stationary",
@@ -82,6 +106,7 @@ def stage_spec(settings: dict[str, Any], stage: int) -> dict[str, Any]:
         "min_mobile_success": float(cur.get("min_mobile_success_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
         "min_mobile_travel_m": float(cur.get("min_mobile_travel_m_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
         "max_center_ecc_m": float(cur.get("max_center_ecc_m_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
+        "max_swivel_deg": float(cur.get("max_swivel_deg_by_stage", [0.0] * len(cur["stage_names"]))[idx]),
     }
 
 
@@ -132,6 +157,10 @@ def validate_config(settings: dict[str, Any]) -> None:
 
     if len(t["right_prepare_rad"]) != ACT_DIM:
         raise ValueError(f"task.right_prepare_rad must have length {ACT_DIM}")
+    if "arm_j3_max_deg" in c and c["arm_j3_max_deg"] is not None:
+        j3_lim = float(c["arm_j3_max_deg"])
+        if not (50.0 <= j3_lim <= 175.0):
+            raise ValueError(f"control.arm_j3_max_deg must be in [50.0, 175.0], got {j3_lim}")
 
     max_travel = float(t["max_travel_m"])
     if not (0.2 <= max_travel <= 5.0):

@@ -26,7 +26,9 @@ from pingpong_controller.training.telemetry import finish_online_wandb, register
 
 from .spec import (
     CHECKPOINT_SCHEMA,
-    OBSERVATION_SCHEMA,
+    actor_obs_dim_for_settings,
+    critic_obs_dim_for_settings,
+    observation_schema_for_settings,
     optimizer_schedule_values,
     stage_spec,
 )
@@ -51,6 +53,9 @@ def _evaluate_window_gates(window_rows: list[dict[str, float]], spec: dict) -> d
     ecc_sum = sum(r["center_ecc_sum"] for r in window_rows)
     ang_cnt = sum(r["ang_vel_count"] for r in window_rows)
     ang_sq = sum(r["ang_vel_sq_sum"] for r in window_rows)
+    sw_cnt = sum(r.get("posture_step_count", 0.0) for r in window_rows)
+    sw_sum = sum(r.get("swivel_deg_sum", 0.0) for r in window_rows)
+    elz_sum = sum(r.get("elbow_z_sum", 0.0) for r in window_rows)
     phys_r2_vals = [r["phys_r2_mean"] for r in window_rows if r["phys_active_count"] > 0]
 
     success_rate = (successes / episodes) if episodes > 0 else float("nan")
@@ -61,6 +66,8 @@ def _evaluate_window_gates(window_rows: list[dict[str, float]], spec: dict) -> d
     apex_rate = (apex_ok / apex_cnt) if apex_cnt > 0 else float("nan")
     center_ecc = (ecc_sum / ecc_cnt) if ecc_cnt > 0 else float("nan")
     ang_rms = math.sqrt(ang_sq / ang_cnt) if ang_cnt > 0 else float("nan")
+    swivel_deg = (sw_sum / sw_cnt) if sw_cnt > 0 else float("nan")
+    elbow_z_m = (elz_sum / sw_cnt) if sw_cnt > 0 else float("nan")
     phys_r2 = (sum(phys_r2_vals) / len(phys_r2_vals)) if phys_r2_vals else float("nan")
 
     # Declared gates (missing evidence never reduces gate count!)
@@ -81,6 +88,8 @@ def _evaluate_window_gates(window_rows: list[dict[str, float]], spec: dict) -> d
         gates["phys_id_r2"] = math.isfinite(phys_r2) and phys_r2 >= float(spec["min_phys_id_r2"])
     if float(spec.get("max_center_ecc_m", 0.0)) > 0.0:
         gates["center_ecc"] = math.isfinite(center_ecc) and center_ecc <= float(spec["max_center_ecc_m"])
+    if float(spec.get("max_swivel_deg", 0.0)) > 0.0:
+        gates["swivel_deg"] = math.isfinite(swivel_deg) and swivel_deg <= float(spec["max_swivel_deg"])
 
     passed = sum(1 for v in gates.values() if v)
     total = len(gates)
@@ -96,6 +105,8 @@ def _evaluate_window_gates(window_rows: list[dict[str, float]], spec: dict) -> d
         "apex_in_band": apex_rate,
         "center_ecc_m": center_ecc,
         "angular_rms_deg_s": ang_rms,
+        "swivel_deg": swivel_deg,
+        "elbow_z_m": elbow_z_m,
         "phys_id_r2": phys_r2,
         "gates": gates,
         "gates_passed": passed,
@@ -144,6 +155,9 @@ def execute() -> None:
 
     resolved = json.loads(Path(os.environ["PINGPONG_RESOLVED_CONFIG"]).read_text(encoding="utf-8"))
     c = resolved["training"]
+    obs_schema = observation_schema_for_settings(c)
+    actor_obs_dim = actor_obs_dim_for_settings(c)
+    critic_obs_dim = critic_obs_dim_for_settings(c)
     stage_names = tuple(c["curriculum"]["stage_names"])
     hold_target = int(c["curriculum"]["hold_target"])
     save_latest_every = int(resolved["checkpoints"]["save_latest_every_updates"])
@@ -172,8 +186,11 @@ def execute() -> None:
         exact = resolved["resume"]["mode"] == "continue"
         with args.resume_from.open("rb") as stream:
             saved = pickle.load(stream)
-        if saved.get("schema") != CHECKPOINT_SCHEMA or saved.get("observation_schema") != OBSERVATION_SCHEMA:
-            raise ValueError("Incompatible mobile_straight_juggling checkpoint schema")
+        if saved.get("schema") != CHECKPOINT_SCHEMA or saved.get("observation_schema") != obs_schema:
+            raise ValueError(
+                f"Incompatible mobile_straight_juggling checkpoint schema: "
+                f"saved={saved.get('observation_schema')!r}, expected={obs_schema!r}"
+            )
         if exact and saved.get("implementation_sha256") != implementation:
             raise ValueError("Exact continuation requires matching task/control/learner implementation")
         prior = dict(saved["training_config"])
@@ -211,7 +228,8 @@ def execute() -> None:
             "backend": "mjx",
             "task": resolved.get("task", "mobile_straight_juggling"),
             "version": resolved.get("version", "v1"),
-            "observation_schema": OBSERVATION_SCHEMA,
+            "observation_schema": obs_schema,
+            "actor_obs_dim": actor_obs_dim,
         },
     )
     gate = register_online_wandb(run)
@@ -279,6 +297,8 @@ def execute() -> None:
         use_history=bool(c.get("use_history", True)),
         history_encoder=str(c.get("history_encoder", "tcn")),
         hist_len=int(c.get("hist_len", 32)),
+        actor_obs_dim=actor_obs_dim,
+        critic_obs_dim=critic_obs_dim,
     )
     learner = TrainState(params, adam_init(params))
 
@@ -453,7 +473,7 @@ def execute() -> None:
     def _build_payload() -> dict:
         return {
             "schema": CHECKPOINT_SCHEMA,
-            "observation_schema": OBSERVATION_SCHEMA,
+            "observation_schema": obs_schema,
             "implementation_sha256": implementation,
             "config_sha256": os.environ["PINGPONG_CONFIG_SHA256"],
             "training_config": c,
@@ -601,6 +621,10 @@ def execute() -> None:
             log_payload["task/window/mobile_success_rate"] = win["mobile_success_rate"]
         if math.isfinite(win["mobile_travel_m"]):
             log_payload["task/window/mobile_travel_m"] = win["mobile_travel_m"]
+        if math.isfinite(win["swivel_deg"]):
+            log_payload["task/window/swivel_deg"] = win["swivel_deg"]
+        if math.isfinite(win["elbow_z_m"]):
+            log_payload["task/window/elbow_z_m"] = win["elbow_z_m"]
         run.log(log_payload)
 
         sr_s = f"{100.0 * win['success_rate']:.1f}%" if math.isfinite(win["success_rate"]) else "n/a"
@@ -610,10 +634,11 @@ def execute() -> None:
         ec_s = f"{1000.0 * win['center_ecc_m']:.1f}mm" if math.isfinite(win["center_ecc_m"]) else "n/a"
         ap_s = f"{100.0 * win['apex_in_band']:.1f}%" if math.isfinite(win["apex_in_band"]) else "n/a"
         ag_s = f"{win['angular_rms_deg_s']:.1f}d/s" if math.isfinite(win["angular_rms_deg_s"]) else "n/a"
+        sw_s = f"{win['swivel_deg']:+.1f}d" if math.isfinite(win["swivel_deg"]) else "n/a"
         print(
             f"[u={update:05d} s={stage}:{stage_names[stage]} su={stage_update:04d}] "
             f"rew={log_payload['task/reward_per_step']:+.4f} ep={int(win['episodes'])} "
-            f"suc={sr_s} mob={ms_s}/{mt_s} land={le_s} ecc={ec_s} apex={ap_s} ang={ag_s} r2={log_payload['task/window/phys_id_r2']:.3f} "
+            f"suc={sr_s} mob={ms_s}/{mt_s} land={le_s} ecc={ec_s} sw={sw_s} apex={ap_s} ang={ag_s} r2={log_payload['task/window/phys_id_r2']:.3f} "
             f"gates={win['gates_passed']}/{win['gates_total']} hold={hold}/{hold_target} "
             f"travel={tot_host['max_travel_m']:.2f}m fps={fps:,.0f}",
             flush=True,

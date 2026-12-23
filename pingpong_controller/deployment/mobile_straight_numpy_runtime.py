@@ -24,6 +24,7 @@ from pingpong_controller.control.cartesian_pose_action_projection import (
 from pingpong_controller.tasks.mobile_straight_juggling.spec import (
     ACT_DIM,
     ACTOR_OBS_DIM,
+    ACTOR_OBS_DIM_EXPLICIT,
     BALL_HIST_FRAMES,
     CHECKPOINT_SCHEMA,
     HIST_FEAT_DIM,
@@ -31,7 +32,10 @@ from pingpong_controller.tasks.mobile_straight_juggling.spec import (
     HIST_STRIDE,
     LATENT_DIM,
     OBSERVATION_SCHEMA,
+    OBSERVATION_SCHEMA_EXPLICIT,
     PHYS_ID_DIM,
+    SUPPORTED_OBSERVATION_SCHEMAS,
+    explicit_ball_features_enabled,
 )
 from pingpong_controller.tasks.mobile_straight_juggling.viabplan_line import (
     DecodedPhysics,
@@ -123,6 +127,85 @@ def _sigmoid_np(x: np.ndarray) -> np.ndarray:
     return (1.0 / (1.0 + np.exp(-x64))).astype(np.float32)
 
 
+def compute_explicit_ball_features_np(
+    *,
+    p_meas_w: np.ndarray,
+    v_obs_w: np.ndarray,
+    age_s: float,
+    base_pos_xy: np.ndarray,
+    base_yaw: float,
+    odom_vel_body: np.ndarray,
+    p_pad_b: np.ndarray,
+    nom_site_pos: np.ndarray,
+    ws_z_bounds: tuple[float, float] = (0.96, 1.15),
+    gravity: float = 9.81,
+    nom_cd: float = 0.0904,
+    ball_radius: float = 0.02,
+    racket_half_thick: float = 0.001,
+) -> np.ndarray:
+    """Exact pure-NumPy FP32 twin of environment.py 6-D causal explicit actor features.
+
+    Returns ``[(p_hit_xy - p_pad_xy)/0.15 (2), ttc/0.50 (1), v_rel_b/3.0 (3)]`` (float32).
+    """
+    pm = np.asarray(p_meas_w, dtype=np.float32)
+    vo = np.asarray(v_obs_w, dtype=np.float32)
+    pp = np.asarray(p_pad_b, dtype=np.float32)
+    nom = np.asarray(nom_site_pos, dtype=np.float32)
+    bx = np.float32(base_pos_xy[0])
+    by = np.float32(base_pos_xy[1])
+    psi = np.float32(base_yaw)
+    vx_od = np.float32(odom_vel_body[0])
+    vy_od = np.float32(odom_vel_body[1])
+    wz_od = np.float32(odom_vel_body[2])
+    g_f = np.float32(gravity)
+
+    is_air = bool((pm[2] > nom[2] + np.float32(0.045)) and (abs(float(vo[2])) > 0.25))
+    dt_lat = np.float32(np.clip(age_s, 0.0, 0.22)) if is_air else np.float32(0.0)
+    p_now_w = pm + vo * dt_lat + np.array([0.0, 0.0, -0.5 * float(g_f) * float(dt_lat) * float(dt_lat)], dtype=np.float32)
+    v_now_w = vo + np.array([0.0, 0.0, -float(g_f) * float(dt_lat)], dtype=np.float32)
+
+    c0, s0 = np.cos(psi), np.sin(psi)
+    dx0, dy0 = p_now_w[0] - bx, p_now_w[1] - by
+    p_now_b = np.array([c0 * dx0 + s0 * dy0, -s0 * dx0 + c0 * dy0, p_now_w[2]], dtype=np.float32)
+    v_now_w_b = np.array([c0 * v_now_w[0] + s0 * v_now_w[1], -s0 * v_now_w[0] + c0 * v_now_w[1], v_now_w[2]], dtype=np.float32)
+    v_rel_b = v_now_w_b - np.array([vx_od - wz_od * p_now_b[1], vy_od + wz_od * p_now_b[0], 0.0], dtype=np.float32)
+
+    z_pad_eff = np.float32(np.clip(float(pp[2]), float(ws_z_bounds[0]), float(ws_z_bounds[1])))
+    z0_exp = p_now_w[2] - z_pad_eff - np.float32(ball_radius + racket_half_thick)
+    disc_exp = np.float32(max(float(v_now_w[2]) * float(v_now_w[2]) + 2.0 * float(g_f) * float(z0_exp), 0.0))
+    ttc_exp = (
+        np.float32(np.clip((float(v_now_w[2]) + math.sqrt(float(disc_exp))) / float(g_f), 0.0, 0.80))
+        if is_air
+        else np.float32(0.0)
+    )
+    sp_exp = np.float32(math.sqrt(float(np.sum(v_now_w * v_now_w)) + 1e-12))
+    drag_exp = np.float32(1.0) / (np.float32(1.0) + np.float32(0.5 * nom_cd) * sp_exp * ttc_exp)
+    phw_x = p_now_w[0] + v_now_w[0] * ttc_exp * drag_exp
+    phw_y = p_now_w[1] + v_now_w[1] * ttc_exp * drag_exp
+
+    dt_sub = ttc_exp * np.float32(0.25)
+    bx_f, by_f, psi_f = bx, by, psi
+    for _ in range(4):
+        psi_m = psi_f + np.float32(0.5) * wz_od * dt_sub
+        cm, sm = np.cos(psi_m), np.sin(psi_m)
+        bx_f = bx_f + (cm * vx_od - sm * vy_od) * dt_sub
+        by_f = by_f + (sm * vx_od + cm * vy_od) * dt_sub
+        psi_f = psi_f + wz_od * dt_sub
+    ck_f, sk_f = np.cos(psi_f), np.sin(psi_f)
+    dx_f, dy_f = phw_x - bx_f, phw_y - by_f
+    p_hit_xy = np.array(
+        [np.clip(ck_f * dx_f + sk_f * dy_f, -0.25, 0.25), np.clip(-sk_f * dx_f + ck_f * dy_f, -0.70, -0.26)],
+        dtype=np.float32,
+    )
+    return np.concatenate(
+        [
+            np.clip((p_hit_xy - pp[:2]) / np.float32(0.15), -3.0, 3.0),
+            np.array([np.clip(float(ttc_exp) / 0.50, 0.0, 1.5)], dtype=np.float32),
+            np.clip(v_rel_b / np.float32(3.0), -2.0, 2.0),
+        ]
+    ).astype(np.float32)
+
+
 class MobileStraightNumpyPolicy:
     """Pure-NumPy zero-JAX inference engine matching HistRL-S2R (TCN/MLP/GRU) & memoryless DR-RL to < 1e-6."""
 
@@ -133,11 +216,23 @@ class MobileStraightNumpyPolicy:
         *,
         history_encoder: str = "tcn",
         hist_len: int = HIST_LEN,
+        actor_obs_dim: int | None = None,
+        explicit_ball_features: bool | None = None,
+        arm_j3_max_deg: float | None = None,
     ) -> None:
         self.weights = extract_numpy_weights(weights)
         self.nom_damp = float(nom_damp)
         self.history_encoder = str(history_encoder)
         self.hist_len = int(hist_len)
+        in_w = int(self.weights["pi"]["l1"]["w"].shape[0])
+        inferred_obs_dim = in_w if (self.history_encoder == "none" or "enc" not in self.weights) else (in_w - LATENT_DIM)
+        self.actor_obs_dim = int(inferred_obs_dim if actor_obs_dim is None else actor_obs_dim)
+        self.explicit_ball_features = (
+            bool(self.actor_obs_dim == ACTOR_OBS_DIM_EXPLICIT)
+            if explicit_ball_features is None
+            else bool(explicit_ball_features)
+        )
+        self.arm_j3_max_deg = None if arm_j3_max_deg is None else float(arm_j3_max_deg)
         self._cached_z = np.zeros(LATENT_DIM, dtype=np.float32)
 
     @classmethod
@@ -150,8 +245,9 @@ class MobileStraightNumpyPolicy:
                 payload = _SafeJaxFreeUnpickler(f).load()
         if payload.get("schema") != CHECKPOINT_SCHEMA:
             raise ValueError(f"Unsupported checkpoint schema: {payload.get('schema')}")
-        if payload.get("observation_schema") != OBSERVATION_SCHEMA:
-            raise ValueError(f"Unsupported observation schema: {payload.get('observation_schema')}")
+        obs_schema = payload.get("observation_schema")
+        if obs_schema not in SUPPORTED_OBSERVATION_SCHEMAS:
+            raise ValueError(f"Unsupported observation schema: {obs_schema}")
         if "weights" in payload:
             params = payload["weights"]
         else:
@@ -163,7 +259,18 @@ class MobileStraightNumpyPolicy:
         if not bool(tcfg.get("use_history", True)):
             history_encoder = "none"
         hist_len = int(tcfg.get("hist_len", HIST_LEN))
-        return cls(params, nom_damp=nom_damp, history_encoder=history_encoder, hist_len=hist_len)
+        explicit_feat = (obs_schema == OBSERVATION_SCHEMA_EXPLICIT) or explicit_ball_features_enabled(tcfg)
+        obs_dim = ACTOR_OBS_DIM_EXPLICIT if explicit_feat else ACTOR_OBS_DIM
+        j3_max = tcfg.get("control", {}).get("arm_j3_max_deg", None)
+        return cls(
+            params,
+            nom_damp=nom_damp,
+            history_encoder=history_encoder,
+            hist_len=hist_len,
+            actor_obs_dim=obs_dim,
+            explicit_ball_features=explicit_feat,
+            arm_j3_max_deg=j3_max,
+        )
 
     def encode_history(self, hist_buf: np.ndarray) -> np.ndarray:
         """Encode 20 Hz history buffer ``(L, 31)`` -> ``(16,)`` latent ``z_t``."""
@@ -258,12 +365,12 @@ class MobileStraightNumpyPolicy:
     ) -> tuple[np.ndarray, np.ndarray]:
         """Compute deterministic 7-DoF normalized QVEL action ``[-1, 1]`` and latent ``z_t``."""
         obs = np.asarray(actor_obs, dtype=np.float32)
-        if obs.shape != (ACTOR_OBS_DIM,):
-            raise ValueError(f"Expected actor_obs shape {(ACTOR_OBS_DIM,)}, got {obs.shape}")
+        if obs.shape != (self.actor_obs_dim,):
+            raise ValueError(f"Expected actor_obs shape {(self.actor_obs_dim,)}, got {obs.shape}")
         if self.history_encoder == "none":
             z = np.zeros(LATENT_DIM, dtype=np.float32)
             self._cached_z = z
-            pi_in = obs if self.weights["pi"]["l1"]["w"].shape[0] == ACTOR_OBS_DIM else np.concatenate([obs, z], axis=0)
+            pi_in = obs if self.weights["pi"]["l1"]["w"].shape[0] == self.actor_obs_dim else np.concatenate([obs, z], axis=0)
         else:
             if recompute_z and hist_buf is not None:
                 z = self.encode_history(hist_buf)
@@ -283,7 +390,7 @@ def export_numpy_policy_bundle(checkpoint_path: Path, output_path: Path) -> Path
         payload = pickle.load(f)
     bundle = {
         "schema": CHECKPOINT_SCHEMA,
-        "observation_schema": OBSERVATION_SCHEMA,
+        "observation_schema": payload.get("observation_schema", OBSERVATION_SCHEMA),
         "training_config": payload["training_config"],
         "update": payload.get("update", 0),
         "stage": payload.get("stage", 0),
@@ -317,6 +424,7 @@ class CpuSingleArmCbfProjector:
         settings: dict[str, Any],
         *,
         rp_limit_deg: float = 12.0,
+        arm_j3_max_deg: float | None = None,
     ) -> None:
         import mujoco as mj
 
@@ -333,6 +441,9 @@ class CpuSingleArmCbfProjector:
         c = settings["control"]
         self.qmin = np.asarray(cpu_model.jnt_range[self.arm_jids, 0] + float(c["joint_margin_rad"]), dtype=np.float64)
         self.qmax = np.asarray(cpu_model.jnt_range[self.arm_jids, 1] - float(c["joint_margin_rad"]), dtype=np.float64)
+        j3_lim_cfg = c.get("arm_j3_max_deg", None) if arm_j3_max_deg is None else arm_j3_max_deg
+        if j3_lim_cfg is not None:
+            self.qmax[2] = min(float(self.qmax[2]), math.radians(float(j3_lim_cfg)))
         self.vmax = np.deg2rad(np.asarray(c["vmax_degrees"], dtype=np.float64))
         self.ref_err_lim = self.vmax * float(c.get("reference_error_horizon_s", 0.35))
         self.dt = float(c["dt"])
@@ -550,6 +661,7 @@ class MobileStraightDeploymentController:
         self.age_hist = np.zeros(BALL_HIST_FRAMES, dtype=np.float32)
         self.hist_buf = np.zeros((HIST_LEN, HIST_FEAT_DIM), dtype=np.float32)
         self.last_hist_ball_b = self.nom_site_pos.copy()
+        self.last_valid_v_ball_w = np.zeros(3, dtype=np.float64)
         self.last_cbf_intervened = False
         self.last_plan = LinePlanOutput(
             u_base_cmd=np.zeros(3, dtype=np.float64),
@@ -635,12 +747,12 @@ class MobileStraightDeploymentController:
         # 50 Hz inertial ball velocity & online physics filter (exact rotating-frame relative velocity for wz != 0!)
         k_span = min(5, BALL_HIST_FRAMES - 1)
         dt_span = float(k_span * self.dt + self.age_hist[k_span] - self.age_hist[0])
-        if dt_span >= 0.008:
-            v_ball_w = np.clip((self.ball_hist_w[0] - self.ball_hist_w[k_span]) / dt_span, -4.0, 4.0).astype(
-                np.float64
-            )
+        ball_occ = (float(self.age_hist[0]) > 0.045) or (dt_span < 0.008)
+        if (not ball_occ) and dt_span >= 0.008:
+            v_ball_w = np.clip((self.ball_hist_w[0] - self.ball_hist_w[k_span]) / dt_span, -4.5, 4.5).astype(np.float64)
+            self.last_valid_v_ball_w = v_ball_w.copy()
         else:
-            v_ball_w = np.zeros(3, dtype=np.float64)
+            v_ball_w = self.last_valid_v_ball_w.copy()
         v_ball_w_b = np.array(
             [c * v_ball_w[0] + s * v_ball_w[1], -s * v_ball_w[0] + c * v_ball_w[1], v_ball_w[2]],
             dtype=np.float64,
@@ -700,24 +812,36 @@ class MobileStraightDeploymentController:
             mob_ramp = min(max((now_s - (self.mobile_start_time_s or now_s)) / 0.5, 0.0), 1.0)
             u_base = self.last_plan.u_base_cmd
 
-        actor_obs = np.concatenate(
-            [
-                np.asarray(q_meas, dtype=np.float32) - self.q_prep,
-                np.asarray(dq_meas, dtype=np.float32) / self.vmax,
-                (self.q_ref - np.asarray(q_meas, dtype=np.float32)) / 0.35,
-                self.prev_action,
-                (np.asarray(p_pad_b, dtype=np.float32) - self.nom_site_pos) / np.array([0.25, 0.15, 0.20], dtype=np.float32),
-                np.asarray(R_pad_b[:, :2], dtype=np.float32).ravel(),
-                ((p_hist_b - self.nom_site_pos[None, :]) / pos_scale[None, :]).ravel(),
-                np.clip(self.age_hist / 0.25, 0.0, 1.0),
-                np.array([1.0 if latest_age < 0.25 else 0.0], dtype=np.float32),
-                np.asarray(odom_vel_body, dtype=np.float32),
-                (tgt_xy - self.nom_site_pos[:2]) / 0.15,
-                np.array([(eff_T - 0.52) / 0.12], dtype=np.float32),
-                v_out_des - np.array([0.0, 0.0, 2.55], dtype=np.float32),
-                np.array([float(self.phase), float(mob_ramp)], dtype=np.float32),
-            ]
-        ).astype(np.float32)
+        obs_parts = [
+            np.asarray(q_meas, dtype=np.float32) - self.q_prep,
+            np.asarray(dq_meas, dtype=np.float32) / self.vmax,
+            (self.q_ref - np.asarray(q_meas, dtype=np.float32)) / 0.35,
+            self.prev_action,
+            (np.asarray(p_pad_b, dtype=np.float32) - self.nom_site_pos) / np.array([0.25, 0.15, 0.20], dtype=np.float32),
+            np.asarray(R_pad_b[:, :2], dtype=np.float32).ravel(),
+            ((p_hist_b - self.nom_site_pos[None, :]) / pos_scale[None, :]).ravel(),
+            np.clip(self.age_hist / 0.25, 0.0, 1.0),
+            np.array([1.0 if latest_age < 0.25 else 0.0], dtype=np.float32),
+            np.asarray(odom_vel_body, dtype=np.float32),
+            (tgt_xy - self.nom_site_pos[:2]) / 0.15,
+            np.array([(eff_T - 0.52) / 0.12], dtype=np.float32),
+            v_out_des - np.array([0.0, 0.0, 2.55], dtype=np.float32),
+        ]
+        if self.policy.explicit_ball_features:
+            obs_parts.append(
+                compute_explicit_ball_features_np(
+                    p_meas_w=self.ball_hist_w[0],
+                    v_obs_w=v_ball_w,
+                    age_s=float(self.age_hist[0]),
+                    base_pos_xy=base_pos_xy,
+                    base_yaw=float(base_yaw),
+                    odom_vel_body=odom_vel_body,
+                    p_pad_b=p_pad_b,
+                    nom_site_pos=self.nom_site_pos,
+                )
+            )
+        obs_parts.append(np.array([float(self.phase), float(mob_ramp)], dtype=np.float32))
+        actor_obs = np.concatenate(obs_parts).astype(np.float32)
 
         action, z = self.policy.act(actor_obs, self.hist_buf, recompute_z=recompute_z)
         if recompute_z:

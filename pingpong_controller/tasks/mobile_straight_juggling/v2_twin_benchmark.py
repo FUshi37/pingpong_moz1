@@ -32,6 +32,7 @@ from pingpong_controller.control.recovered_rmp_numpy import PureNumpyRMPV2, body
 from pingpong_controller.deployment.mobile_straight_numpy_runtime import (
     CpuSingleArmCbfProjector,
     MobileStraightNumpyPolicy,
+    compute_explicit_ball_features_np,
 )
 from pingpong_controller.simulation.mobile_straight_model import build_mobile_straight_model
 from pingpong_controller.tasks.mobile_juggling.coplanner_v2 import (
@@ -154,6 +155,8 @@ class EpisodeResultV2:
     v3d_lat_cover_rate: float
     v3d_z_cover_rate: float
     n_v3d_samples: int
+    swivel_deg: float = float("nan")
+    elbow_z_m: float = float("nan")
 
 
 # ---------------------------------------------------------------------------
@@ -230,6 +233,8 @@ def aggregate_episode_results(results: list[EpisodeResultV2]) -> dict[str, Any]:
     lo_ms = _finite([r.lower_ms_med for r in results])
     lat_cov = _finite([r.v3d_lat_cover_rate for r in results if r.n_v3d_samples > 0])
     z_cov = _finite([r.v3d_z_cover_rate for r in results if r.n_v3d_samples > 0])
+    sw_deg = _finite([r.swivel_deg for r in results])
+    el_z = _finite([r.elbow_z_m for r in results])
 
     return {
         "n": n,
@@ -245,6 +250,8 @@ def aggregate_episode_results(results: list[EpisodeResultV2]) -> dict[str, Any]:
         "man_err_cm": round(float(np.mean(man_err)), 3) if len(man_err) else float("nan"),
         "man_p95_cm": round(float(np.mean(man_p95)), 3) if len(man_p95) else float("nan"),
         "center_ecc_mm": round(float(np.mean(ecc)), 3) if len(ecc) else float("nan"),
+        "swivel_deg": round(float(np.mean(sw_deg)), 2) if len(sw_deg) else float("nan"),
+        "elbow_z_m": round(float(np.mean(el_z)), 4) if len(el_z) else float("nan"),
         "upper_ms_med": round(float(np.median(up_ms)), 3) if len(up_ms) else 0.0,
         "lower_ms_med": round(float(np.median(lo_ms)), 3) if len(lo_ms) else 0.0,
         "v3d_lat_cover_rate": round(float(np.mean(lat_cov)), 4) if len(lat_cov) else float("nan"),
@@ -730,6 +737,21 @@ def run_episode_v2_twin(
     nom_site_pos = np.asarray(ids["nom_site_pos"], dtype=np.float64)
     nom_geom_quat = np.asarray(ids["racket_geom_quat_nom"], dtype=np.float64)
     nom_body_mat = np.asarray(ids["nom_racket_body_mat"], dtype=np.float64)
+    sh_body = int(mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, "right02"))
+    el_body = int(mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, "right04"))
+    wr_body = int(mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, "right07"))
+
+    # Preload RL policy first so policy-specific safety bounds (e.g., arm_j3_max_deg) apply consistently to RMP & CBF
+    is_rl = lower_mode in ("histrl", "dr_rl")
+    policy: MobileStraightNumpyPolicy | None = None
+    if is_rl:
+        if ckpt_path is None:
+            raise ValueError(f"lower_mode={lower_mode!r} requires ckpt_path")
+        policy = _get_cached_policy(str(ckpt_path))
+        policy._cached_z = np.zeros(16, dtype=np.float32)
+    j3_cap = policy.arm_j3_max_deg if (policy is not None and policy.arm_j3_max_deg is not None) else c.get("arm_j3_max_deg", None)
+    if j3_cap is not None:
+        qmax[2] = min(float(qmax[2]), math.radians(float(j3_cap)))
 
     # Apply initial physical perturbations to cloned MuJoCo model
     cur_roll_rad = math.radians(mm.mount_roll_deg)
@@ -795,7 +817,7 @@ def run_episode_v2_twin(
     arm_cmd_fifo: list[tuple[np.ndarray, np.ndarray]] = [(q_prep.copy(), np.zeros(ACT_DIM, dtype=np.float64))] * (arm_lag + 1)
 
     # Initialize 24-sweep CBF projector (shared across ALL lower controllers!)
-    cbf = CpuSingleArmCbfProjector(base_model, ids, settings, rp_limit_deg=rp_limit_deg)
+    cbf = CpuSingleArmCbfProjector(base_model, ids, settings, rp_limit_deg=rp_limit_deg, arm_j3_max_deg=j3_cap)
 
     # Initialize upper planner (50 Hz) + online physics filter
     planner = ViabPlan3DoF(
@@ -814,16 +836,9 @@ def run_episode_v2_twin(
     )
     phys_filter = OnlinePhysicsFilter()
 
-    # Initialize lower controller (HistRL / DR-RL / IK / IK-RLS)
-    is_rl = lower_mode in ("histrl", "dr_rl")
-    policy: MobileStraightNumpyPolicy | None = None
+    # Initialize analytical IK lower controller if needed
     ik_ctrl: V2TwinIKController | None = None
-    if is_rl:
-        if ckpt_path is None:
-            raise ValueError(f"lower_mode={lower_mode!r} requires ckpt_path")
-        policy = _get_cached_policy(str(ckpt_path))
-        policy._cached_z = np.zeros(16, dtype=np.float32)
-    else:
+    if not is_rl:
         ik_ctrl = V2TwinIKController(cbf, q_prep, vmax, nom_site_pos, mode=lower_mode, dt=dt)
 
     # Base kinematics, 42.6 ms pure-delay ring, 2.2 Hz sway, & 90.9 Hz Mocap/Odom sensor rings
@@ -879,6 +894,8 @@ def run_episode_v2_twin(
     max_ball_z_m = float(p_b0[2])
     man_land_errs_m: list[float] = []
     center_eccs_m: list[float] = []
+    swivel_degs: list[float] = []
+    elbow_zs: list[float] = []
     upper_ms_list: list[float] = []
     lower_ms_list: list[float] = []
 
@@ -1093,24 +1110,53 @@ def run_episode_v2_twin(
                 mob_ramp = min(max(scen_t / 0.5, 0.0), 1.0)
                 u_base = last_plan.u_base_cmd
 
-            actor_obs = np.concatenate(
-                [
-                    (q_meas - q_prep).astype(np.float32),
-                    (dq_meas / vmax).astype(np.float32),
-                    ((q_ref - q_meas.astype(np.float32)) / 0.35),
-                    prev_action,
-                    ((p_pad_b - nom_site_pos) / np.array([0.25, 0.15, 0.20])).astype(np.float32),
-                    R_pad_b[:, :2].astype(np.float32).ravel(),
-                    ((p_hist_b - nom_site_pos.astype(np.float32)[None, :]) / pos_scale[None, :]).ravel(),
-                    np.clip(age_hist / 0.25, 0.0, 1.0),
-                    np.array([1.0 if float(age_hist[0]) < 0.25 else 0.0], dtype=np.float32),
-                    v_odom.astype(np.float32),
-                    (tgt_xy - nom_site_pos[:2].astype(np.float32)) / 0.15,
-                    np.array([(eff_T - 0.52) / 0.12], dtype=np.float32),
-                    v_out_cmd - np.array([0.0, 0.0, 2.55], dtype=np.float32),
-                    np.array([float(wayb_phase), float(mob_ramp)], dtype=np.float32),
-                ]
-            ).astype(np.float32)
+            obs_parts = [
+                (q_meas - q_prep).astype(np.float32),
+                (dq_meas / vmax).astype(np.float32),
+                ((q_ref - q_meas.astype(np.float32)) / 0.35),
+                prev_action,
+                ((p_pad_b - nom_site_pos) / np.array([0.25, 0.15, 0.20])).astype(np.float32),
+                R_pad_b[:, :2].astype(np.float32).ravel(),
+                ((p_hist_b - nom_site_pos.astype(np.float32)[None, :]) / pos_scale[None, :]).ravel(),
+                np.clip(age_hist / 0.25, 0.0, 1.0),
+                np.array([1.0 if float(age_hist[0]) < 0.25 else 0.0], dtype=np.float32),
+                v_odom.astype(np.float32),
+                (tgt_xy - nom_site_pos[:2].astype(np.float32)) / 0.15,
+                np.array([(eff_T - 0.52) / 0.12], dtype=np.float32),
+                v_out_cmd - np.array([0.0, 0.0, 2.55], dtype=np.float32),
+            ]
+            if policy.explicit_ball_features:
+                obs_parts.append(
+                    compute_explicit_ball_features_np(
+                        p_meas_w=ball_hist_w[0],
+                        v_obs_w=v_ball_w_at_obs,
+                        age_s=float(age_hist[0]),
+                        base_pos_xy=np.array([bx, by], dtype=np.float64),
+                        base_yaw=bpsi,
+                        odom_vel_body=v_odom,
+                        p_pad_b=p_pad_b,
+                        nom_site_pos=nom_site_pos,
+                        ws_z_bounds=(float(cbf.ws_lower[2]), float(cbf.ws_upper[2])),
+                        gravity=g,
+                        nom_cd=float(p.get("ball_drag", 0.0904)),
+                        ball_radius=ball_r,
+                        racket_half_thick=racket_ht,
+                    )
+                )
+            obs_parts.append(np.array([float(wayb_phase), float(mob_ramp)], dtype=np.float32))
+            actor_obs = np.concatenate(obs_parts).astype(np.float32)
+            # Sample right-arm swivel & elbow height at 20 Hz during mobile phase
+            if wayb_phase == 1 and (step % 10 == 0):
+                p_sh_w, p_el_w, p_wr_w = d.xpos[sh_body], d.xpos[el_body], d.xpos[wr_body]
+                p_sh_b = np.array([c_p * (p_sh_w[0] - bx) + s_p * (p_sh_w[1] - by), -s_p * (p_sh_w[0] - bx) + c_p * (p_sh_w[1] - by), p_sh_w[2]])
+                p_el_b = np.array([c_p * (p_el_w[0] - bx) + s_p * (p_el_w[1] - by), -s_p * (p_el_w[0] - bx) + c_p * (p_el_w[1] - by), p_el_w[2]])
+                p_wr_b = np.array([c_p * (p_wr_w[0] - bx) + s_p * (p_wr_w[1] - by), -s_p * (p_wr_w[0] - bx) + c_p * (p_wr_w[1] - by), p_wr_w[2]])
+                u_sw = p_wr_b - p_sh_b; u_sw /= max(float(np.linalg.norm(u_sw)), 1e-6)
+                e_sw = p_el_b - p_sh_b; ep_sw = e_sw - float(np.dot(e_sw, u_sw)) * u_sw; ep_sw /= max(float(np.linalg.norm(ep_sw)), 1e-6)
+                zd_sw = np.array([0.0, 0.0, -1.0]); dp_sw = zd_sw - float(np.dot(zd_sw, u_sw)) * u_sw; dp_sw /= max(float(np.linalg.norm(dp_sw)), 1e-6)
+                lh_sw = np.cross(dp_sw, u_sw); lh_sw /= max(float(np.linalg.norm(lh_sw)), 1e-6)
+                swivel_degs.append(math.degrees(math.atan2(float(np.dot(ep_sw, lh_sw)), float(np.dot(ep_sw, dp_sw)))))
+                elbow_zs.append(float(p_el_b[2]))
             act_raw, z_lat = policy.act(actor_obs, hist_buf, recompute_z=recompute_z)
             if recompute_z:
                 # Require full 1.6 s TCN window (>= 260..340 steps) before trusting decoded physics upward!
@@ -1532,6 +1578,8 @@ def run_episode_v2_twin(
         v3d_lat_cover_rate=round(v3d_lat_ok / v3d_n, 4) if v3d_n > 0 else float("nan"),
         v3d_z_cover_rate=round(v3d_z_ok / v3d_n, 4) if v3d_n > 0 else float("nan"),
         n_v3d_samples=int(v3d_n),
+        swivel_deg=round(float(np.mean(swivel_degs)), 2) if swivel_degs else float("nan"),
+        elbow_z_m=round(float(np.mean(elbow_zs)), 4) if elbow_zs else float("nan"),
     )
 
     extra: dict[str, Any] = {}
