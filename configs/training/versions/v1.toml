@@ -1,0 +1,7 @@
+# Configuration-format example, not a runnable or converged training version.
+name = "juggling_example"
+version = "v1"
+
+[layers]
+defaults = "../defaults.toml"
+task = "../tasks/juggling.toml"

@@ -1,0 +1,214 @@
+# From-scratch joint training with stability from the first genuine departure.
+# Full-task courses share rewards/control: 300 seconds, then 1200 seconds.
+version = "v2"
+
+[layers]
+defaults = "../defaults.toml"
+task = "../tasks/two_arm_juggling.toml"
+
+[training]
+# Calibrate the value target without changing the retained policy or its Adam moments.
+critic_warmup_updates = 50
+critic_warmup_learning_rate = 0.0003
+critic_warmup_on_stage_change = true
+target_kl = 0.02
+target_kl_backtracking_steps = 8
+reward_scale = 0.05
+n_envs = 4096
+n_steps = 256
+minibatch_size = 65536
+actor_std_transform = "phase"
+actor_startup_std_scale = 0.5
+startup_left_rest_loss_coef = 8.0
+startup_left_reference_tracking = 1.0
+startup_left_teacher_damping = 0.5
+startup_right_orientation_loss_coef = 0.0
+startup_right_orientation_teacher_gain = 4.0
+startup_right_orientation_teacher_step = 0.0
+# Preparation protects startup; bridge/full-task PPO emphasizes passing.
+# Startup rest, launch imitation and motion rewards remain independently active.
+startup_policy_loss_fraction = 0.75
+startup_policy_loss_fraction_by_stage = [0.75, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75, 0.99, 0.99, 0.25, 0.25, 0.25]
+actor_startup_right_std_scale = 1.0
+startup_exploration_restart_scope = "right"
+startup_left_initial_log_std_max = -6.0
+passing_anchor_kl_multiplier = 0.0
+passing_anchor_scope = "receiver_near_contact"
+phase_policy_reference_mode = "parent"
+# Protect the acquired air-self states, without pinning the new placed start.
+startup_reference_replay_kl_coef = 0.05
+startup_reference_replay_stage = "self_air_stable"
+startup_reference_replay_mode = "native"
+# Protect both arms on factual acquired passing states, including waiting.
+passing_reference_replay_mean_coef = 0.5
+passing_reference_replay_stage = "air_300s"
+passing_reference_replay_scope = "joint"
+passing_reference_replay_samples = 4096
+actor_mean_bound_coef = 0.05
+min_log_std = -8.0
+max_updates = 20000
+
+[training.control]
+workspace_z_max_m = 1.3
+# Allow wrist/racket AABB edge up to 2.5 cm past x=0; the independent 5 cm cross-arm
+# clearance limit (and 10 cm / 0.18 s braking buffer) still prevents arm-to-arm contact.
+midline_margin_m = -0.025
+startup_orientation_limit_deg = 2.0
+# V321's narrow self-juggling stroke; phase=1 retains the global workspace.
+# The retained placed-start stroke needs a roughly 0.98 m physical return.
+# Keep the upper bound; leave room below nominal for that delayed RMP stroke.
+startup_reference_z_min_m = 0.95
+startup_air_reference_z_min_m = 1.0
+startup_reference_z_max_m = 1.15
+startup_height_termination_enabled = true
+
+[training.task]
+launch_stable_hold_s = 20.0
+apex_band_m = [1.40, 1.55]
+startup_apex_schedule_m = [1.14, 1.249, 1.4, 1.425]
+right_passing_prepare_degrees = [9.282821633464449, -50.82708054644186, 28.062092783613107, 89.81813586334145, 54.817350498529365, -7.5372858554246545, 11.449346198428735]
+
+[training.reward]
+startup_lift_progress_mode = "impulse"
+# V321's bounded physical launch feedback and the sixteen-point discovery
+# budget: 11.8 impulse progress plus at most 12/s * .35s measured velocity.
+startup_lift_progress_gain = 11.8
+startup_launch_velocity_per_s = 12.0
+startup_autonomous_xy_anchor_rates_per_s = [3000.0, 160.0, 100.0]
+startup_early_racket_xy_cost_per_s = 840.0
+startup_early_ball_xy_cost_per_s = 75.0
+startup_first_departure_gain = 32.0
+# Time-weighted quality is settled only on a real successful handoff.
+handoff_per_s = 132.0
+handoff_final_per_s = 148.0
+handoff_apex_floor_enabled = true
+# Cover the initial settling cycle with factual, centered handoffs.
+# Credit remains time-weighted, finite and absent during startup/holding.
+bootstrap_handoff_progress_limit = 24
+passing_region_reference = "ball_contact"
+passing_reference_hold_cost_per_s = 8.0
+passing_receiver_normal_hold_cost_per_s = 8.0
+idle_cost_mode = "phase_motion"
+passing_quiet_contact_bonus_per_s = 120.0
+self_bounce_per_s = 120.0
+self_height_per_s = 120.0
+self_center_scale_m = 0.01
+self_contact_center_excess_cost = 2.5
+self_contact_center_metric = "native_projected"
+self_contact_center_clock = "flight_time"
+self_apex_event_gain = 4.0
+self_apex_event_scale_m = 0.03
+self_transition_apex_event_gain = 1.0
+self_intercept_scale_m = 0.035
+# Outgoing XY guidance uses a fixed nominal clock. Do not add a per-airtime
+# interception-error cost that can be reduced by lowering the whole arc.
+self_interception_error_per_s = 0.0
+self_interception_error_scale_m = 0.05
+self_departure_xy_scale_m = 0.025
+# Real self releases supply independent height, landing and native/exit-center
+# feedback. Waiting, failed contacts and the placed first lift are not paid.
+self_departure_guidance = "separable_ballistic"
+self_departure_quality_weights = [0.2, 0.8, 0.0]
+self_departure_face_floor = 1.0
+self_departure_lateral_error_per_s = 120.0
+self_departure_lateral_error_scale_m = 0.075
+self_departure_lateral_error_scope = "initial"
+self_velocity_guidance_per_s = 120.0
+# Exceeds the bounded pre-success guidance available during the 10 s timeout.
+self_preparation_success_bonus = 6000.0
+# Preserve the stable-event rule while favoring the final 3 mm precision target.
+self_preparation_precision_fraction = 0.3
+# A real nominal-length self catch must beat missing the ball, including
+# an initially eccentric catch. Never pay this for free flight or reset.
+self_sustain_per_s = 120.0
+# Keep an uncaught synthetic throw net-negative even with the stronger helper;
+# a startup safety failure must never be cheaper than an ordinary miss.
+self_failure_cost = 100.0
+self_safety_failure_cost = 150.0
+kernel_final = [0.04, 0.04, 0.03, 0.01, 0.06]
+startup_left_motion_cost_per_s = 16.0
+passing_outward_tilt_cost_per_s = 5.0
+passing_outward_travel_cost = 4.0
+wrist_midline_approach_cost_per_s = 12.0
+waiting_racket_motion_cost_per_s = 8.0
+passing_impact_hold_cost_per_s = 12.0
+startup_right_stability_cost_per_s = 0.0
+startup_right_stability_linear_tail = true
+# Retain V321's actual angular, flatness and horizontal motion scales while
+# matching legitimate contact costs to their observed incoming flight time.
+# These are effective weights; no further quarter/half factors apply.
+startup_right_angular_cost_per_s = 15.0
+startup_right_flatness_cost_per_s = 9.6
+startup_right_horizontal_cost_per_s = 27.0
+# A fixed-tilt contact solution alternates about +/-4.7 rad/s. Leave that
+# motion free while discouraging the retained roughly 76 rad/s spin orbit.
+passing_ball_spin_cost_per_s = 0.5
+startup_xy_anchor_per_s = 20.0
+startup_xy_anchor_late_per_s = 2.0
+startup_reference_xy_cost_multiplier = 1.0
+# Free normal stroke; price the accumulated height reference above that band.
+startup_reference_z_cost_per_s = 20.0
+# Price the requested reference motion before height projection discards it.
+startup_height_barrier_per_s = 160.0
+passing_cycle_stability_cost_per_s = 32.0
+passing_cycle_angular_multiplier = 8.0
+passing_stability_start_handoffs = 0
+passing_cycle_stability_shape = "quadratic"
+# Free flight alone earns no baseline credit; completed quality earns the replacement.
+passing_joint_readiness_cost_per_s = 0.0
+passing_departure_xy_scale_m = 0.075
+passing_alignment_lead_s = 0.8
+passing_alignment_floor = 0.5
+velocity_guidance_per_s = 18.0
+passing_velocity_centering = true
+passing_velocity_center_metric = "native_exit"
+final_departure_guidance = "separable_ballistic"
+final_first_departure_quality_weights = [0.8, 0.15, 0.05]
+final_departure_forward_fraction = 0.5
+final_first_departure_height_error_per_s = 2.0
+final_handoff_reward = "separable"
+precision_air_initial_departure_guidance = true
+air_initial_departure_guidance = true
+
+[training.curriculum]
+stage_names = ["one_round_trip", "air_2s", "air_5s", "air_10s", "air_30s", "air_60s", "air_120s", "air_300s", "self_air_stable", "launch_stable", "vertical_pass_bridge", "launch_300s", "launch_1200s"]
+# Height discovery must not qualify sub-1.40 m passing. Other precision
+# thresholds retain their existing course schedule; launch ramps stay separate.
+apex_bands_early = [1.40, 1.55]
+apex_bands_middle = [1.40, 1.55]
+apex_fraction_early = 0.99
+apex_fraction_middle = 0.99
+# Startup noise is shared by placed starts and acquired air-self practice.
+exploration_restarts = []
+rehearsal = [[8, 7, 0.25], [9, 7, 0.25], [9, 8, 0.125], [10, 7, 0.25], [10, 9, 0.25], [11, 7, 0.125], [11, 9, 0.125], [12, 7, 0.125], [12, 9, 0.125]]
+# Existing passing skills refine with smaller mean/value steps and no entropy bonus.
+optimizer_by_stage = [[1, 1, 1], [1, 1, 1], [0.1, 0, 26.666666666666668], [0.1, 0, 26.666666666666668], [0.1, 0, 26.666666666666668], [0.1, 0, 26.666666666666668], [0.1, 0, 26.666666666666668], [0.1, 0, 26.666666666666668], [0.3333333333333333, 0, 8], [0.3333333333333333, 0, 8], [0.1, 0, 26.666666666666668], [0.1, 0, 26.666666666666668], [0.1, 0, 26.666666666666668]]
+precision_after_updates_by_stage = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+precision_learning_rate_ratio = 0.3333333333333333
+durations_s = [0, 2, 5, 10, 30, 60, 120, 300, 10, 30, 5, 300, 1200]
+window_updates = [4, 4, 6, 10, 26, 50, 98, 238, 12, 24, 6, 244, 946]
+# Preparation progress is separate from final full-task acceptance.
+success_rate = 0.995
+final_success_rate = 1.0
+center_final_m = 0.003
+startup_center_final_gate = true
+
+[training.curriculum.motion_limits]
+passing_right_angular_rms_deg_s = 12.0
+passing_left_angular_rms_deg_s = 12.0
+passing_right_horizontal_rms_m_s = 0.05
+passing_left_horizontal_rms_m_s = 0.05
+startup_left_displacement_rms_m = 0.002
+startup_left_velocity_rms_deg_s = 0.5
+startup_right_horizontal_rms_m_s = 0.05
+startup_right_angular_rms_deg_s = 12.0
+startup_early_right_xy_rms_m = 0.005
+passing_waiting_angular_rms_deg_s = 6.0
+passing_idle_angular_rms_deg_s = 12.0
+passing_waiting_linear_rms_m_s = 0.05
+passing_outward_angle_rms_deg = 1.0
+passing_hold_normal_change_rms_deg = 2.0
+passing_hold_xy_excursion_rms_m = 0.005
+
+[runtime.environment]
+XLA_PYTHON_CLIENT_ALLOCATOR = "default"

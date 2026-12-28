@@ -1,0 +1,138 @@
+{
+  "release_name": "two_arm_d455_scheme_a_60_90hz_40cm_toss_v2b_tracked_20261226",
+  "policy_file": "policy.pkl",
+  "policy_sha256": "1f544820bd8766132896c5fdc53a8a4c6a534ef8606bc66864dc390c268a64ab",
+  "source_checkpoint_sha256": "4a5ed0b20227bae16fcdaa1a13d1495ce6763cbcfb39c8de99c86df64035bcc6",
+  "runtime_module": "pingpong_controller.deployment.two_arm_numpy_runtime.TwoArmDeploymentController",
+  "ball_tracker_module": "pingpong_controller/deployment/d455_ball_tracker.py",
+  "sim2real_ball_tracker_enabled": true,
+  "observation_schema": "two_arm_receiver_frame_v13_causal_tracked",
+  "obs_dim": 114,
+  "act_dim": 14,
+  "control_hz": 200.0,
+  "camera_sensor": "Intel RealSense D455 (848x480 Left/Right IR stereo, 95mm baseline)",
+  "supported_obs_hz": [
+    90.0,
+    60.0
+  ],
+  "recommended_obs_hz": 90.0,
+  "frame_convention": "z_XML = z_base_link + 0.100 m (z_base_link = z_XML - 0.100 m)",
+  "fixed_pose_degrees": {
+    "LegWaist": [
+      0.0,
+      60.0,
+      -90.0,
+      30.0,
+      0.0,
+      0.0
+    ],
+    "Head_0": 0.0,
+    "Head_1": 33.0
+  },
+  "sites_xml_m": {
+    "right": [
+      -0.2,
+      -0.58,
+      0.97
+    ],
+    "left": [
+      0.2,
+      -0.58,
+      0.97
+    ]
+  },
+  "sites_base_link_m": {
+    "right": [
+      -0.2,
+      -0.58,
+      0.87
+    ],
+    "left": [
+      0.2,
+      -0.58,
+      0.87
+    ]
+  },
+  "right_prepare_degrees": [
+    31.3756,
+    -39.9778,
+    64.5115,
+    61.5434,
+    32.2819,
+    -33.3678,
+    2.4249
+  ],
+  "mirror_joint_signs": [
+    -1.0,
+    1.0,
+    -1.0,
+    -1.0,
+    -1.0,
+    1.0,
+    -1.0
+  ],
+  "torso_clearance_prepare_mm": 54.82,
+  "lr_clearance_prepare_mm": 215.5,
+  "target_apex_xml_m": 1.4,
+  "target_apex_base_link_m": 1.3,
+  "apex_band_xml_m": [
+    1.35,
+    1.47
+  ],
+  "startup_stable_hits": 3,
+  "startup_center_threshold_m": 0.035,
+  "safety_bounds_xml_m": {
+    "startup_reference_z": [
+      0.85,
+      1.26
+    ],
+    "workspace_z": [
+      0.84,
+      1.28
+    ],
+    "workspace_xy_radius": 0.4,
+    "midline_margin": -0.15,
+    "startup_orientation_limit_deg": 26.0,
+    "clearance_failure_m": 0.05
+  },
+  "dual_startup_modes": [
+    "placed_on_right_racket",
+    "human_toss_neg_y_half_plane_180deg"
+  ],
+  "sensor_compatibility": [
+    "RealSense D455 90Hz (primary)",
+    "RealSense D455 60Hz (multi-rate trained)",
+    "Mocap low-noise (100% preserved)"
+  ],
+  "zero_jax_parity": {
+    "max_abs_diff": 1.5795230865478516e-06,
+    "cpu_ms_per_step": 0.0103,
+    "pass": true
+  },
+  "evaluation_60s_summary": {
+    "P1_placed_mocap_clean": 100.0,
+    "P2_placed_d455_90hz_calm": 100.0,
+    "P3_placed_d455_90hz_s125": 96.88,
+    "P4_placed_d455_rt_w08": 98.44,
+    "P5_placed_d455_rt_w12": 95.31,
+    "P5b_placed_d455_sp20_stress": 95.31,
+    "P6_placed_real_res_replay": 0.0,
+    "T0_toss_gen_d455_90hz": 100.0,
+    "T1_toss_mod_mocap": 98.44,
+    "T2_toss_mod_d455_90hz": 92.19,
+    "T3_toss_full_mocap": 100.0,
+    "T4_toss_full_d455_90hz": 92.19,
+    "P7_placed_d455_60hz_calm": 100.0,
+    "P8_placed_d455_60hz_rt_w08": 98.44,
+    "T5_toss_full_d455_60hz": 85.94
+  },
+  "training_lineage": {
+    "base_checkpoint": "2arms Dec-8 Pareto u00042800 -> v2_tracked u46409 -> v2b_polish u46602",
+    "wandb_project": "moz1-camera-d455-juggling",
+    "wandb_runs": [
+      "9zzk5koe (v2_tracked 7s)",
+      "uv9kv75l (v2b_polish 14s)"
+    ],
+    "final_update": 46602
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "release_id": "right_arm_d455_scheme_a_60_90hz_40cm_toss_v4b_calm_20261226",
+  "policy_kind": "right_arm_d455_scheme_a_120d_v1_causal_tracked_calm",
+  "runtime_module": "pingpong_controller/deployment/d455_right_arm_runtime.py",
+  "ball_tracker_module": "pingpong_controller/deployment/d455_ball_tracker.py",
+  "use_ball_tracker": true,
+  "actor_weights_numpy": "actor_numpy.pkl",
+  "actor_weights_numpy_sha256": "d57059e86b8b7d8f6401be634f8f350fb8a71b7623f409f30e7dd927c0a64173",
+  "full_checkpoint": "model.pkl",
+  "full_checkpoint_sha256": "fb977ddc3383ad62ebe17fc3d00763647e16a2e9d41baf4a75c65ea9248ff78b",
+  "control_hz": 200.0,
+  "supported_camera_obs_hz": [
+    90.0,
+    60.0
+  ],
+  "recommended_camera_obs_hz": 90.0,
+  "pose_limit_deg": 26.0,
+  "obs_dim": 120,
+  "act_dim": 7,
+  "obs_contract": {
+    "causal_ball_tracker": "Pure-NumPy latency-compensating ballistic tracker (uses ONLY raw meas_pos, meas_age_s, frame_fresh; zero privileged state)",
+    "hist8_pos": "[28:52] 8-tick tracked D455 ball pos (newest slot 0)",
+    "hist8_age": "[61:69] 8-tick snapshot of tracked age / 0.25 (NO +dt on shift)",
+    "ball_position_valid": "[71] has_valid & (age <= 0.25)",
+    "wind_ring": "[72:112] 500ms tracked trajectory ring (deltas, elapsed age/0.6 with 0.0 when invalid, valid)",
+    "wind_diff_block": "[114:120] strictly 0.0 (eliminates 2nd-diff D455 noise blowup)"
+  },
+  "geometry_xml_world_frame": {
+    "note": "Subtract 0.100 m from z for robot base_link frame (z_base_link = z_XML - 0.100 m)",
+    "head_yaw_deg": 0.0,
+    "head_pitch_deg": 33.0,
+    "leg_waist_deg": [
+      0.0,
+      60.0,
+      -90.0,
+      30.0,
+      0.0,
+      0.0
+    ],
+    "right_site_xml_m": [
+      -0.2,
+      -0.58,
+      0.97
+    ],
+    "right_site_base_link_m": [
+      -0.2,
+      -0.58,
+      0.87
+    ],
+    "right_prepare_deg": [
+      21.1171,
+      -29.9255,
+      30.4363,
+      57.4959,
+      51.0555,
+      -21.7698,
+      26.9267
+    ],
+    "measured_p1_apex_xml_m": 1.4165,
+    "measured_p1_apex_base_link_m": 1.3165,
+    "measured_p1_period_ms": 465.1,
+    "measured_p1_stability": {
+      "ball_xy_rms_mm": 22.0,
+      "racket_xy_rms_mm": 21.0,
+      "ee_vxy_rms_m_s": 0.338,
+      "ang_rms_deg_s": 70.2,
+      "tilt_rms_deg": 4.77,
+      "hit_center_mm": 2.5
+    }
+  },
+  "startup_modes": [
+    "placed_on_racket",
+    "human_toss_full_minus_y_half_plane_180deg"
+  ],
+  "sensor_modes": [
+    "realsense_d455_90hz",
+    "realsense_d455_60hz",
+    "mocap_low_noise"
+  ],
+  "zero_jax_parity": {
+    "max_abs_diff": 7.152557373046875e-07,
+    "cpu_ms_per_step": 0.0149,
+    "pass": true
+  },
+  "evaluation_60s_summary": {
+    "P1_placed_mocap_clean": 100.0,
+    "P2_placed_d455_90hz_calm": 100.0,
+    "P3_placed_d455_90hz_s125": 98.44,
+    "P4_placed_d455_rt_w08": 100.0,
+    "P5_placed_d455_rt_w14": 100.0,
+    "P6_placed_real_res_replay": 0.0,
+    "T0_toss_gen_d455_90hz": 100.0,
+    "T1_toss_mod_mocap": 100.0,
+    "T2_toss_mod_d455_90hz": 100.0,
+    "T3_toss_full_mocap": 96.88,
+    "T4_toss_full_d455_90hz": 95.31,
+    "P7_placed_d455_60hz_calm": 96.88,
+    "P8_placed_d455_60hz_rt_w10": 98.44,
+    "T5_toss_full_d455_60hz": 96.88
+  },
+  "detector_config": "/home/yangzhe/pingpong/real_code/pingpong-play/config_hybrid_detector_scheme_a.yaml",
+  "wandb_runs": [
+    "https://forge.coreweave.com/wandb/fushi37/moz1-camera-d455-juggling/runs/aznhvo1u",
+    "https://forge.coreweave.com/wandb/fushi37/moz1-camera-d455-juggling/runs/cek7smgz",
+    "https://forge.coreweave.com/wandb/fushi37/moz1-camera-d455-juggling/runs/kwo1ln4x",
+    "https://forge.coreweave.com/wandb/fushi37/moz1-camera-d455-juggling/runs/w02qiw6q"
+  ]
+}

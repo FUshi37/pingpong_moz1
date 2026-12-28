@@ -1,0 +1,5 @@
+# Task configuration example only; this does not implement a juggling environment.
+task = "juggling"
+backend = "mjx_curriculum"
+profile = "standard"
+xml = "pingpong_controller/tools/rl_sim/moz1_pd.xml"

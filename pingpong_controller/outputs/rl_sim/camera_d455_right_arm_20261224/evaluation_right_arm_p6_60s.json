@@ -1,0 +1,26 @@
+{
+  "checkpoint": "pingpong_controller/outputs/rl_sim/releases/right_arm_d455_scheme_a_90hz_40cm_toss_20261225/model.pkl",
+  "zero_jax_parity": {
+    "max_abs_diff": 8.344650268554688e-07,
+    "cpu_ms_per_step": 0.0147,
+    "pass": true
+  },
+  "scenarios": [
+    {
+      "name": "P6_placed_real_res_replay",
+      "n_envs": 64,
+      "horizon_s": 60.0,
+      "obs_hz": 90.0,
+      "surv_pct": 0.0,
+      "first_catch_pct": 100.0,
+      "mean_surv_s": 8.56,
+      "mean_hits": 11.2,
+      "apex_m": 1.4218,
+      "period_ms": 716.9,
+      "z_cam_p5_mm": 281.1,
+      "z_cam_min_mm": 183.5,
+      "in_fov_pct": 98.55,
+      "cliff_drop_pct": 0.0
+    }
+  ]
+}
