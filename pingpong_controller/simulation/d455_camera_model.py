@@ -129,12 +129,12 @@ class D455CameraConfig:
     # Per-episode static calibration / extrinsic bias (meters & degrees)
     bias_x_half_m: float = 0.006
     bias_y_half_m: float = 0.010
-    bias_z_range_m: tuple[float, float] = (-0.012, 0.010)
+    bias_z_range_m: tuple[float, float] = (-0.018, 0.012)
     mount_rot_std_deg: float = 0.5  # +-0.5 deg hand-eye / head-joint backlash
 
-    # Transport / compute pipeline latency (capture_to_result_ms: P50=8.7ms, P95=12.7ms, P99=14.7ms)
-    pipe_latency_range_s: tuple[float, float] = (0.007, 0.014)
-    pipe_jitter_std_s: float = 0.0018
+    # Transport / compute pipeline latency (real D455 fresh arrival med=15.3ms, p90=17.8ms, p99=25.8ms)
+    pipe_latency_range_s: tuple[float, float] = (0.008, 0.020)
+    pipe_jitter_std_s: float = 0.0022
     # Uncalibrated clock shift dt*: t_true = t_meas + dt* => reported_age = true_age + dt*
     # Real data: dt* in [-2, +7] ms (med +3 ms)
     clock_shift_range_s: tuple[float, float] = (-0.002, 0.007)

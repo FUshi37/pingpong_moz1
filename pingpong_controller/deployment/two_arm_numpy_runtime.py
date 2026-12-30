@@ -737,6 +737,7 @@ class TwoArmPhaseTracker:
     def reset(self):
         self.state = PhaseState()
         self._prev_ball: Optional[np.ndarray] = None
+        self._prev_fresh_s: float = -1.0
         self._prev_vz: float = 0.0
         self._in_contact = np.array([False, False], dtype=bool)
         self._last_hit_s = -1.0
@@ -751,10 +752,14 @@ class TwoArmPhaseTracker:
         sites = np.asarray(site_xpos, dtype=np.float32).reshape(2, 3)
         rmat = np.asarray(site_xmat, dtype=np.float32).reshape(2, 3, 3)
 
-        # Estimate ball vertical velocity on fresh mocap frames
+        # Estimate ball vertical velocity on fresh frames using actual inter-frame dt (works at 60/90/200 Hz)
         vz = self._prev_vz
         if fresh and self._prev_ball is not None:
-            dt_obs = max(self.dt, 1.0 / 90.0)
+            dt_obs = (
+                float(np.clip(self.state.elapsed_s - self._prev_fresh_s, self.dt, 0.25))
+                if self._prev_fresh_s >= 0.0
+                else max(self.dt, 1.0 / 90.0)
+            )
             vz = float((ball[2] - self._prev_ball[2]) / dt_obs)
 
         # Geometric paddle proximity contact detector (mocap-friendly hysteresis)
@@ -799,6 +804,7 @@ class TwoArmPhaseTracker:
 
         if fresh:
             self._prev_ball = ball.copy()
+            self._prev_fresh_s = float(self.state.elapsed_s)
             self._prev_vz = vz
         return self.state
 

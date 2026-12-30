@@ -74,6 +74,7 @@ from pingpong_controller.deployment.d455_ball_tracker import (
 )
 from pingpong_controller.simulation.d455_camera_model import (
     D455CameraConfig,
+    LEGACY_T_WORLD_IR1,
     SCHEME_A_T_WORLD_IR1,
     build_backprop_obs_history_jax,
     init_camera_state_jax,
@@ -456,6 +457,8 @@ class TwoArmJuggling:
         self.sim2real_human_toss_enabled=bool(self.t.get("sim2real_human_toss_enabled",False))
         self.d455_cam_cfg=D455CameraConfig(obs_hz=float(self.t["observation_hz"])) if self.d455_camera_enabled else None
         self.d455_T_world_ir1=jnp.asarray(SCHEME_A_T_WORLD_IR1,dtype=jnp.float32)
+        self.d455_T_world_ir1_40deg=jnp.asarray(LEGACY_T_WORLD_IR1,dtype=jnp.float32)
+        self.sim2real_mix_40deg_frac=float(self.t.get("sim2real_mix_40deg_frac",0.0))
         self.p_cold=jnp.diag(jnp.asarray([0.01,0.0,0.0],dtype=jnp.float32))
         self.p_warm=jnp.asarray(steady_state_rmp_covariance(
             self.p["dt"],self.microsteps,self.c["rmp_target_delay_ticks"],
@@ -683,11 +686,21 @@ class TwoArmJuggling:
             dr_lag_steps=jnp.clip(jnp.rint(jnp.where(env_twin,twin_lag,gen_lag)*pert_s).astype(jnp.int32),0,max_lag)
             # Per-90Hz-frame mocap jitter std.
             dr_noise_std=(jnp.asarray(self.t.get("sim2real_mocap_noise_std_m",[.0006,.0006,.0008]),dtype=jnp.float32)*pert_s)
-            # Independent right/left RMP kp & kd gain multipliers.
-            kp_h=float(self.t.get("sim2real_rmp_kp_half_range",.10))*pert_s
-            kd_h=float(self.t.get("sim2real_rmp_kd_half_range",.10))*pert_s
-            dr_rmp_kp_mult=(1.+(u[14:16]*2.-1.)*kp_h)[:,None].astype(jnp.float32)
-            dr_rmp_kd_mult=(1.+(u[16:18]*2.-1.)*kd_h)[:,None].astype(jnp.float32)
+            # Independent right/left RMP kp & kd gain multipliers (supports asymmetric low-kp / high-kd real lag DR).
+            kp_rng=self.t.get("sim2real_rmp_kp_range",[0.0,0.0])
+            kd_rng=self.t.get("sim2real_rmp_kd_range",[0.0,0.0])
+            if len(kp_rng)==2 and float(kp_rng[1])>float(kp_rng[0])>0.0:
+                kp_lo,kp_hi=float(kp_rng[0]),float(kp_rng[1])
+                dr_rmp_kp_mult=(1.+pert_s*((kp_lo+u[14:16]*(kp_hi-kp_lo))-1.))[:,None].astype(jnp.float32)
+            else:
+                kp_h=float(self.t.get("sim2real_rmp_kp_half_range",.10))*pert_s
+                dr_rmp_kp_mult=(1.+(u[14:16]*2.-1.)*kp_h)[:,None].astype(jnp.float32)
+            if len(kd_rng)==2 and float(kd_rng[1])>float(kd_rng[0])>0.0:
+                kd_lo,kd_hi=float(kd_rng[0]),float(kd_rng[1])
+                dr_rmp_kd_mult=(1.+pert_s*((kd_lo+u[16:18]*(kd_hi-kd_lo))-1.))[:,None].astype(jnp.float32)
+            else:
+                kd_h=float(self.t.get("sim2real_rmp_kd_half_range",.10))*pert_s
+                dr_rmp_kd_mult=(1.+(u[16:18]*2.-1.)*kd_h)[:,None].astype(jnp.float32)
             # Independent physical paddle mount / wrist-zero normal tilt (controller FK stays nominal).
             max_tilt_deg=float(self.t.get("sim2real_racket_tilt_max_deg",0.))
             max_tilt_rad=math.radians(max_tilt_deg)*pert_s
@@ -834,8 +847,15 @@ class TwoArmJuggling:
             rmp_state=rmp_state._replace(target_covariance=cov,ticks_since_target_update=ticks)
             if self.d455_camera_enabled:
                 k_cam_init,k_cam_hist=jax.random.split(init_noise_key)
+                if self.sim2real_mix_40deg_frac>0.0:
+                    slot40=((lane//jnp.int32(4))%jnp.int32(20))
+                    n40=max(1,min(20,int(round(20.0*self.sim2real_mix_40deg_frac))))
+                    use_40=(slot40<jnp.int32(n40))&(lane_cam_scale>0.0)
+                    t_cam_lane=jnp.where(use_40,self.d455_T_world_ir1_40deg,self.d455_T_world_ir1)
+                else:
+                    t_cam_lane=self.d455_T_world_ir1
                 d455_cam_state=init_camera_state_jax(
-                    k_cam_init,ball,init_vel,self.d455_T_world_ir1,self.d455_cam_cfg,lane_cam_scale,
+                    k_cam_init,ball,init_vel,t_cam_lane,self.d455_cam_cfg,lane_cam_scale,
                     obs_hz_override=lane_obs_hz,
                 )
                 init_obs_ball=d455_cam_state.last_valid_pos
@@ -1677,7 +1697,7 @@ class TwoArmJuggling:
                     cycle_cost+=request_cost
                     events['reward_startup_prelaunch_request_cost']=-self.p['dt']*request_cost
                 if self.r.get('startup_ball_spin_cost_per_s',0.)>0:
-                    spin_cost=startup_ball_spin_cost(ball_spin,st.phase,self.r)
+                    spin_cost=jnp.where(toss_first_catch,0.,startup_ball_spin_cost(ball_spin,st.phase,self.r))
                     cycle_cost+=spin_cost
                     events['reward_startup_ball_spin_cost']=-self.p['dt']*spin_cost
                 if self.r.get('passing_ball_spin_cost_per_s',0.)>0:
@@ -1817,9 +1837,12 @@ class TwoArmJuggling:
                     prelaunch=is_autonomous_stage(stage)&~st.launched&(prelaunch_reference_z_rate>0)
                     z_rate=jnp.where(prelaunch,prelaunch_reference_z_rate,startup_reference_z_rate)
                     z_deadband=jnp.where(prelaunch,0.,self.r['startup_reference_z_deadband_m'])
-                    startup_reference_z=startup_reference_height_cost(
-                        reference_sites[0,2],self.nominal[0,2],st.phase,z_rate,
+                    # Price ACTUAL physical paddle Z with NO flat cap (strictly non-zero downward
+                    # gradient everywhere from 1.26 m down to nominal+deadband; zero RMP-lead penalty!).
+                    z_act_cost=startup_reference_height_cost(
+                        sites[0,2],self.nominal[0,2],st.phase,z_rate,
                         z_deadband,self.r['startup_reference_z_scale_m'],upward_only=prelaunch)
+                    startup_reference_z=jnp.where(st.ep_is_toss&(st.flight_id<=1),0.,z_act_cost)
                     events['reward_startup_reference_z_cost']=-self.p['dt']*startup_reference_z
                 if midline_rate > 0:
                     guard = self.guard

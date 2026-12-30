@@ -40,6 +40,7 @@ sys.path.insert(0, str(HERE))
 
 from pingpong_controller.simulation.d455_camera_model import (
     D455CameraConfig,
+    LEGACY_T_WORLD_IR1,
     SCHEME_A_T_WORLD_IR1,
 )
 from pingpong_controller.simulation.two_arm_model import build_model
@@ -170,18 +171,18 @@ def build_visual_mj_model(xml_path: Path, *, two_arm: bool) -> tuple[mj.MjModel,
             size="0.032 0.001", rgba="0.15 0.60 0.95 0.35", contype="0", conaffinity="0",
         )
 
-    # Pixel-exact RealSense D455 Left-IR camera (Head-1 = 33.0 deg, 848x480, fy=424 -> fovy=59.0209 deg)
-    T = SCHEME_A_T_WORLD_IR1
-    R = T[:3, :3]
-    p = T[:3, 3]
-    xyaxes = np.concatenate([R[:, 0], -R[:, 1]])
+    # Pixel-exact RealSense D455 Left-IR cameras: Head-1 = 33.0 deg (Scheme-A) & Head-1 = 40.0 deg (Legacy)
     fovy_deg = math.degrees(2.0 * math.atan(480.0 / (2.0 * 424.0)))
-    ET.SubElement(
-        wb, "camera", name="d455_left_ir",
-        pos=" ".join(f"{v:.6f}" for v in p),
-        xyaxes=" ".join(f"{v:.6f}" for v in xyaxes),
-        fovy=f"{fovy_deg:.4f}",
-    )
+    for cam_name, T in (("d455_left_ir", SCHEME_A_T_WORLD_IR1), ("d455_left_ir_40deg", LEGACY_T_WORLD_IR1)):
+        R = T[:3, :3]
+        p = T[:3, 3]
+        xyaxes = np.concatenate([R[:, 0], -R[:, 1]])
+        ET.SubElement(
+            wb, "camera", name=cam_name,
+            pos=" ".join(f"{v:.6f}" for v in p),
+            xyaxes=" ".join(f"{v:.6f}" for v in xyaxes),
+            fovy=f"{fovy_deg:.4f}",
+        )
 
     # Crisp 3/4 third-person camera showing torso, arms, paddles, ball & incoming -Y tosses
     cam_pos = np.array([-0.82, -1.88, 1.56] if not two_arm else [-0.62, -1.98, 1.62], dtype=np.float64)
@@ -213,8 +214,8 @@ def build_visual_mj_model(xml_path: Path, *, two_arm: bool) -> tuple[mj.MjModel,
     return model, dict(right_q=right_q, left_q=left_q, ball_q=ball_q)
 
 
-def project_d455_pixel(p_world: np.ndarray, cam_cfg: D455CameraConfig):
-    T = SCHEME_A_T_WORLD_IR1
+def project_d455_pixel(p_world: np.ndarray, cam_cfg: D455CameraConfig, T_world_ir1: np.ndarray = SCHEME_A_T_WORLD_IR1):
+    T = T_world_ir1
     pc = T[:3, :3].T @ (np.asarray(p_world, dtype=np.float32) - T[:3, 3])
     zc = float(pc[2])
     if zc < 0.08:
@@ -249,6 +250,8 @@ def compose_frame(
     status_bgr: tuple[int, int, int],
     cam_cfg: D455CameraConfig,
     trail_uv: list[tuple[int, int]],
+    T_world_ir1: np.ndarray = SCHEME_A_T_WORLD_IR1,
+    head_pitch_deg: float = 33.0,
 ) -> np.ndarray:
     """Compose 1488x560 HD dual-view BGR frame (640x480 3rd-person + 848x480 native D455 POV + HUD)."""
     # Convert MuJoCo RGB -> OpenCV BGR
@@ -257,7 +260,7 @@ def compose_frame(
 
     # Draw exact stereo-overlap + FOV margins & ball overlays onto native 848x480 D455 POV
     m = int(cam_cfg.edge_margin_px)
-    u_t, v_t, u_r, z_cam, in_fov = project_d455_pixel(ball_true, cam_cfg)
+    u_t, v_t, u_r, z_cam, in_fov = project_d455_pixel(ball_true, cam_cfg, T_world_ir1)
     disp_px = int(round(cam_cfg.fx * cam_cfg.baseline_m / max(z_cam, 0.35))) if z_cam > 0.1 else 80
     # Valid Left-IR pixel region whose stereo match also lies inside Right-IR [m, 848-m]
     stereo_x0 = min(max(m + disp_px, m), 848 - m - 1)
@@ -276,7 +279,7 @@ def compose_frame(
         r_px = max(6, int(round(cam_cfg.fx * 0.020 / max(z_cam, 0.25))))
         cv2.circle(right, (int(round(u_t)), int(round(v_t))), r_px + 3, (255, 225, 40), 2, cv2.LINE_AA)
 
-    u_o, v_o, _, _, _ = project_d455_pixel(ball_obs, cam_cfg)
+    u_o, v_o, _, _, _ = project_d455_pixel(ball_obs, cam_cfg, T_world_ir1)
     if u_o is not None and 0 <= u_o < 848 and 0 <= v_o < 480:
         ix, iy = int(round(u_o)), int(round(v_o))
         col_o = (40, 240, 120) if is_mocap else ((40, 140, 255) if obs_fresh else (90, 90, 240))
@@ -294,8 +297,8 @@ def compose_frame(
     # Panel labels
     cv2.rectangle(left, (10, 10), (275, 36), (20, 24, 30), -1)
     cv2.putText(left, "Third-Person View (MOZ1)", (18, 29), cv2.FONT_HERSHEY_SIMPLEX, 0.54, (240, 245, 250), 1, cv2.LINE_AA)
-    cv2.rectangle(right, (10, 10), (370, 36), (20, 24, 30), -1)
-    cv2.putText(right, "D455 Left-IR POV (Head-1=33 deg, 848x480)", (18, 29), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (240, 245, 250), 1, cv2.LINE_AA)
+    cv2.rectangle(right, (10, 10), (385, 36), (20, 24, 30), -1)
+    cv2.putText(right, f"D455 Left-IR POV (Head-1={head_pitch_deg:.0f} deg, 848x480)", (18, 29), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (240, 245, 250), 1, cv2.LINE_AA)
 
     # Legend in right panel bottom-right
     cv2.rectangle(right, (585, 434), (836, 468), (20, 24, 30), -1)
@@ -384,12 +387,16 @@ def record_right_arm_videos(
 
     # Group scenarios by obs_hz so we only build & JIT twice (90 Hz + 60 Hz)
     specs = [
-        dict(file="01_right_arm_mocap_placed.mp4",     hz=90.0, cam=0.0, phys=0.00, wind=0.0, tp=0.0, ts=0.0, is_mocap=True,  eval_key="P1_placed_mocap_clean",    label="Right-Arm | Mocap (Clean) | Placed-on-Racket"),
-        dict(file="02_right_arm_mocap_toss.mp4",       hz=90.0, cam=0.0, phys=0.50, wind=0.0, tp=1.0, ts=1.0, is_mocap=True,  eval_key="T3_toss_full_mocap",       label="Right-Arm | Mocap (Clean) | Full -Y Human Toss"),
-        dict(file="03_right_arm_d455_90hz_placed.mp4", hz=90.0, cam=1.0, phys=0.85, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P4_placed_d455_rt_w08",    label="Right-Arm | D455 90Hz + RealTwin + Wind | Placed"),
-        dict(file="04_right_arm_d455_90hz_toss.mp4",   hz=90.0, cam=1.0, phys=0.85, wind=1.0, tp=1.0, ts=1.0, is_mocap=False, eval_key="T4_toss_full_d455_90hz",   label="Right-Arm | D455 90Hz + RealTwin + Wind | Full -Y Toss"),
-        dict(file="05_right_arm_d455_60hz_placed.mp4", hz=60.0, cam=1.0, phys=0.85, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P8_placed_d455_60hz_rt_w10", label="Right-Arm | D455 60Hz + RealTwin + Wind | Placed"),
-        dict(file="06_right_arm_d455_60hz_toss.mp4",   hz=60.0, cam=1.0, phys=0.85, wind=0.8, tp=1.0, ts=1.0, is_mocap=False, eval_key="T5_toss_full_d455_60hz",   label="Right-Arm | D455 60Hz + RealTwin + Wind | Full -Y Toss"),
+        dict(file="01_right_arm_mocap_placed.mp4",           hz=90.0, cam=0.0, phys=0.00, wind=0.0, tp=0.0, ts=0.0, is_mocap=True,  eval_key="P1_placed_mocap_clean",      label="Right-Arm | Mocap (Clean) | Placed-on-Racket"),
+        dict(file="02_right_arm_mocap_toss.mp4",             hz=90.0, cam=0.0, phys=0.50, wind=0.0, tp=1.0, ts=1.0, is_mocap=True,  eval_key="T3_toss_full_mocap",         label="Right-Arm | Mocap (Clean) | Full -Y Human Toss"),
+        dict(file="03_right_arm_d455_90hz_placed.mp4",       hz=90.0, cam=1.0, phys=1.00, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P4_placed_d455_rt_w08",      label="Right-Arm | D455 90Hz + RealTwin + Wind | Placed"),
+        dict(file="04_right_arm_d455_90hz_toss.mp4",         hz=90.0, cam=1.0, phys=1.00, wind=1.0, tp=1.0, ts=1.0, is_mocap=False, eval_key="T4_toss_full_d455_90hz",     label="Right-Arm | D455 90Hz + RealTwin + Wind | Full -Y Toss"),
+        dict(file="05_right_arm_real_twin_lag_latency.mp4",  hz=90.0, cam=1.0, phys=1.00, wind=0.0, tp=0.0, ts=0.0, is_mocap=False, eval_key="P_real_twin_lag_latency",    label="Right-Arm | Real-Twin Lag (kp=0.75 kd=1.30 17ms) | 33deg",
+             override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=0.285, pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=False),
+        dict(file="06_right_arm_real_twin_40deg_fov.mp4",    hz=90.0, cam=1.0, phys=1.00, wind=0.0, tp=0.0, ts=0.0, is_mocap=False, eval_key="P_real_twin_40deg_fov",      label="Right-Arm | Real-Twin Lag + Legacy Head-1=40deg FOV",
+             override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=0.285, pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=True),
+        dict(file="07_right_arm_d455_60hz_placed.mp4",       hz=60.0, cam=1.0, phys=1.00, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P8_placed_d455_60hz_rt_w10", label="Right-Arm | D455 60Hz + RealTwin + Wind | Placed"),
+        dict(file="08_right_arm_d455_60hz_toss.mp4",         hz=60.0, cam=1.0, phys=1.00, wind=0.8, tp=1.0, ts=1.0, is_mocap=False, eval_key="T5_toss_full_d455_60hz",     label="Right-Arm | D455 60Hz + RealTwin + Wind | Full -Y Toss"),
     ]
 
     recorded = []
@@ -402,22 +409,20 @@ def record_right_arm_videos(
         n_lanes = sum(1 if s["tp"] == 0.0 else toss_trials for s in group)
         max_sec = max(placed_sec, toss_sec)
         n_steps = int(round(max_sec * CONTROL_HZ))
-        stage0 = dict(id=6, name="vid", cam_scale=1.0, phys_scale=0.85, wind_max=1.0, toss_prob=0.0, toss_scale=0.0)
-        env, _, _ = build_scheme_a_env(
-            stack, n_envs=n_lanes, obs_hz=hz, stage0=stage0,
-            horizon_sec=max_sec + 1.0, pose_deg=pose_deg,
-            lane_tiers=np.ones((n_lanes,), dtype=np.int32),
-            use_ball_tracker=use_ball_tracker,
-        )
-        # Find right-arm qpos addresses inside native env
-        arm_qadr = np.asarray(env.inner.arm_qadr if hasattr(env.inner, "arm_qadr") else env.arm_qadr, dtype=np.int32)
-        ball_qadr = int(env.ball_qadr)
 
         cam_v, phys_v, wind_v, tp_v, ts_v = [], [], [], [], []
+        t_cam_v = np.zeros((n_lanes, 4, 4), dtype=np.float32)
+        ov_m = np.zeros((n_lanes,), dtype=bool)
+        ov_kp = np.ones((n_lanes,), dtype=np.float32)
+        ov_kd = np.ones((n_lanes,), dtype=np.float32)
+        ov_damp = np.full((n_lanes,), 0.228086, dtype=np.float32)
+        ov_lat = np.full((n_lanes,), 0.017, dtype=np.float32)
+        ov_bz = np.full((n_lanes,), -0.012, dtype=np.float32)
         slices = []
         cursor = 0
         for s in group:
             k = 1 if s["tp"] == 0.0 else toss_trials
+            sl = slice(cursor, cursor + k)
             slices.append((s, cursor, cursor + k))
             cursor += k
             cam_v.extend([s["cam"]] * k)
@@ -425,6 +430,26 @@ def record_right_arm_videos(
             wind_v.extend([s["wind"]] * k)
             tp_v.extend([s["tp"]] * k)
             ts_v.extend([s["ts"]] * k)
+            t_cam_v[sl] = np.asarray(LEGACY_T_WORLD_IR1 if s.get("camera_40deg", False) else SCHEME_A_T_WORLD_IR1, dtype=np.float32)
+            if s.get("override_rt_lag", False):
+                ov_m[sl] = True
+                ov_kp[sl] = float(s.get("kp_mult", 0.75))
+                ov_kd[sl] = float(s.get("kd_mult", 1.30))
+                ov_damp[sl] = float(s.get("damp", 0.285))
+                ov_lat[sl] = float(s.get("pipe_latency_s", 0.017))
+                ov_bz[sl] = float(s.get("bias_z_m", -0.012))
+
+        stage0 = dict(id=6, name="vid", cam_scale=1.0, phys_scale=1.0, wind_max=1.0, toss_prob=0.0, toss_scale=0.0)
+        env, _, _ = build_scheme_a_env(
+            stack, n_envs=n_lanes, obs_hz=hz, stage0=stage0,
+            horizon_sec=max_sec + 1.0, pose_deg=pose_deg,
+            lane_tiers=np.ones((n_lanes,), dtype=np.int32),
+            use_ball_tracker=use_ball_tracker,
+            T_world_ir1_per_lane=t_cam_v,
+        )
+        # Find right-arm qpos addresses inside native env
+        arm_qadr = np.asarray(env.inner.arm_qadr if hasattr(env.inner, "arm_qadr") else env.arm_qadr, dtype=np.int32)
+        ball_qadr = int(env.ball_qadr)
 
         keys = jax.random.split(jax.random.PRNGKey(seed + int(hz) * 13), n_lanes)
         keys2 = jax.vmap(lambda k: jax.random.fold_in(k, 777111))(keys)
@@ -433,12 +458,37 @@ def record_right_arm_videos(
         wind_j = jnp.asarray(wind_v, jnp.float32)
         tp_j = jnp.asarray(tp_v, jnp.float32)
         ts_j = jnp.asarray(ts_v, jnp.float32)
+        ov_m_j = jnp.asarray(ov_m)
+        ov_kp_j = jnp.asarray(ov_kp)
+        ov_kd_j = jnp.asarray(ov_kd)
+        ov_damp_j = jnp.asarray(ov_damp)
+        ov_lat_j = jnp.asarray(ov_lat)
+        ov_bz_j = jnp.asarray(ov_bz)
 
         @jax.jit
         def rollout():
             st0, o0 = env.reset(keys)
             st1 = _set_per_lane_fields(st0, cam_scale=cam_j, phys_scale=phys_j, wind_max=wind_j, toss_prob=tp_j, toss_scale=ts_j)
             st, obs = env.reset_done(st1, o0, jnp.ones((n_lanes,), dtype=jnp.bool_), keys2)
+            # Apply deterministic real-twin lag/COR/latency/Z-bias overrides on stress lanes
+            c_core = st.core
+            c_upd = {}
+            if env.nominal_rmp_kp is not None and hasattr(c_core, "rmp_jnt_kp"):
+                c_upd["rmp_jnt_kp"] = jnp.where(ov_m_j[:, None], env.nominal_rmp_kp[None, :] * ov_kp_j[:, None], c_core.rmp_jnt_kp)
+            if env.nominal_rmp_kd is not None and hasattr(c_core, "rmp_jnt_kd"):
+                c_upd["rmp_jnt_kd"] = jnp.where(ov_m_j[:, None], env.nominal_rmp_kd[None, :] * ov_kd_j[:, None], c_core.rmp_jnt_kd)
+            if hasattr(c_core.model, "pair_solref") and c_core.model.pair_solref.ndim == 3 and c_core.model.pair_solref.shape[1] > env.pair_id:
+                old_d = c_core.model.pair_solref[:, env.pair_id, 1]
+                c_upd["model"] = c_core.model.replace(
+                    pair_solref=c_core.model.pair_solref.at[:, env.pair_id, 1].set(jnp.where(ov_m_j, ov_damp_j, old_d))
+                )
+            if c_upd:
+                c_core = c_core._replace(**c_upd)
+            cp = st.cam_state.params
+            new_bias = cp.bias_world.at[:, 2].set(jnp.where(ov_m_j, ov_bz_j, cp.bias_world[:, 2]))
+            new_lat = jnp.where(ov_m_j, ov_lat_j, cp.pipe_latency_s)
+            new_cam = st.cam_state._replace(params=cp._replace(bias_world=new_bias, pipe_latency_s=new_lat))
+            st = st._replace(core=c_core, cam_state=new_cam)
             init_bvel = st.core.data.qvel[:, env.ball_vadr : env.ball_vadr + 3]
 
             def body(carry, step_i):
@@ -450,6 +500,8 @@ def record_right_arm_videos(
                 new_hits = hits + m["new_hit"] * alive.astype(jnp.float32)
                 fe = m["d455/flight_apex_event"] > 0.5
                 new_apex = jnp.where(fe & alive, m["d455/flight_apex_z_sum_m"], last_apex)
+                rz = ns.core.data.site_xpos[:, env.racket_site_id, 2]
+                j3e = m["d455/steady_q_err_j3_deg"]
                 frame_rec = (
                     ns.core.data.qpos[:, arm_qadr],
                     ns.core.data.qpos[:, ball_qadr : ball_qadr + 7],
@@ -459,6 +511,8 @@ def record_right_arm_videos(
                     still,
                     new_hits,
                     new_apex,
+                    rz,
+                    j3e,
                 )
                 return (ns, no, still, new_hits, new_apex), frame_rec
 
@@ -472,7 +526,7 @@ def record_right_arm_videos(
 
         t0 = time.time()
         init_bvel, traj = jax.device_get(rollout())
-        arm_q_all, ball_q_all, obs_p_all, fresh_all, age_all, alive_all, hits_all, apex_all = [np.asarray(x) for x in traj]
+        arm_q_all, ball_q_all, obs_p_all, fresh_all, age_all, alive_all, hits_all, apex_all, rz_all, j3e_all = [np.asarray(x) for x in traj]
         init_bvel = np.asarray(init_bvel)
         print(f"[Video Right-Arm {hz:.0f}Hz] Simulated {n_lanes} lanes x {max_sec:.0f}s in {time.time()-t0:.1f}s", flush=True)
 
@@ -481,9 +535,15 @@ def record_right_arm_videos(
             eval_txt = ""
             if eval_summary and sc["eval_key"] in eval_summary:
                 ev = eval_summary[sc["eval_key"]]
-                eval_txt = f" | 60s-Batch(64env): surv={ev['surv_pct']:.1f}% catch={ev.get('first_catch_pct', ev.get('reached_passing_pct', 0)):.1f}%"
+                st_cm = ev.get("racket_z_stroke_m", 0.0) * 100.0
+                j3_d = ev.get("q_err_j3_p95_deg", 0.0)
+                eval_txt = f" | 60s(64env): surv={ev['surv_pct']:.1f}% stroke={st_cm:.1f}cm j3p95={j3_d:.1f}d"
 
             n_f_seg = int(round((placed_sec if sc["tp"] == 0.0 else toss_sec) * VIDEO_FPS))
+            is_40 = bool(sc.get("camera_40deg", False))
+            cam_name_pov = "d455_left_ir_40deg" if is_40 else "d455_left_ir"
+            T_pov = LEGACY_T_WORLD_IR1 if is_40 else SCHEME_A_T_WORLD_IR1
+            pitch_deg = 40.0 if is_40 else 33.0
 
             def _gen():
                 for t_idx, lane in enumerate(range(i0, i1)):
@@ -505,12 +565,12 @@ def record_right_arm_videos(
 
                         rend_3p.update_scene(v_data, camera="third_person")
                         img_3p = rend_3p.render()
-                        rend_cam.update_scene(v_data, camera="d455_left_ir")
+                        rend_cam.update_scene(v_data, camera=cam_name_pov)
                         img_cam = rend_cam.render()
 
                         b_true = ball_q_all[f, lane, :3]
                         b_obs = obs_p_all[f, lane]
-                        u_t, v_t, _, _, _ = project_d455_pixel(b_true, cam_cfg)
+                        u_t, v_t, _, _, _ = project_d455_pixel(b_true, cam_cfg, T_pov)
                         if u_t is not None and 0 <= u_t < 848 and 0 <= v_t < 480:
                             trail_uv.append((int(round(u_t)), int(round(v_t))))
                             if len(trail_uv) > 18:
@@ -519,23 +579,27 @@ def record_right_arm_videos(
                         sec = f / VIDEO_FPS
                         h_cnt = int(round(hits_all[f, lane]))
                         apx = float(apex_all[f, lane])
+                        rz_now = float(rz_all[f, lane])
+                        j3_now = float(j3e_all[f, lane])
                         if sc["tp"] > 0.0:
-                            trial_str = f"Trial {t_idx + 1}/{i1 - i0} (vh={vh0:.2f}m/s, theta={th0:+.0f}deg)"
+                            trial_str = f"Trial {t_idx + 1}/{i1 - i0} (vh={vh0:.2f}m/s, th={th0:+.0f}deg)"
                         else:
-                            trial_str = f"Continuous 15s Placed-on-Racket"
+                            trial_str = "Continuous 15s Placed"
                         status_txt = "ACTIVE" if alive_now else "FAILED (DROP/OOB)"
                         status_bgr = (70, 225, 110) if alive_now else (75, 85, 245)
                         info = [
                             trial_str,
-                            f"t = {sec:4.2f} s",
-                            f"Hits = {h_cnt}",
-                            f"Apex = {apx:.3f} m XML" if apx > 0.5 else "Apex = --",
-                            f"Rate = {'Mocap' if sc['is_mocap'] else f'{hz:.0f} Hz'}",
+                            f"t={sec:4.2f}s",
+                            f"Hits={h_cnt}",
+                            f"Apex={apx:.3f}m" if apx > 0.5 else "Apex=--",
+                            f"rZ={rz_now:.3f}m",
+                            f"|q3e|={j3_now:4.1f}d",
+                            f"{'Mocap' if sc['is_mocap'] else f'{hz:.0f}Hz'}",
                         ]
                         yield compose_frame(
                             img_3p, img_cam,
                             title=f"[{tag_label}] {sc['label']}",
-                            subtitle=f"Scheme-A+ Head-1=33deg, site=(-0.20,-0.58,0.97)m XML{eval_txt}",
+                            subtitle=f"Scheme-A Head-1={pitch_deg:.0f}deg, site=(-0.20,-0.58,0.97)m XML{eval_txt}",
                             info_lines=info,
                             ball_true=b_true, ball_obs=b_obs,
                             obs_fresh=bool(fresh_all[f, lane] > 0.5),
@@ -543,6 +607,7 @@ def record_right_arm_videos(
                             is_mocap=sc["is_mocap"],
                             status_text=status_txt, status_bgr=status_bgr,
                             cam_cfg=cam_cfg, trail_uv=trail_uv,
+                            T_world_ir1=T_pov, head_pitch_deg=pitch_deg,
                         )
 
             nf = encode_mp4_ffmpeg(_gen(), out_path, 1488, 560, fps=VIDEO_FPS)
@@ -582,12 +647,16 @@ def record_two_arm_videos(
     rend_cam = mj.Renderer(v_model, height=480, width=848)
 
     specs = [
-        dict(file="07_two_arm_mocap_placed.mp4",     hz=90.0, dr=0.0, cam=0.0, wind=0.0, tp=0.0, ts=0.0, is_mocap=True,  eval_key="P1_placed_mocap_clean",      label="Two-Arm | Mocap (Clean) | Placed-on-Racket"),
-        dict(file="08_two_arm_mocap_toss.mp4",       hz=90.0, dr=0.5, cam=0.0, wind=0.0, tp=1.0, ts=1.0, is_mocap=True,  eval_key="T3_toss_full_mocap",         label="Two-Arm | Mocap (Clean) | Full -Y Human Toss"),
-        dict(file="09_two_arm_d455_90hz_placed.mp4", hz=90.0, dr=1.0, cam=1.0, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P4_placed_d455_rt_w08",      label="Two-Arm | D455 90Hz + RealTwin + Wind | Placed"),
-        dict(file="10_two_arm_d455_90hz_toss.mp4",   hz=90.0, dr=1.0, cam=1.0, wind=0.8, tp=1.0, ts=1.0, is_mocap=False, eval_key="T4_toss_full_d455_90hz",     label="Two-Arm | D455 90Hz + RealTwin + Wind | Full -Y Toss"),
-        dict(file="11_two_arm_d455_60hz_placed.mp4", hz=60.0, dr=1.0, cam=1.0, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P8_placed_d455_60hz_rt_w08", label="Two-Arm | D455 60Hz + RealTwin + Wind | Placed"),
-        dict(file="12_two_arm_d455_60hz_toss.mp4",   hz=60.0, dr=1.0, cam=1.0, wind=0.8, tp=1.0, ts=1.0, is_mocap=False, eval_key="T5_toss_full_d455_60hz",     label="Two-Arm | D455 60Hz + RealTwin + Wind | Full -Y Toss"),
+        dict(file="09_two_arm_mocap_placed.mp4",           hz=90.0, dr=0.0, cam=0.0, wind=0.0, tp=0.0, ts=0.0, is_mocap=True,  eval_key="P1_placed_mocap_clean",      label="Two-Arm | Mocap (Clean) | Placed-on-Racket"),
+        dict(file="10_two_arm_mocap_toss.mp4",             hz=90.0, dr=0.5, cam=0.0, wind=0.0, tp=1.0, ts=1.0, is_mocap=True,  eval_key="T3_toss_full_mocap",         label="Two-Arm | Mocap (Clean) | Full -Y Human Toss"),
+        dict(file="11_two_arm_d455_90hz_placed.mp4",       hz=90.0, dr=1.0, cam=1.0, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P4_placed_d455_rt_w08",      label="Two-Arm | D455 90Hz + RealTwin + Wind | Placed"),
+        dict(file="12_two_arm_d455_90hz_toss.mp4",         hz=90.0, dr=1.0, cam=1.0, wind=0.8, tp=1.0, ts=1.0, is_mocap=False, eval_key="T4_toss_full_d455_90hz",     label="Two-Arm | D455 90Hz + RealTwin + Wind | Full -Y Toss"),
+        dict(file="13_two_arm_real_twin_lag_latency.mp4",  hz=90.0, dr=1.0, cam=1.0, wind=0.0, tp=0.0, ts=0.0, is_mocap=False, eval_key="P_real_twin_lag_latency",    label="Two-Arm | Real-Twin Lag (kp=0.75 kd=1.30 17ms) | 33deg",
+             override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=[0.285, 0.260], pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=False),
+        dict(file="14_two_arm_real_twin_40deg_fov.mp4",    hz=90.0, dr=1.0, cam=1.0, wind=0.0, tp=0.0, ts=0.0, is_mocap=False, eval_key="P_real_twin_40deg_fov",      label="Two-Arm | Real-Twin Lag + Legacy Head-1=40deg FOV",
+             override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=[0.285, 0.260], pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=True),
+        dict(file="15_two_arm_d455_60hz_placed.mp4",       hz=60.0, dr=1.0, cam=1.0, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P8_placed_d455_60hz_rt_w08", label="Two-Arm | D455 60Hz + RealTwin + Wind | Placed"),
+        dict(file="16_two_arm_d455_60hz_toss.mp4",         hz=60.0, dr=1.0, cam=1.0, wind=0.8, tp=1.0, ts=1.0, is_mocap=False, eval_key="T5_toss_full_d455_60hz",     label="Two-Arm | D455 60Hz + RealTwin + Wind | Full -Y Toss"),
     ]
 
     recorded = []
@@ -610,6 +679,7 @@ def record_two_arm_videos(
         c["task"]["sim2real_human_toss_enabled"] = True
         c["task"]["sim2real_pareto_buckets"] = True
         c["task"]["sim2real_mix_60hz_enabled"] = False
+        c["task"]["sim2real_mix_40deg_frac"] = 0.0
         # Disable artificial mid-air velocity teleportation in video so rendered ball physics are 100% real!
         c["task"]["sim2real_short_pass_prob"] = 0.0
         c["curriculum"]["rehearsal"] = []
@@ -618,10 +688,18 @@ def record_two_arm_videos(
         mt2 = actor_mean_transform(c)
 
         lanes_v, dr_v, cam_v, wind_v, tp_v, ts_v = [], [], [], [], [], []
+        ov_m = np.zeros((n_lanes,), dtype=bool)
+        ov_kp = np.ones((n_lanes,), dtype=np.float32)
+        ov_kd = np.ones((n_lanes,), dtype=np.float32)
+        ov_damp = np.full((n_lanes, 2), 0.228086, dtype=np.float32)
+        ov_lat = np.full((n_lanes,), 0.017, dtype=np.float32)
+        ov_bz = np.full((n_lanes,), -0.012, dtype=np.float32)
+        cam40_m = np.zeros((n_lanes,), dtype=bool)
         slices = []
         cursor = 0
         for s in group:
             k = 1 if s["tp"] == 0.0 else toss_trials
+            sl = slice(cursor, cursor + k)
             slices.append((s, cursor, cursor + k))
             cursor += k
             # Use RealTwin lane bucket 8/9/10/11 when dr>0, else clean bucket 0 (or 4 for calm cam)
@@ -637,6 +715,15 @@ def record_two_arm_videos(
             wind_v.extend([s["wind"]] * k)
             tp_v.extend([s["tp"]] * k)
             ts_v.extend([s["ts"]] * k)
+            if s.get("camera_40deg", False):
+                cam40_m[sl] = True
+            if s.get("override_rt_lag", False):
+                ov_m[sl] = True
+                ov_kp[sl] = float(s.get("kp_mult", 0.75))
+                ov_kd[sl] = float(s.get("kd_mult", 1.30))
+                ov_damp[sl] = np.asarray(s.get("damp", [0.285, 0.260]), dtype=np.float32)
+                ov_lat[sl] = float(s.get("pipe_latency_s", 0.017))
+                ov_bz[sl] = float(s.get("bias_z_m", -0.012))
 
         keys = jax.random.split(jax.random.PRNGKey(seed + int(hz) * 29), n_lanes)
         lanes_j = jnp.asarray(lanes_v, jnp.int32)
@@ -645,6 +732,14 @@ def record_two_arm_videos(
         wind_j = jnp.asarray(wind_v, jnp.float32)
         tp_j = jnp.asarray(tp_v, jnp.float32)
         ts_j = jnp.asarray(ts_v, jnp.float32)
+        ov_m_j = jnp.asarray(ov_m)
+        ov_kp_j = jnp.asarray(ov_kp)
+        ov_kd_j = jnp.asarray(ov_kd)
+        ov_damp_j = jnp.asarray(ov_damp)
+        ov_lat_j = jnp.asarray(ov_lat)
+        ov_bz_j = jnp.asarray(ov_bz)
+        cam40_j = jnp.asarray(cam40_m)
+        T_w_40 = jnp.asarray(LEGACY_T_WORLD_IR1, dtype=jnp.float32)
         stage = jnp.asarray(FINAL_STAGE, jnp.int32)
 
         @jax.jit
@@ -657,6 +752,16 @@ def record_two_arm_videos(
                     cam_scale=cs, wind_max=wm, toss_prob=tp, toss_scale=ts,
                 )
             )(lanes_j, keys, dr_j, cam_j, wind_j, tp_j, ts_j)
+            new_kp = jnp.where(ov_m_j[:, None, None], jnp.broadcast_to(ov_kp_j[:, None, None], st0.dr_rmp_kp_mult.shape), st0.dr_rmp_kp_mult)
+            new_kd = jnp.where(ov_m_j[:, None, None], jnp.broadcast_to(ov_kd_j[:, None, None], st0.dr_rmp_kd_mult.shape), st0.dr_rmp_kd_mult)
+            new_damp = jnp.where(ov_m_j[:, None], ov_damp_j, st0.dr_contact_damp)
+            cp = st0.d455_cam_state.params
+            new_bias = cp.bias_world.at[:, 2].set(jnp.where(ov_m_j, ov_bz_j, cp.bias_world[:, 2]))
+            new_lat = jnp.where(ov_m_j, ov_lat_j, cp.pipe_latency_s)
+            new_R = jnp.where(cam40_j[:, None, None], T_w_40[:3, :3][None, :, :], cp.R_world_cam)
+            new_p = jnp.where(cam40_j[:, None], T_w_40[:3, 3][None, :], cp.p_cam_world)
+            new_cam = st0.d455_cam_state._replace(params=cp._replace(bias_world=new_bias, pipe_latency_s=new_lat, R_world_cam=new_R, p_cam_world=new_p))
+            st0 = st0._replace(dr_rmp_kp_mult=new_kp, dr_rmp_kd_mult=new_kd, dr_contact_damp=new_damp, d455_cam_state=new_cam)
             obs0, _ = jax.vmap(env2.observe)(st0)
             init_bvel = st0.data.qvel[:, env2.ball_dq : env2.ball_dq + 3]
 
@@ -674,6 +779,8 @@ def record_two_arm_videos(
                 asum = jnp.sum(m["apex_sum"], axis=-1)
                 new_apx = jnp.where(ac & alive, asum, last_apx)
                 fc = jnp.where(just_died, jnp.argmax(m["failure_counts"], axis=-1), fail_code)
+                q_meas = nst.data.qpos[:, env2.qids].reshape((n_lanes, 2, 7))
+                j3e = jnp.max(jnp.abs(nst.qref[:, :, 3] - q_meas[:, :, 3]), axis=-1) * (180.0 / np.pi)
                 # Freeze visual qpos on death so clip shows failure moment cleanly instead of reset jump
                 vis_q = jnp.where(still[:, None], nst.data.qpos[:, env2.qids], st.data.qpos[:, env2.qids])
                 vis_bq = jnp.where(still[:, None], nst.data.qpos[:, env2.ball_q : env2.ball_q + 7], st.data.qpos[:, env2.ball_q : env2.ball_q + 7])
@@ -689,6 +796,7 @@ def record_two_arm_videos(
                     nst.phase,
                     new_apx,
                     fc,
+                    j3e,
                 )
                 return (nst, no, still, new_ho, new_sh, new_apx, fc), frame_rec
 
@@ -701,7 +809,7 @@ def record_two_arm_videos(
 
         t0 = time.time()
         init_bvel, traj = jax.device_get(rollout2())
-        arm_q_all, ball_q_all, obs_p_all, fresh_all, age_all, alive_all, ho_all, sh_all, phase_all, apx_all, fc_all = [np.asarray(x) for x in traj]
+        arm_q_all, ball_q_all, obs_p_all, fresh_all, age_all, alive_all, ho_all, sh_all, phase_all, apx_all, fc_all, j3e_all = [np.asarray(x) for x in traj]
         init_bvel = np.asarray(init_bvel)
         print(f"[Video Two-Arm {hz:.0f}Hz] Simulated {n_lanes} lanes x {max_sec:.0f}s in {time.time()-t0:.1f}s", flush=True)
 
@@ -712,9 +820,13 @@ def record_two_arm_videos(
             eval_txt = ""
             if eval_summary and sc["eval_key"] in eval_summary:
                 ev = eval_summary[sc["eval_key"]]
-                eval_txt = f" | 60s-Batch(64env): surv={ev['surv_pct']:.1f}% pass={ev.get('reached_passing_pct', 0):.1f}%"
+                eval_txt = f" | 60s(64env): surv={ev['surv_pct']:.1f}% pass={ev.get('reached_passing_pct', 0):.1f}% j3p95={ev.get('q_err_j3_p95_deg', 0):.1f}d"
 
             n_f_seg = int(round((placed_sec if sc["tp"] == 0.0 else toss_sec) * VIDEO_FPS))
+            is_40 = bool(sc.get("camera_40deg", False))
+            cam_name_pov = "d455_left_ir_40deg" if is_40 else "d455_left_ir"
+            T_pov = LEGACY_T_WORLD_IR1 if is_40 else SCHEME_A_T_WORLD_IR1
+            pitch_deg = 40.0 if is_40 else 33.0
 
             def _gen2():
                 for t_idx, lane in enumerate(range(i0, i1)):
@@ -736,12 +848,12 @@ def record_two_arm_videos(
 
                         rend_3p.update_scene(v_data, camera="third_person")
                         img_3p = rend_3p.render()
-                        rend_cam.update_scene(v_data, camera="d455_left_ir")
+                        rend_cam.update_scene(v_data, camera=cam_name_pov)
                         img_cam = rend_cam.render()
 
                         b_true = ball_q_all[f, lane, :3]
                         b_obs = obs_p_all[f, lane]
-                        u_t, v_t, _, _, _ = project_d455_pixel(b_true, cam_cfg)
+                        u_t, v_t, _, _, _ = project_d455_pixel(b_true, cam_cfg, T_pov)
                         if u_t is not None and 0 <= u_t < 848 and 0 <= v_t < 480:
                             trail_uv.append((int(round(u_t)), int(round(v_t))))
                             if len(trail_uv) > 18:
@@ -753,8 +865,9 @@ def record_two_arm_videos(
                         ph = int(phase_all[f, lane])
                         apx = float(apx_all[f, lane])
                         fc = int(fc_all[f, lane])
+                        j3_now = float(j3e_all[f, lane])
                         if sc["tp"] > 0.0:
-                            trial_str = f"Trial {t_idx + 1}/{i1 - i0} (vh={vh0:.2f}m/s, theta={th0:+.0f}deg)"
+                            trial_str = f"Trial {t_idx + 1}/{i1 - i0} (vh={vh0:.2f}m/s, th={th0:+.0f}deg)"
                         else:
                             trial_str = "Continuous 15s Placed -> Passing"
                         if alive_now:
@@ -765,15 +878,16 @@ def record_two_arm_videos(
                             status_bgr = (75, 85, 245)
                         info = [
                             trial_str,
-                            f"t = {sec:4.2f} s",
-                            f"Self={sh_cnt}  Handoffs={ho_cnt}",
-                            f"PassApex={apx:.3f}m" if apx > 0.5 else "PassApex=--",
-                            f"Rate = {'Mocap' if sc['is_mocap'] else f'{hz:.0f} Hz'}",
+                            f"t={sec:4.2f}s",
+                            f"Self={sh_cnt} HO={ho_cnt}",
+                            f"Apex={apx:.3f}m" if apx > 0.5 else "Apex=--",
+                            f"|q3e|={j3_now:4.1f}d",
+                            f"{'Mocap' if sc['is_mocap'] else f'{hz:.0f}Hz'}",
                         ]
                         yield compose_frame(
                             img_3p, img_cam,
                             title=f"[{tag_label}] {sc['label']}",
-                            subtitle=f"Scheme-A+ Head-1=33deg, sites=(+/-0.20,-0.58,0.97)m XML{eval_txt}",
+                            subtitle=f"Scheme-A Head-1={pitch_deg:.0f}deg, sites=(+/-0.20,-0.58,0.97)m XML{eval_txt}",
                             info_lines=info,
                             ball_true=b_true, ball_obs=b_obs,
                             obs_fresh=bool(fresh_all[f, lane] > 0.5),
@@ -781,6 +895,7 @@ def record_two_arm_videos(
                             is_mocap=sc["is_mocap"],
                             status_text=status_txt, status_bgr=status_bgr,
                             cam_cfg=cam_cfg, trail_uv=trail_uv,
+                            T_world_ir1=T_pov, head_pitch_deg=pitch_deg,
                         )
 
             nf = encode_mp4_ffmpeg(_gen2(), out_path, 1488, 560, fps=VIDEO_FPS)

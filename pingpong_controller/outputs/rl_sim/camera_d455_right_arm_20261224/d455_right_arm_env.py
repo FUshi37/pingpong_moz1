@@ -49,6 +49,7 @@ from pingpong_controller.deployment.d455_ball_tracker import (
 )
 from pingpong_controller.simulation.d455_camera_model import (
     D455CameraConfig,
+    LEGACY_T_WORLD_IR1,
     SCHEME_A_T_WORLD_IR1,
     build_backprop_obs_history_jax,
     init_camera_state_jax,
@@ -60,8 +61,14 @@ from sim2real_r6 import configure_s2r_r6_cfg, _huber
 
 WIND_HISTORY_LAGS = (0, 10, 20, 30, 40, 60, 80, 100)
 WIND_RING_LEN = 101
-SCHEME_A_TARGET_APEX_M = 1.400
+SCHEME_A_TARGET_APEX_M = 1.410
 SCHEME_A_SURFACE_Z_M = 0.970
+HEIGHT_TIERS = {
+    # Tier A: compatible with Head-1=40 deg (no recalib) & 33 deg, net rise ~39 cm (apex 1.410 m, hit_z ~1.018 m)
+    "A": dict(target_apex_m=1.410, hit_z_target_m=1.018, min_net_rise_m=0.36),
+    # Tier B: full Head-1=33 deg FOV, net rise ~45 cm (apex 1.470 m, hit_z ~1.018 m)
+    "B": dict(target_apex_m=1.470, hit_z_target_m=1.018, min_net_rise_m=0.42),
+}
 
 D455_METRIC_FIELDS = (
     "d455/z_cam_min_m",
@@ -82,9 +89,20 @@ D455_METRIC_FIELDS = (
     "d455/steady_ball_xy_sq",
     "d455/steady_racket_xy_sq",
     "d455/steady_racket_z_sum",
+    "d455/steady_racket_z_val",
+    "d455/steady_racket_vz_val",
+    "d455/steady_q_err_j3_deg",
     "d455/steady_ee_vxy_sq",
     "d455/steady_ang_sq",
+    "d455/steady_yaw_rate_sq",
+    "d455/steady_yaw_err_deg",
+    "d455/steady_ball_spin_sq",
     "d455/steady_tilt_sq",
+    "d455/contact_hit_event",
+    "d455/hit_racket_z_sum_m",
+    "d455/hit_racket_vz_sum_m_s",
+    "d455/hit_ee_vxy_sum_m_s",
+    "d455/hit_contact_ecc_sum_m",
     "reward/d455_act_smooth",
     "reward/d455_apex_508ms",
     "reward/d455_z_margin",
@@ -203,10 +221,16 @@ D455RightArmStateBase = namedtuple(
         "wind_ring_age",    # (N, 101)    elapsed age (s) of sample stored at each tick (+dt on shift)
         "wind_ring_valid",  # (N, 101)    bool: whether tick has a valid episode sample
         "prev_action",      # (N, 7)
-        "prev_racket_pos",  # (N, 3) previous 200Hz racket site pos for physical eeVxy damping
-        "prev_racket_nz",   # (N, 3) previous 200Hz racket normal vec for physical angular-rate damping
-        "cycle_peak_z",     # (N,) peak ball z (m) since last counted hit
-        "last_hit_time_s",  # (N,) timestamp (s) of previous counted hit
+        "prev_racket_pos",  # (N, 3) previous 200Hz racket site pos for physical eeVxy/vz
+        "prev_racket_vz",   # (N,)   previous 200Hz racket vertical velocity (m/s) for impact az shaping
+        "prev_racket_R",    # (N, 3, 3) previous 200Hz full racket rotation matrix (captures roll, pitch AND yaw!)
+        "init_racket_yaw",  # (N,)   prepared-pose racket yaw angle (rad) to anchor zero-twist juggling
+        "prev_in_contact",  # (N,)   bool: physical ball-racket contact on previous 200Hz tick
+        "last_contact_rz",  # (N,)   racket_z at most recent physical contact edge (m)
+        "last_contact_rvz", # (N,)   racket_vz at most recent physical contact edge (m/s)
+        "cycle_peak_z",     # (N,) peak ball z (m) since last physical bounce
+        "last_hit_time_s",  # (N,) timestamp (s) of previous physical bounce (for true per-bounce T & apex)
+        "last_confirmed_hit_s",  # (N,) timestamp (s) of previous confirmed hit (for recent_hit survival guard)
         "cam_rng",          # (N, 2) PRNGKey per lane
         "curr_cam_scale",   # () float32 curriculum camera DR scale [0..1]
         "curr_phys_scale",  # () float32 curriculum physics DR scale [0..1]
@@ -245,6 +269,8 @@ class D455RightArmCameraEnv:
         real_twin_mask: np.ndarray,
         cam_cfg: D455CameraConfig | None = None,
         T_world_ir1: np.ndarray = SCHEME_A_T_WORLD_IR1,
+        T_world_ir1_per_lane: np.ndarray | None = None,
+        mix_40deg_frac: float = 0.0,
         lane_tiers: np.ndarray | None = None,
         lane_hz: np.ndarray | None = None,
         init_cam_scale: float = 0.0,
@@ -256,11 +282,23 @@ class D455RightArmCameraEnv:
         use_ball_tracker: bool = False,
         action_smooth_rate_per_s: float = 0.8,
         target_apex_m: float = SCHEME_A_TARGET_APEX_M,
+        hit_z_target_m: float = 1.022,
         apex_reward_weight: float = 4.0,
     ):
         self.inner = inner
         self.cam_cfg = cam_cfg or D455CameraConfig()
         self.T_world_ir1 = jnp.asarray(T_world_ir1, dtype=jnp.float32)
+        if T_world_ir1_per_lane is not None:
+            t_lanes = np.asarray(T_world_ir1_per_lane, dtype=np.float32)
+            assert t_lanes.shape == (inner.n_envs, 4, 4), f"Expected {(inner.n_envs, 4, 4)}, got {t_lanes.shape}"
+        else:
+            t_lanes = np.broadcast_to(np.asarray(T_world_ir1, dtype=np.float32)[None, :, :], (inner.n_envs, 4, 4)).copy()
+            if mix_40deg_frac > 0.0:
+                # Assign Head-1=40 deg extrinsics orthogonally across D455 lanes so policy masters BOTH 33 deg & 40 deg FOV!
+                slot40 = ((np.arange(inner.n_envs, dtype=np.int32) // 4) % 20) / 20.0
+                mask40 = slot40 < float(np.clip(mix_40deg_frac, 0.0, 1.0))
+                t_lanes[mask40] = np.asarray(LEGACY_T_WORLD_IR1, dtype=np.float32)
+        self.T_world_ir1_per_lane = jnp.asarray(t_lanes, dtype=jnp.float32)
         self.real_twin = jnp.asarray(real_twin_mask, dtype=jnp.bool_)
         tiers = make_camera_lane_tiers(inner.n_envs) if lane_tiers is None else np.asarray(lane_tiers, dtype=np.int32)
         self.lane_tiers_np = tiers
@@ -282,6 +320,9 @@ class D455RightArmCameraEnv:
         self.use_ball_tracker = bool(use_ball_tracker)
         self.action_smooth_rate_per_s = float(action_smooth_rate_per_s)
         self.target_apex_m = float(target_apex_m)
+        self.hit_z_target_m = float(hit_z_target_m)
+        # Physically self-consistent ballistic period for ball center leaving (hit_z_target_m + 0.0235) to target_apex_m
+        self.target_period_s = float(2.0 * math.sqrt(2.0 * max(self.target_apex_m - (self.hit_z_target_m + 0.0235), 0.20) / 9.81))
         self.apex_reward_weight = float(apex_reward_weight)
 
         self.p_warm = jnp.asarray(P_WARM_3X3, dtype=jnp.float32)
@@ -380,12 +421,16 @@ class D455RightArmCameraEnv:
             axis=-1,
         )
 
-        twin_d = 0.22 + u[:, 5] * 0.10
-        gen_d = jnp.where(clean_anchor, self.NOMINAL_DAMP, 0.18 + u[:, 5] * 0.15)
+        # Offline ball-drop calibrated COR coverage (nominal damp=0.228086 -> e=0.607):
+        #   damp=0.135 -> e~0.75, damp=0.228 -> e=0.607, damp=0.30 -> e=0.516, damp=0.36 -> e=0.450
+        twin_d = 0.220 + u[:, 5] * 0.130
+        gen_d = jnp.where(clean_anchor, self.NOMINAL_DAMP, 0.135 + u[:, 5] * 0.225)
         damp = self.NOMINAL_DAMP + s * (jnp.where(twin, twin_d, gen_d) - self.NOMINAL_DAMP)
 
-        kp_mult = jnp.where(clean_anchor, 1.0, 1.0 + (u[:, 6] * 2.0 - 1.0) * 0.10 * s)
-        kd_mult = jnp.where(clean_anchor, 1.0, 1.0 + (u[:, 7] * 2.0 - 1.0) * 0.10 * s)
+        # Asymmetric RMP stiffness/damping DR covering real-robot softer/laggier servo at extended (-0.20, -0.58) pose:
+        #   kp_mult in [0.65, 1.10], kd_mult in [0.90, 1.45] at s=1.0
+        kp_mult = jnp.where(clean_anchor, 1.0, 1.0 + s * (-0.35 + u[:, 6] * 0.45))
+        kd_mult = jnp.where(clean_anchor, 1.0, 1.0 + s * (-0.10 + u[:, 7] * 0.55))
         return cov, gravity_xyz, damp, kp_mult, kd_mult
 
     def _apply_phys_dr(self, core, selected, cov, gravity_xyz, damp, kp_mult, kd_mult):
@@ -425,8 +470,8 @@ class D455RightArmCameraEnv:
         k_init = jax.vmap(lambda k: jax.random.fold_in(k, 11))(keys)
         k_hist = jax.vmap(lambda k: jax.random.fold_in(k, 22))(keys)
         cam_state = jax.vmap(
-            lambda k, p, v, sc, hz: init_camera_state_jax(k, p, v, self.T_world_ir1, self.cam_cfg, sc, obs_hz_override=hz)
-        )(k_init, pos0, vel0, lane_scales, self.lane_hz)
+            lambda k, p, v, t_cam, sc, hz: init_camera_state_jax(k, p, v, t_cam, self.cam_cfg, sc, obs_hz_override=hz)
+        )(k_init, pos0, vel0, self.T_world_ir1_per_lane, lane_scales, self.lane_hz)
         has0 = cam_state.has_valid & (cam_state.last_valid_age_s <= 0.25)
         # Physically accurate back-propagated ZOH history on in-flight tosses (flat on stationary placed starts!)
         # Populates hist8_pos (0..35 ms) AND the first 16 ticks (0..75 ms, covering lag 0 & lag 10 = 50ms) of wind_ring!
@@ -492,7 +537,8 @@ class D455RightArmCameraEnv:
         cam_state, ball_tracker, h8p, h8a, wrp, wra, wrv, has0 = self._init_cam_buffers(k_cam, pos0, vel0, cam_scale)
 
         r_pos0 = core.data.site_xpos[:, self.racket_site_id, :]
-        r_nz0 = core.data.site_xmat[:, self.racket_site_id].reshape((-1, 3, 3))[:, :, 2]
+        r_R0 = core.data.site_xmat[:, self.racket_site_id].reshape((-1, 3, 3))
+        r_yaw0 = jnp.arctan2(r_R0[:, 1, 0], r_R0[:, 0, 0])
 
         obs = self._build_actor_obs(clean_obs, h8p, h8a, has0, wrp, wra, wrv)
         st = D455RightArmState(
@@ -507,9 +553,15 @@ class D455RightArmCameraEnv:
             wind_ring_valid=wrv,
             prev_action=jnp.zeros((self.n_envs, 7), dtype=jnp.float32),
             prev_racket_pos=r_pos0,
-            prev_racket_nz=r_nz0,
+            prev_racket_vz=jnp.zeros((self.n_envs,), dtype=jnp.float32),
+            prev_racket_R=r_R0,
+            init_racket_yaw=r_yaw0,
+            prev_in_contact=jnp.zeros((self.n_envs,), dtype=jnp.bool_),
+            last_contact_rz=r_pos0[:, 2],
+            last_contact_rvz=jnp.zeros((self.n_envs,), dtype=jnp.float32),
             cycle_peak_z=pos0[:, 2],
             last_hit_time_s=jnp.full((self.n_envs,), -1.0, dtype=jnp.float32),
+            last_confirmed_hit_s=jnp.full((self.n_envs,), -1.0, dtype=jnp.float32),
             cam_rng=k_rng,
             curr_cam_scale=cam_scale,
             curr_phys_scale=phys_scale,
@@ -549,11 +601,18 @@ class D455RightArmCameraEnv:
         wrv = _sel(new_wrv, state.wind_ring_valid)
         prev_act = jnp.where(done[:, None], 0.0, state.prev_action)
         r_pos0 = core.data.site_xpos[:, self.racket_site_id, :]
-        r_nz0 = core.data.site_xmat[:, self.racket_site_id].reshape((-1, 3, 3))[:, :, 2]
+        r_R0 = core.data.site_xmat[:, self.racket_site_id].reshape((-1, 3, 3))
+        r_yaw0 = jnp.arctan2(r_R0[:, 1, 0], r_R0[:, 0, 0])
         prev_rpos = jnp.where(done[:, None], r_pos0, state.prev_racket_pos)
-        prev_rnz = jnp.where(done[:, None], r_nz0, state.prev_racket_nz)
+        prev_rvz = jnp.where(done, 0.0, state.prev_racket_vz)
+        prev_rR = jnp.where(done[:, None, None], r_R0, state.prev_racket_R)
+        init_ryaw = jnp.where(done, r_yaw0, state.init_racket_yaw)
+        prev_inc = jnp.where(done, False, state.prev_in_contact)
+        last_crz = jnp.where(done, r_pos0[:, 2], state.last_contact_rz)
+        last_crvz = jnp.where(done, 0.0, state.last_contact_rvz)
         peak_z = jnp.where(done, pos0[:, 2], state.cycle_peak_z)
         last_ht = jnp.where(done, -1.0, state.last_hit_time_s)
+        last_cht = jnp.where(done, -1.0, state.last_confirmed_hit_s)
         ep_stage = jnp.where(done, state.curr_stage_id, state.ep_stage_id)
         ep_toss = jnp.where(done, new_is_toss, state.ep_is_toss)
 
@@ -571,9 +630,15 @@ class D455RightArmCameraEnv:
             wind_ring_valid=wrv,
             prev_action=prev_act,
             prev_racket_pos=prev_rpos,
-            prev_racket_nz=prev_rnz,
+            prev_racket_vz=prev_rvz,
+            prev_racket_R=prev_rR,
+            init_racket_yaw=init_ryaw,
+            prev_in_contact=prev_inc,
+            last_contact_rz=last_crz,
+            last_contact_rvz=last_crvz,
             cycle_peak_z=peak_z,
             last_hit_time_s=last_ht,
+            last_confirmed_hit_s=last_cht,
             cam_rng=state.cam_rng,
             curr_cam_scale=state.curr_cam_scale,
             curr_phys_scale=state.curr_phys_scale,
@@ -623,33 +688,60 @@ class D455RightArmCameraEnv:
 
         t_now = after_core.step_count.astype(jnp.float32) * dt
         hit_evt = (metrics.get("new_hit", jnp.zeros_like(reward)) > 0.5)
+        has_prev = after_core.step_count > 1
+        in_contact_now = metrics.get("in_contact", jnp.zeros_like(reward)) > 0.5
+        contact_edge = in_contact_now & (~state.prev_in_contact) & has_prev
+        # Use physical contact bounce edges (min 0.18s separation) so EVERY bounce's true apex & period
+        # are measured & penalized even if a low bounce fails V325's internal hit_quality floor!
+        has_prev_contact = state.last_hit_time_s >= 0.0
+        dt_since_contact = t_now - state.last_hit_time_s
+        distinct_bounce = contact_edge & ((~has_prev_contact) | (dt_since_contact >= 0.18))
         peak_now = jnp.maximum(state.cycle_peak_z, ball_pos[:, 2])
-        has_prev_hit = state.last_hit_time_s >= 0.0
-        flight_evt = hit_evt & has_prev_hit & (after_core.hit_count >= 4)
-        period_s = jnp.where(flight_evt, jnp.clip(t_now - state.last_hit_time_s, 0.1, 1.5), 0.0)
+        flight_evt = distinct_bounce & has_prev_contact & (after_core.hit_count >= 3)
+        period_s = jnp.where(flight_evt, jnp.clip(dt_since_contact, 0.18, 1.5), 0.0)
         measured_apex = jnp.where(flight_evt, peak_now, 0.0)
-        next_peak_z = jnp.where(hit_evt, ball_pos[:, 2], peak_now)
-        next_last_ht = jnp.where(hit_evt, t_now, state.last_hit_time_s)
+        next_peak_z = jnp.where(distinct_bounce, ball_pos[:, 2], peak_now)
+        next_last_ht = jnp.where(distinct_bounce, t_now, state.last_hit_time_s)
+        next_last_cht = jnp.where(hit_evt, t_now, state.last_confirmed_hit_s)
 
-        # Rock-Steady Two-Arm-Grade Scheme-A+ (1.400 m / 576 ms) + Agile Full -Y Human-Toss reward!
-        # Keeps hc<=1 on human tosses 100% agile (+/-26 deg catch & arrest), then pins steady juggling
-        # cleanly onto (-0.200, -0.580, 0.970) with Two-Arm-grade horizontal/angular calmness!
+        # Rock-Steady V325-Style Flat-Top Scheme-A+ + Agile Full -Y Human-Toss reward!
         live = metrics["terminated"] < 0.5
         term_f = metrics["terminated"].astype(jnp.float32)
-        has_prev = after_core.step_count > 1
         hc = after_core.hit_count
         is_toss = state.ep_is_toss
         allow_free_catch = is_toss & (hc == 0)
         allow_free_recover = is_toss & (hc <= 1)
         steady = live & (~allow_free_recover) & (hc >= 1)
 
-        # 1. Time-Scaled Confirmed Hit (ZERO hit-rate farming!) + Sharp Centering + Vertical Exit + Exact 0.970m Hit Height
+        # 1. Time-Scaled Confirmed Hit + V325-Style Quiet Zero-Yaw Vertical Tap (hit_z in [1.000, 1.036] m, vz ~ +0.56 m/s)
         racket_pos = after_core.data.site_xpos[:, self.racket_site_id, :]
         racket_z = racket_pos[:, 2]
-        racket_nz_vec = after_core.data.site_xmat[:, self.racket_site_id].reshape((-1, 3, 3))[:, :, 2]
+        racket_vz = jnp.where(has_prev, (racket_z - state.prev_racket_pos[:, 2]) / dt, 0.0)
+        racket_az = jnp.where(after_core.step_count > 2, (racket_vz - state.prev_racket_vz) / dt, 0.0)
+        racket_R = after_core.data.site_xmat[:, self.racket_site_id].reshape((-1, 3, 3))
+        racket_nz_vec = racket_R[:, :, 2]
         racket_nz = racket_nz_vec[:, 2]
-        ee_vxy = jnp.linalg.norm((racket_pos[:, :2] - state.prev_racket_pos[:, :2]) / dt, axis=-1)
-        ee_ang = jnp.linalg.norm((racket_nz_vec - state.prev_racket_nz) / dt, axis=-1)
+        ee_vxy = jnp.where(has_prev, jnp.linalg.norm((racket_pos[:, :2] - state.prev_racket_pos[:, :2]) / dt, axis=-1), 0.0)
+        # Full 3D angular velocity from R_dot @ R^T = [omega]_x (captures roll/pitch AND yaw twist!)
+        dR_dt = (racket_R - state.prev_racket_R) / dt
+        S_omg = jnp.einsum("nij,nkj->nik", dR_dt, state.prev_racket_R)
+        wx = 0.5 * (S_omg[:, 2, 1] - S_omg[:, 1, 2])
+        wy = 0.5 * (S_omg[:, 0, 2] - S_omg[:, 2, 0])
+        wz = 0.5 * (S_omg[:, 1, 0] - S_omg[:, 0, 1])
+        omega_xy = jnp.where(has_prev, jnp.sqrt(wx * wx + wy * wy + 1e-12), 0.0)
+        omega_z = jnp.where(has_prev, jnp.abs(wz), 0.0)
+        ee_ang = jnp.where(has_prev, jnp.sqrt(wx * wx + wy * wy + wz * wz + 1e-12), 0.0)
+        cur_yaw = jnp.arctan2(racket_R[:, 1, 0], racket_R[:, 0, 0])
+        yaw_diff = jnp.arctan2(jnp.sin(cur_yaw - state.init_racket_yaw), jnp.cos(cur_yaw - state.init_racket_yaw))
+        yaw_err = jnp.abs(yaw_diff)
+        ball_spin = jnp.linalg.norm(after_core.data.qvel[:, self.ball_vadr + 3 : self.ball_vadr + 6], axis=-1)
+        q_err_all_deg = jnp.abs(clean_obs[:, 14:21]) * (180.0 / math.pi)
+        q_err_j3_deg = q_err_all_deg[:, 3]
+        q_err_max_deg = jnp.max(q_err_all_deg, axis=-1)
+
+        new_last_crz = jnp.where(contact_edge, racket_z, state.last_contact_rz)
+        new_last_crvz = jnp.where(contact_edge, racket_vz, state.last_contact_rvz)
+        impact_rz = new_last_crz
 
         # Multi-scale strictly-monotone bonus helper (bounded in (0, 1], NON-ZERO gradient everywhere!)
         def _ms(val, s_wide, s_tight):
@@ -658,44 +750,93 @@ class D455RightArmCameraEnv:
         hit_f = hit_evt.astype(jnp.float32)
         hit_cnt_ev = jnp.maximum(metrics.get("hit_event_count", hit_f), 1.0)
         center_m = metrics.get("hit_contact_center_dist_sum", jnp.zeros_like(reward)) / hit_cnt_ev
+        # Exact physical in-plane ball-to-racket eccentricity on EVERY contact edge (works even on unconfirmed bounces!)
+        rel_b_r = ball_pos - racket_pos
+        rel_b_r_loc = jnp.einsum("nji,nj->ni", racket_R, rel_b_r)
+        contact_ecc_m = jnp.linalg.norm(rel_b_r_loc[:, :2], axis=-1)
+        contact_ecc_ex1 = jnp.maximum(contact_ecc_m - 0.006, 0.0)
+        contact_ecc_ex2 = jnp.maximum(contact_ecc_m - 0.012, 0.0)
         out_vxy = jnp.linalg.norm(ball_vel[:, :2], axis=-1)
-        center_q = jnp.exp(-0.5 * (center_m / 0.014) ** 2)
+        # Multi-scale center bonus with non-zero gradient from 60mm down to 0mm (fixes 40mm zero-gradient plateau!)
+        center_q = _ms(center_m, 0.042, 0.012)
         vxy_q = jnp.exp(-0.5 * (out_vxy / 0.12) ** 2)
-        hit_z_q = _ms(jnp.abs(racket_z - SCHEME_A_SURFACE_Z_M), 0.12, 0.025)
+        # Anchor impact height inside smooth deadband [hit_z_target_m - 0.018, hit_z_target_m + 0.018] (~[1.000, 1.036] m)
+        hit_z_err = jnp.maximum(jnp.abs(racket_z - self.hit_z_target_m) - 0.018, 0.0)
+        hit_z_q = _ms(hit_z_err, 0.05, 0.018)
+        hit_z_high_pen = 240.0 * jnp.minimum(jnp.maximum(racket_z - 1.035, 0.0) / 0.04, 2.0)
         # Scale per-hit reward by flight duration so lifting the paddle to shorten T earns ZERO extra /s!
-        eff_T = jnp.where(has_prev_hit & (hc >= 2), jnp.clip(t_now - state.last_hit_time_s, 0.20, 0.72), 0.560)
+        eff_T = jnp.where(has_prev_contact & (hc >= 2), jnp.clip(dt_since_contact, 0.20, 0.72), self.target_period_s)
         first_toss_catch = is_toss & hit_evt & (hc == 1)
         vxy_arrest_q = jnp.exp(-0.5 * (out_vxy / 0.25) ** 2)
-        center_catch_q = jnp.exp(-0.5 * (center_m / 0.025) ** 2)
-        r_toss_catch = jnp.where(live & first_toss_catch, 90.0 * vxy_arrest_q + 45.0 * center_catch_q, 0.0)
+        center_catch_q = _ms(center_m, 0.055, 0.018)
+        r_toss_catch = jnp.where(live & first_toss_catch, 125.0 * vxy_arrest_q + 65.0 * center_catch_q, 0.0)
+        # Physical impact shaping on EVERY distinct steady bounce (height deadband + dead-center contact + quiet zero-slice!)
+        contact_vz_err = jnp.maximum(jnp.abs(racket_vz - 0.56) - 0.10, 0.0)
+        contact_vz_q = _ms(contact_vz_err, 0.22, 0.09)
+        r_contact_ft = jnp.where(
+            steady & distinct_bounce,
+            eff_T * (
+                55.0 * hit_z_q
+                + 35.0 * contact_vz_q
+                + 180.0 * _ms(contact_ecc_m, 0.038, 0.010)
+                + 110.0 * _ms(ee_vxy, 0.10, 0.03)
+                + 80.0 * _ms(omega_z, 0.30, 0.08)
+                - hit_z_high_pen
+                - 1800.0 * jnp.minimum(contact_ecc_ex1, 0.12)
+                - 45000.0 * (jnp.minimum(contact_ecc_ex2, 0.08) ** 2)
+                - 130.0 * jnp.minimum(ee_vxy, 1.0)
+                - 45.0 * jnp.minimum(ee_ang, 4.0)
+            ),
+            0.0,
+        )
         r_hit = jnp.where(
             live,
-            hit_f * eff_T * (30.0 + 35.0 * center_q + 35.0 * vxy_q + 40.0 * hit_z_q),
+            hit_f * eff_T * (30.0 + 110.0 * center_q + 45.0 * vxy_q),
             0.0,
-        ) + r_toss_catch
+        ) + r_toss_catch + r_contact_ft
 
-        # 2. Dense Survival (strictly positive floor >= +25/s even under worst-case saturated penalties -> ZERO suicide!)
-        recent_hit = (hc >= 1) & ((t_now - next_last_ht) <= 1.25)
+        # 2. Dense Survival (strictly positive floor even at warm-start worst case -> ZERO suicide!)
+        recent_hit = (hc >= 1) & ((t_now - next_last_cht) <= 1.25)
         r_alive = jnp.where(
             live & recent_hit,
-            220.0 * dt,
+            1200.0 * dt,
             jnp.where(live & (~is_toss) & (hc == 0), -40.0 * dt, 0.0),
         )
 
-        # 3. Time-Scaled Scheme-A+ Dual Target: Apex = 1.465 m XML (~40cm rise, 99% FOV) & Period = 560 ms!
+        # 3. Parameterized Scheme-A+ Target Apex + Net Rise Above Hit + Period + Asymmetric Low & 40deg-FOV High Guards!
+        target_rise = self.target_apex_m - self.hit_z_target_m
+        net_rise_now = peak_now - state.last_contact_rz
         apex_err = jnp.abs(peak_now - self.target_apex_m)
-        period_err = jnp.abs(period_s - 0.560)
+        rise_err = jnp.abs(net_rise_now - target_rise)
+        period_err = jnp.abs(period_s - self.target_period_s)
+        low_apex_def = jnp.maximum((self.target_apex_m - 0.025) - peak_now, 0.0)
+        high_apex_def = jnp.maximum(peak_now - (self.target_apex_m + 0.010), 0.0)
+        low_rise_def = jnp.maximum((target_rise - 0.025) - net_rise_now, 0.0)
         r_apex = jnp.where(
             live & flight_evt,
             eff_T * (
-                45.0 * _ms(apex_err, 0.09, 0.028)
-                + 45.0 * _ms(period_err, 0.12, 0.032)
+                65.0 * _ms(apex_err, 0.07, 0.022)
+                + 75.0 * _ms(rise_err, 0.07, 0.022)
+                + 35.0 * _ms(period_err, 0.09, 0.028)
+                - 230.0 * jnp.minimum(low_apex_def / 0.045, 2.0)
+                - 260.0 * jnp.minimum(high_apex_def / 0.035, 2.0)
+                - 220.0 * jnp.minimum(low_rise_def / 0.045, 2.0)
             ),
             0.0,
         )
 
-        # 4. Two-Arm-Grade Piston Calmness (proven v4 weights: bXY=14mm, rXY=24mm, ctr=4.4mm, tilt=4.4deg!)
+        # 4. Zero-Slice, Zero-Yaw, Zero-Spin Pure Vertical Calmness + V325-Style Smooth Low-Speed Stroke
+        # Positive multi-scale bonuses + bounded penalties strictly dominated by r_alive=900/s!
         act_diff_rms = jnp.sqrt(jnp.mean((action - state.prev_action) ** 2, axis=-1) + 1e-12)
+        vz_excess = jnp.maximum(jnp.abs(racket_vz) - 0.65, 0.0)
+        near_impact = steady & has_prev & (ball_pos[:, 2] >= racket_z - 0.02) & (ball_pos[:, 2] <= racket_z + 0.14)
+        brake_excess = jnp.maximum(-racket_az - 3.5, 0.0)
+        q_err_j3_excess = jnp.maximum(q_err_j3_deg - 5.0, 0.0)
+        q_err_max_excess = jnp.maximum(q_err_max_deg - 9.0, 0.0)
+        vxy_excess = jnp.maximum(ee_vxy - 0.08, 0.0)
+        wz_excess = jnp.maximum(omega_z - 0.18, 0.0)
+        yaw_err_excess = jnp.maximum(yaw_err - math.radians(4.0), 0.0)
+        spin_excess = jnp.maximum(ball_spin - 6.0, 0.0)
         r_smooth = (
             jnp.where(
                 live & has_prev,
@@ -705,43 +846,83 @@ class D455RightArmCameraEnv:
             + jnp.where(
                 steady & has_prev,
                 dt * (
-                    65.0 * _ms(ee_vxy, 0.35, 0.06)
-                    + 55.0 * _ms(ee_ang, 1.00, 0.20)
-                    - 30.0 * jnp.minimum(ee_vxy, 1.5)
-                    - 16.0 * jnp.minimum(ee_ang, 2.5)
+                    150.0 * _ms(ee_vxy, 0.14, 0.04)
+                    + 90.0 * _ms(omega_xy, 0.60, 0.12)
+                    + 180.0 * _ms(omega_z, 0.35, 0.08)
+                    + 150.0 * _ms(yaw_err, math.radians(10.0), math.radians(3.0))
+                    + 110.0 * _ms(ball_spin, 28.0, 7.0)
+                    - 75.0 * jnp.minimum(ee_vxy, 0.9)
+                    - 45.0 * (jnp.minimum(vxy_excess, 0.7) ** 2)
+                    - 30.0 * jnp.minimum(omega_xy, 2.5)
+                    - 115.0 * jnp.minimum(omega_z, 3.0)
+                    - 35.0 * (jnp.minimum(wz_excess, 2.0) ** 2)
+                    - 120.0 * jnp.minimum(yaw_err_excess, 1.0)
+                    - 4.5 * jnp.minimum(spin_excess, 120.0)
+                    - 90.0 * jnp.minimum(vz_excess, 1.0)
+                    - 120.0 * (jnp.minimum(vz_excess, 0.8) ** 2)
+                    - 16.0 * jnp.minimum(q_err_j3_excess, 6.0)
+                    - 3.0 * jnp.minimum(q_err_max_excess, 12.0)
+                ),
+                0.0,
+            )
+            + jnp.where(
+                near_impact,
+                dt * (
+                    -5.0 * jnp.minimum(brake_excess, 15.0)
+                    - 180.0 * jnp.minimum(ee_vxy, 0.9)
+                    - 55.0 * jnp.minimum(ee_ang, 3.5)
                 ),
                 0.0,
             )
         )
 
-        # 5. Pinhead Ball & Racket XY Centering on (-0.200, -0.580) + Contact Height + Depth Guard
+        # 5. Pinhead Ball & Racket XY Centering on (-0.200, -0.580) + V325-Style Z Deadband [0.970, 1.030] m + Depth Guard
+        # Strong unclipped XY restoring force keeps bXY <= 25 mm while near_impact keeps contact purely vertical!
         anc_xy = after_core.racket_anchor[:, :2]
         ball_xy_dist = jnp.linalg.norm(ball_pos[:, :2] - anc_xy, axis=-1)
         racket_xy_dist = jnp.linalg.norm(racket_pos[:, :2] - anc_xy, axis=-1)
-        z_err = jnp.abs(racket_z - SCHEME_A_SURFACE_Z_M)
+        br_xy_dist = jnp.linalg.norm(ball_pos[:, :2] - racket_pos[:, :2], axis=-1)
+        bxy_ex = jnp.maximum(ball_xy_dist - 0.020, 0.0)
+        rxy_ex = jnp.maximum(racket_xy_dist - 0.020, 0.0)
+        br_ex = jnp.maximum(br_xy_dist - 0.010, 0.0)
+        descending = steady & (ball_vel[:, 2] < 0.0)
+        z_below = jnp.maximum(0.970 - racket_z, 0.0)
+        z_above = jnp.maximum(racket_z - 1.030, 0.0)
         z_cam_def = jnp.maximum(0.43 - diag["z_cam_m"], 0.0)
         r_cam_margin = jnp.where(live & (hc >= 3), -25.0 * dt * jnp.minimum(z_cam_def, 0.20), 0.0)
         r_z_margin = (
             jnp.where(
                 steady,
                 dt * (
-                    45.0 * _ms(ball_xy_dist, 0.08, 0.015)
-                    + 55.0 * _ms(racket_xy_dist, 0.08, 0.015)
-                    + 55.0 * _ms(z_err, 0.08, 0.018)
-                    - 100.0 * jnp.minimum(ball_xy_dist, 0.25)
-                    - 120.0 * jnp.minimum(racket_xy_dist, 0.25)
-                    - 180.0 * jnp.minimum(z_err, 0.20)
+                    220.0 * _ms(ball_xy_dist, 0.055, 0.014)
+                    + 180.0 * _ms(racket_xy_dist, 0.050, 0.012)
+                    - 1200.0 * jnp.minimum(ball_xy_dist, 0.35)
+                    - 6000.0 * (jnp.minimum(bxy_ex, 0.20) ** 2)
+                    - 1100.0 * jnp.minimum(racket_xy_dist, 0.35)
+                    - 9000.0 * (jnp.minimum(rxy_ex, 0.20) ** 2)
+                    - 160.0 * jnp.minimum(z_below, 0.16)
+                    - 750.0 * jnp.minimum(z_above, 0.14)
+                    - 6000.0 * (jnp.minimum(z_above, 0.12) ** 2)
+                ),
+                0.0,
+            )
+            + jnp.where(
+                descending,
+                dt * (
+                    160.0 * _ms(br_xy_dist, 0.045, 0.012)
+                    - 900.0 * jnp.minimum(br_ex, 0.25)
+                    - 18000.0 * (jnp.minimum(br_ex, 0.12) ** 2)
                 ),
                 0.0,
             )
             + r_cam_margin
         )
 
-        # 6. Steady Flatness (<2 deg in calm, free +/-26 deg tilt on toss catch, recovery & wind!)
+        # 6. Steady Flatness (<4 deg in calm, free +/-26 deg tilt on toss catch, recovery & wind!)
         tilt_rad = jnp.arccos(jnp.clip(racket_nz, -1.0, 1.0))
         r_flat = jnp.where(
             steady,
-            dt * (30.0 * _ms(tilt_rad, math.radians(8.0), math.radians(2.0)) - 40.0 * jnp.minimum(tilt_rad, 0.40)),
+            dt * (90.0 * _ms(tilt_rad, math.radians(5.5), math.radians(1.8)) - 140.0 * jnp.minimum(tilt_rad, 0.35)),
             0.0,
         )
 
@@ -755,16 +936,16 @@ class D455RightArmCameraEnv:
         z_ready_err = jnp.abs(racket_z - SCHEME_A_SURFACE_Z_M)
         r_toss_track = jnp.where(
             live & allow_free_catch,
-            dt * (150.0 * jnp.exp(-0.5 * (xy_pred_err / 0.08) ** 2) - 70.0 * jnp.minimum(xy_pred_err, 0.40) + 32.0 * jnp.exp(-0.5 * (z_ready_err / 0.04) ** 2)),
+            dt * (260.0 * jnp.exp(-0.5 * (xy_pred_err / 0.08) ** 2) - 120.0 * jnp.minimum(xy_pred_err, 0.40) + 45.0 * jnp.exp(-0.5 * (z_ready_err / 0.04) ** 2)),
             jnp.where(
                 live & is_toss & (hc == 1),
-                dt * (75.0 * jnp.exp(-0.5 * (xy_pred_err / 0.07) ** 2) - 40.0 * jnp.minimum(xy_pred_err, 0.40) + 16.0 * jnp.exp(-0.5 * (z_ready_err / 0.04) ** 2)),
+                dt * (130.0 * jnp.exp(-0.5 * (xy_pred_err / 0.07) ** 2) - 70.0 * jnp.minimum(xy_pred_err, 0.40) + 24.0 * jnp.exp(-0.5 * (z_ready_err / 0.04) ** 2)),
                 0.0,
             ),
         )
 
-        # 7. Clean Bounded Terminal Penalty (-360/-280 raw -> -90/-70 scaled; guarantees strict monotonicity!)
-        r_term = -jnp.where(hc == 0, 360.0, 280.0) * term_f
+        # 7. Clean Bounded Terminal Penalty (-700/-600 raw -> -175/-150 scaled; protects tail survival on 40deg/60Hz/lag!)
+        r_term = -jnp.where(hc == 0, 700.0, 600.0) * term_f
 
         total_reward = 0.25 * (r_hit + r_alive + r_apex + r_smooth + r_z_margin + r_flat + r_toss_track + r_term)
 
@@ -782,9 +963,15 @@ class D455RightArmCameraEnv:
             wind_ring_valid=wrv,
             prev_action=action,
             prev_racket_pos=racket_pos,
-            prev_racket_nz=racket_nz_vec,
+            prev_racket_vz=racket_vz,
+            prev_racket_R=racket_R,
+            init_racket_yaw=state.init_racket_yaw,
+            prev_in_contact=in_contact_now,
+            last_contact_rz=new_last_crz,
+            last_contact_rvz=new_last_crvz,
             cycle_peak_z=next_peak_z,
             last_hit_time_s=next_last_ht,
+            last_confirmed_hit_s=next_last_cht,
             cam_rng=next_rng,
             curr_cam_scale=state.curr_cam_scale,
             curr_phys_scale=state.curr_phys_scale,
@@ -814,9 +1001,20 @@ class D455RightArmCameraEnv:
             "d455/steady_ball_xy_sq": steady_f * (ball_xy_dist ** 2),
             "d455/steady_racket_xy_sq": steady_f * (racket_xy_dist ** 2),
             "d455/steady_racket_z_sum": steady_f * racket_z,
+            "d455/steady_racket_z_val": racket_z,
+            "d455/steady_racket_vz_val": racket_vz,
+            "d455/steady_q_err_j3_deg": q_err_j3_deg,
             "d455/steady_ee_vxy_sq": steady_f * (ee_vxy ** 2),
             "d455/steady_ang_sq": steady_f * (ee_ang ** 2),
+            "d455/steady_yaw_rate_sq": steady_f * (omega_z ** 2),
+            "d455/steady_yaw_err_deg": yaw_err * (180.0 / math.pi),
+            "d455/steady_ball_spin_sq": steady_f * (ball_spin ** 2),
             "d455/steady_tilt_sq": steady_f * (tilt_rad ** 2),
+            "d455/contact_hit_event": (steady & distinct_bounce).astype(jnp.float32),
+            "d455/hit_racket_z_sum_m": (steady & distinct_bounce).astype(jnp.float32) * racket_z,
+            "d455/hit_racket_vz_sum_m_s": (steady & distinct_bounce).astype(jnp.float32) * racket_vz,
+            "d455/hit_ee_vxy_sum_m_s": (steady & distinct_bounce).astype(jnp.float32) * ee_vxy,
+            "d455/hit_contact_ecc_sum_m": (steady & distinct_bounce).astype(jnp.float32) * contact_ecc_m,
             "reward/d455_act_smooth": r_smooth,
             "reward/d455_apex_508ms": r_apex,
             "reward/d455_z_margin": r_z_margin,

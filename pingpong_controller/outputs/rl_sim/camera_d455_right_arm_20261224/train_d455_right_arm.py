@@ -41,6 +41,7 @@ setup_sys_path()
 from d455_right_arm_env import (
     D455_METRIC_FIELDS,
     D455RightArmCameraEnv,
+    HEIGHT_TIERS,
     configure_scheme_a_right_arm_cfg,
     make_camera_lane_hz,
     make_camera_lane_tiers,
@@ -61,8 +62,8 @@ STAGES = (
     dict(id=2, name="C2_d455_80",      cam_scale=0.80, phys_scale=0.75, wind_max=1.2, toss_prob=0.00, toss_scale=0.00, min_u=40,  req_placed=0.96, req_toss=0.00),
     dict(id=3, name="C3_d455_100",     cam_scale=1.00, phys_scale=0.85, wind_max=1.4, toss_prob=0.00, toss_scale=0.00, min_u=50,  req_placed=0.96, req_toss=0.00),
     dict(id=4, name="T0_toss_gen70",   cam_scale=1.00, phys_scale=0.85, wind_max=1.4, toss_prob=0.70, toss_scale=0.35, min_u=35,  req_placed=0.96, req_toss=0.95),
-    dict(id=5, name="T1_toss_mod70",   cam_scale=1.00, phys_scale=0.85, wind_max=1.4, toss_prob=0.70, toss_scale=0.70, min_u=35,  req_placed=0.96, req_toss=0.95),
-    dict(id=6, name="T2_toss_full70",  cam_scale=1.00, phys_scale=0.85, wind_max=1.4, toss_prob=0.70, toss_scale=1.00, min_u=99999, req_placed=2.0, req_toss=2.0),
+    dict(id=5, name="F1_flat_reshape", cam_scale=1.00, phys_scale=0.60, wind_max=1.0, toss_prob=0.30, toss_scale=0.75, min_u=45,  req_placed=0.95, req_toss=0.90, req_stroke=0.105, req_hitz=1.055),
+    dict(id=6, name="T2_toss_full55",  cam_scale=1.00, phys_scale=1.00, wind_max=1.4, toss_prob=0.55, toss_scale=1.00, min_u=99999, req_placed=2.0, req_toss=2.0),
 )
 
 
@@ -109,8 +110,15 @@ def build_scheme_a_env(
     lane_hz: np.ndarray | None = None,
     mix_60hz_frac: float = 0.0,
     use_ball_tracker: bool = False,
+    height_tier: str = "A",
+    target_apex_m: float | None = None,
+    mix_40deg_frac: float = 0.0,
+    T_world_ir1_per_lane: np.ndarray | None = None,
 ):
     """Build pure Scheme-A V325 env without any hardcoded 1.425 m legacy reward wrappers."""
+    tier_spec = HEIGHT_TIERS[str(height_tier).upper()]
+    eff_target_apex_m = float(tier_spec["target_apex_m"] if target_apex_m is None else target_apex_m)
+    eff_hit_z_m = float(tier_spec["hit_z_target_m"])
     install_high_wind_pose_mode(pose_deg)
     cfg = configure_scheme_a_right_arm_cfg(
         stack.cfg,
@@ -160,6 +168,8 @@ def build_scheme_a_env(
         real_twin_mask=wind_env.real_twin_np,
         cam_cfg=cam_cfg,
         T_world_ir1=SCHEME_A_T_WORLD_IR1,
+        T_world_ir1_per_lane=T_world_ir1_per_lane,
+        mix_40deg_frac=float(mix_40deg_frac),
         lane_tiers=tiers,
         lane_hz=hz_arr,
         init_cam_scale=stage0["cam_scale"],
@@ -169,7 +179,8 @@ def build_scheme_a_env(
         init_stage_id=stage0["id"],
         zero_wind_diff_obs=True,
         action_smooth_rate_per_s=0.8,
-        target_apex_m=1.465,
+        target_apex_m=eff_target_apex_m,
+        hit_z_target_m=eff_hit_z_m,
         apex_reward_weight=4.0,
         use_ball_tracker=bool(use_ball_tracker),
     )
@@ -256,10 +267,10 @@ def save_ckpt(path: Path, params, opt, meta: dict):
             "head_pitch_deg": 33.0,
             "right_site_xml_m": [-0.200, -0.580, 0.970],
             "right_site_base_link_m": [-0.200, -0.580, 0.870],
-            "target_apex_xml_m": 1.400,
-            "target_apex_base_link_m": 1.300,
-            "nominal_flight_rise_cm": 40.6,
-            "nominal_flight_time_ms": 576.0,
+            "target_apex_xml_m": float(meta.get("target_apex_m", 1.415)),
+            "target_apex_base_link_m": round(float(meta.get("target_apex_m", 1.415)) - 0.100, 4),
+            "nominal_flight_rise_cm": round((float(meta.get("target_apex_m", 1.415)) - 1.022) * 100.0, 1),
+            "nominal_flight_time_ms": round(2000.0 * math.sqrt(2.0 * max(float(meta.get("target_apex_m", 1.415)) - 1.0455, 0.20) / 9.81), 1),
         },
         **meta,
     }
@@ -283,6 +294,9 @@ def main():
     ap.add_argument("--horizon-sec", type=float, default=20.0)
     ap.add_argument("--pose-deg", type=float, default=26.0)
     ap.add_argument("--use-ball-tracker", action="store_true", help="Enable causal latency-compensating ballistic tracker")
+    ap.add_argument("--height-tier", type=str, choices=["A", "B"], default="A", help="A: apex=1.415m (40deg+33deg compatible); B: apex=1.470m (33deg full FOV)")
+    ap.add_argument("--target-apex-m", type=float, default=0.0, help="<=0 uses height-tier default")
+    ap.add_argument("--mix-40deg-frac", type=float, default=-1.0, help="<0 auto: 0.25 for Tier A, 0.0 for Tier B")
     ap.add_argument("--start-stage", type=int, default=0)
     ap.add_argument("--no-retarget", action="store_true", help="Skip u7447->Scheme-A Jacobian retargeting when continuing from a Scheme-A checkpoint")
     ap.add_argument("--seed", type=int, default=20261225)
@@ -312,10 +326,14 @@ def main():
     stack = load_migrated_v325_stack(verify_source_manifest=True)
     stage_idx = int(cli.start_stage)
     stage = STAGES[stage_idx]
+    tier_spec = HEIGHT_TIERS[cli.height_tier]
+    eff_target_apex = float(cli.target_apex_m) if cli.target_apex_m > 0 else float(tier_spec["target_apex_m"])
+    eff_mix_40deg = float(cli.mix_40deg_frac) if cli.mix_40deg_frac >= 0.0 else (0.25 if cli.height_tier == "A" else 0.0)
     env, tiers, real_twin_np = build_scheme_a_env(
         stack, n_envs=cli.n_envs, obs_hz=cli.obs_hz, stage0=stage,
         horizon_sec=cli.horizon_sec, pose_deg=cli.pose_deg, mix_60hz_frac=cli.mix_60hz_frac,
-        use_ball_tracker=cli.use_ball_tracker,
+        use_ball_tracker=cli.use_ball_tracker, height_tier=cli.height_tier,
+        target_apex_m=eff_target_apex, mix_40deg_frac=eff_mix_40deg,
     )
 
     args = SimpleNamespace(**{
@@ -449,7 +467,7 @@ def main():
     w_ts_60 = deque(maxlen=win_len)
     stage_u = 0
     final_hold = 0
-    best_score = (-1, -1.0, -1.0, -1.0)
+    best_score = (-1, -1, -1, -1.0, -1.0, -1e9)
     best_path = cli.out_dir / "best_cam_d455.pkl"
     best_placed_path = cli.out_dir / "best_stage3_placed_d455.pkl"
     latest_path = cli.out_dir / "latest.pkl"
@@ -525,12 +543,27 @@ def main():
         f_evt = float(np.sum(_arr("d455/flight_apex_event")))
         apex_m = float(np.sum(_arr("d455/flight_apex_z_sum_m"))) / max(f_evt, 1.0)
         per_ms = float(np.sum(_arr("d455/flight_period_sum_s"))) / max(f_evt, 1.0) * 1000.0
-        st_m = float(np.sum(_arr("d455/steady_mask")))
+        st_mask_arr = _arr("d455/steady_mask") > 0.5
+        st_m = float(np.sum(st_mask_arr))
         bxy_mm = math.sqrt(float(np.sum(_arr("d455/steady_ball_xy_sq"))) / max(st_m, 1.0)) * 1000.0
         rxy_mm = math.sqrt(float(np.sum(_arr("d455/steady_racket_xy_sq"))) / max(st_m, 1.0)) * 1000.0
         rz_m = float(np.sum(_arr("d455/steady_racket_z_sum"))) / max(st_m, 1.0)
+        rz_vals = _arr("d455/steady_racket_z_val")[st_mask_arr]
+        q3_vals = _arr("d455/steady_q_err_j3_deg")[st_mask_arr]
+        stroke_m = float(np.percentile(rz_vals, 95) - np.percentile(rz_vals, 5)) if rz_vals.size >= 32 else 0.0
+        q_err_j3_p95 = float(np.percentile(q3_vals, 95)) if q3_vals.size >= 32 else 0.0
+        c_evt = float(np.sum(_arr("d455/contact_hit_event")))
+        hit_rz_m = float(np.sum(_arr("d455/hit_racket_z_sum_m"))) / max(c_evt, 1.0) if c_evt > 0 else rz_m
+        hit_rvz_ms = float(np.sum(_arr("d455/hit_racket_vz_sum_m_s"))) / max(c_evt, 1.0) if c_evt > 0 else 0.0
+        hit_vxy_ms = float(np.sum(_arr("d455/hit_ee_vxy_sum_m_s"))) / max(c_evt, 1.0) if c_evt > 0 else 0.0
+        hit_ecc_mm = float(np.sum(_arr("d455/hit_contact_ecc_sum_m"))) / max(c_evt, 1.0) * 1000.0 if c_evt > 0 else 99.0
+        net_rise_m = apex_m - hit_rz_m
         ev_ms = math.sqrt(float(np.sum(_arr("d455/steady_ee_vxy_sq"))) / max(st_m, 1.0))
         ang_dps = math.degrees(math.sqrt(float(np.sum(_arr("d455/steady_ang_sq"))) / max(st_m, 1.0)))
+        yaw_dps = math.degrees(math.sqrt(float(np.sum(_arr("d455/steady_yaw_rate_sq"))) / max(st_m, 1.0)))
+        yaw_vals = _arr("d455/steady_yaw_err_deg")[st_mask_arr]
+        yaw_p95 = float(np.percentile(yaw_vals, 95)) if yaw_vals.size >= 32 else 0.0
+        spin_rms = math.sqrt(float(np.sum(_arr("d455/steady_ball_spin_sq"))) / max(st_m, 1.0))
         tilt_deg = math.degrees(math.sqrt(float(np.sum(_arr("d455/steady_tilt_sq"))) / max(st_m, 1.0)))
         std_mean = float(np.mean(np.exp(np.asarray(learner.params["log_std"]))))
         kl = float(lmetrics.get("approx_kl", 0.0)) if isinstance(lmetrics, dict) else 0.0
@@ -539,8 +572,10 @@ def main():
             f"u={u:4d} ({stage['name']:14s} su={stage_u:3d}) | "
             f"PL[mc={100*r_pl_mc:5.1f}% 90={100*r_pl_90:5.1f}% 60={100*r_pl_60:5.1f}% n={n_pl:4d}] "
             f"TS[mc={100*r_ts_mc:5.1f}% 90={100*r_ts_90:5.1f}% 60={100*r_ts_60:5.1f}% n={n_ts:4d}] | "
-            f"apex={apex_m:.3f}m T={per_ms:4.0f}ms rz={rz_m:.3f}m | calm[bXY={bxy_mm:4.1f} rXY={rxy_mm:4.1f} eV={ev_ms:.3f} ang={ang_dps:4.1f} tlt={tilt_deg:3.1f}] | "
-            f"rew={rew_mean:+.3f} fov={fov_pct:5.1f}% zmin={z_min:4.0f}mm std={std_mean:.3f} kl={kl:.4f} | {dt_u:.2f}s/u",
+            f"apex={apex_m:.3f}m rise={net_rise_m*100:4.1f}cm | "
+            f"stroke={stroke_m*100:4.1f}cm hitZ={hit_rz_m:.3f} j3p95={q_err_j3_p95:4.1f}d | "
+            f"quiet[vxy={ev_ms:.2f} cVxy={hit_vxy_ms:.2f} wz={yaw_dps:4.1f}d/s y95={yaw_p95:4.1f}d spn={spin_rms:4.1f} ctr={hit_ecc_mm:4.1f} bXY={bxy_mm:4.1f} rXY={rxy_mm:4.1f} tlt={tilt_deg:3.1f}] | "
+            f"rew={rew_mean:+.3f} std={std_mean:.3f} | {dt_u:.2f}s/u",
             flush=True,
         )
         if wb_run is not None:
@@ -561,10 +596,20 @@ def main():
                     "n_toss_win": n_ts,
                     "flight_apex_m": apex_m,
                     "flight_period_ms": per_ms,
+                    "d455/racket_z_stroke_m": stroke_m,
+                    "d455/hit_racket_z_m": hit_rz_m,
+                    "d455/hit_racket_vz_m_s": hit_rvz_ms,
+                    "d455/net_rise_above_hit_m": net_rise_m,
+                    "d455/q_err_j3_p95_deg": q_err_j3_p95,
                     "steady_ball_xy_rms_mm": bxy_mm,
                     "steady_racket_xy_rms_mm": rxy_mm,
                     "steady_racket_z_m": rz_m,
                     "steady_ee_vxy_rms_m_s": ev_ms,
+                    "d455/hit_ee_vxy_m_s": hit_vxy_ms,
+                    "d455/hit_contact_ecc_mm": hit_ecc_mm,
+                    "d455/yaw_rate_rms_deg_s": yaw_dps,
+                    "d455/yaw_drift_p95_deg": yaw_p95,
+                    "d455/ball_spin_rms_rad_s": spin_rms,
                     "steady_ang_rms_deg_s": ang_dps,
                     "steady_tilt_rms_deg": tilt_deg,
                     "reward_mean": rew_mean,
@@ -592,17 +637,25 @@ def main():
                 all_parts = pl_parts
             q_min = min(all_parts)
             q_avg = float(sum(all_parts) / len(all_parts))
-            # 0.5%-bucketed survival tier + calm reward maximizes BOTH >=97% survival AND Two-Arm-grade calmness!
-            score = (stage_idx, round(q_min * 200.0) / 200.0, round(q_avg * 200.0) / 200.0, round(rew_mean, 4))
+            # 0.5%-bucketed survival tier + flat-stroke & quiet zero-yaw + dead-center contact gates!
+            stroke_ok = (stroke_m <= 0.100 and hit_rz_m <= 1.048 and q_err_j3_p95 <= 9.0 and net_rise_m >= float(tier_spec["min_net_rise_m"]))
+            calm_ok = (hit_ecc_mm <= 18.0 and bxy_mm <= 32.0 and rxy_mm <= 35.0 and tilt_deg <= 5.5 and yaw_dps <= 28.0 and hit_vxy_ms <= 0.20 and ev_ms <= 0.20)
+            score = (stage_idx, int(stroke_ok), int(calm_ok), round(q_min * 200.0) / 200.0, round(q_avg * 200.0) / 200.0, round(rew_mean, 4))
             if score > best_score:
                 best_score = score
                 meta = dict(
                     update=u, stage_id=stage_idx, stage_name=stage["name"],
+                    height_tier=cli.height_tier, target_apex_m=eff_target_apex, mix_40deg_frac=eff_mix_40deg,
                     pose_limit_deg=float(cli.pose_deg),
                     use_ball_tracker=bool(cli.use_ball_tracker),
                     surv_placed_mocap=r_pl_mc, surv_placed_d455_90hz=r_pl_90, surv_placed_d455_60hz=r_pl_60,
                     surv_toss_mocap=r_ts_mc, surv_toss_d455_90hz=r_ts_90, surv_toss_d455_60hz=r_ts_60,
+                    racket_z_stroke_m=round(stroke_m, 4), hit_racket_z_m=round(hit_rz_m, 4),
+                    hit_racket_vz_m_s=round(hit_rvz_ms, 3), net_rise_above_hit_m=round(net_rise_m, 4),
+                    q_err_j3_p95_deg=round(q_err_j3_p95, 2),
                     steady_ball_xy_rms_mm=round(bxy_mm, 2), steady_ee_vxy_rms_m_s=round(ev_ms, 4),
+                    hit_ee_vxy_m_s=round(hit_vxy_ms, 4), yaw_rate_rms_deg_s=round(yaw_dps, 2),
+                    yaw_drift_p95_deg=round(yaw_p95, 2), ball_spin_rms_rad_s=round(spin_rms, 2),
                     steady_ang_rms_deg_s=round(ang_dps, 2), steady_tilt_rms_deg=round(tilt_deg, 2),
                     apex_m=apex_m, period_ms=per_ms, obs_hz=cli.obs_hz, mix_60hz_frac=cli.mix_60hz_frac,
                 )
@@ -613,10 +666,14 @@ def main():
         if u % 20 == 0 or u == cli.updates:
             save_ckpt(latest_path, learner.params, learner.opt, dict(
                 update=u, stage_id=stage_idx, stage_name=stage["name"],
+                height_tier=cli.height_tier, target_apex_m=eff_target_apex, mix_40deg_frac=eff_mix_40deg,
                 pose_limit_deg=float(cli.pose_deg),
                 use_ball_tracker=bool(cli.use_ball_tracker),
                 surv_placed_mocap=r_pl_mc, surv_placed_d455_90hz=r_pl_90, surv_placed_d455_60hz=r_pl_60,
                 surv_toss_mocap=r_ts_mc, surv_toss_d455_90hz=r_ts_90, surv_toss_d455_60hz=r_ts_60,
+                racket_z_stroke_m=round(stroke_m, 4), hit_racket_z_m=round(hit_rz_m, 4),
+                hit_racket_vz_m_s=round(hit_rvz_ms, 3), net_rise_above_hit_m=round(net_rise_m, 4),
+                q_err_j3_p95_deg=round(q_err_j3_p95, 2),
                 steady_ball_xy_rms_mm=round(bxy_mm, 2), steady_ee_vxy_rms_m_s=round(ev_ms, 4),
                 steady_ang_rms_deg_s=round(ang_dps, 2), steady_tilt_rms_deg=round(tilt_deg, 2),
                 apex_m=apex_m, period_ms=per_ms, obs_hz=cli.obs_hz, mix_60hz_frac=cli.mix_60hz_frac,
@@ -638,7 +695,8 @@ def main():
                 and (r_ts_90 >= stage["req_toss"])
                 and ts_ok_60
             )
-            if placed_ok and toss_ok:
+            stroke_gate = (stroke_m <= float(stage.get("req_stroke", 9.0))) and (hit_rz_m <= float(stage.get("req_hitz", 9.0)))
+            if placed_ok and toss_ok and stroke_gate:
                 stage_idx += 1
                 stage = STAGES[stage_idx]
                 stage_u = 0
@@ -661,23 +719,30 @@ def main():
                     flush=True,
                 )
         elif stage_idx == len(STAGES) - 1 and stage_u >= max(45, win_len + 15):
-            # Strict final convergence hold: ALL 6 quadrants >= 96-99% + rock-steady motion for 10 consecutive updates!
+            # Strict final convergence hold: ALL 6 quadrants >= 96-99% + V325-style flat stroke + quiet zero-yaw motion for H=10!
             final_ok = (
                 n_pl >= 200 and n_ts >= 200
                 and r_pl_mc >= 0.99 and r_pl_90 >= 0.98 and ((not has_60) or r_pl_60 >= 0.97)
                 and r_ts_mc >= 0.98 and r_ts_90 >= 0.965 and ((not has_60) or r_ts_60 >= 0.96)
-                and abs(apex_m - 1.400) <= 0.045 and abs(per_ms - 576.0) <= 35.0
-                and bxy_mm <= 22.0 and rxy_mm <= 22.0 and ev_ms <= 0.12 and ang_dps <= 20.0
+                and abs(apex_m - eff_target_apex) <= 0.030
+                and stroke_m <= 0.095 and hit_rz_m <= 1.048 and q_err_j3_p95 <= 8.5
+                and net_rise_m >= float(tier_spec["min_net_rise_m"]) + 0.01
+                and bxy_mm <= 25.0 and rxy_mm <= 25.0 and hit_ecc_mm <= 14.0 and tilt_deg <= 5.5
+                and ev_ms <= 0.16 and hit_vxy_ms <= 0.20 and yaw_dps <= 22.0 and yaw_p95 <= 12.0 and spin_rms <= 16.0
             )
             final_hold = (final_hold + 1) if final_ok else 0
             if final_hold >= 10:
-                print(f">>> FINAL STAGE CONVERGED (>=96-99% ALL 6 QUADRANTS + CALM, H=10) at u={u}! Stopping cleanly. <<<", flush=True)
+                print(f">>> FINAL STAGE CONVERGED (>=96-99% ALL 6 QUADRANTS + V325 FLAT STROKE, H=10) at u={u}! Stopping cleanly. <<<", flush=True)
                 save_ckpt(latest_path, learner.params, learner.opt, dict(
                     update=u, stage_id=stage_idx, stage_name=stage["name"], converged=True,
+                    height_tier=cli.height_tier, target_apex_m=eff_target_apex, mix_40deg_frac=eff_mix_40deg,
                     pose_limit_deg=float(cli.pose_deg),
                     use_ball_tracker=bool(cli.use_ball_tracker),
                     surv_placed_mocap=r_pl_mc, surv_placed_d455_90hz=r_pl_90, surv_placed_d455_60hz=r_pl_60,
                     surv_toss_mocap=r_ts_mc, surv_toss_d455_90hz=r_ts_90, surv_toss_d455_60hz=r_ts_60,
+                    racket_z_stroke_m=round(stroke_m, 4), hit_racket_z_m=round(hit_rz_m, 4),
+                    hit_racket_vz_m_s=round(hit_rvz_ms, 3), net_rise_above_hit_m=round(net_rise_m, 4),
+                    q_err_j3_p95_deg=round(q_err_j3_p95, 2),
                     steady_ball_xy_rms_mm=round(bxy_mm, 2), steady_ee_vxy_rms_m_s=round(ev_ms, 4),
                     steady_ang_rms_deg_s=round(ang_dps, 2), steady_tilt_rms_deg=round(tilt_deg, 2),
                     apex_m=apex_m, period_ms=per_ms, obs_hz=cli.obs_hz, mix_60hz_frac=cli.mix_60hz_frac,

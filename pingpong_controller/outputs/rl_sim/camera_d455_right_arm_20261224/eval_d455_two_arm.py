@@ -28,6 +28,7 @@ from pingpong_controller.deployment.d455_ball_tracker import (
 )
 from pingpong_controller.simulation.d455_camera_model import (
     D455CameraConfig,
+    LEGACY_T_WORLD_IR1,
     SCHEME_A_T_WORLD_IR1,
 )
 from pingpong_controller.simulation.two_arm_model import build_model
@@ -102,6 +103,7 @@ def eval_group(
     c["task"]["sim2real_episode_duration_s"] = float(horizon_sec)
     c["task"]["d455_camera_enabled"] = True
     c["task"]["sim2real_mix_60hz_enabled"] = False
+    c["task"]["sim2real_mix_40deg_frac"] = 0.0
     c["task"]["sim2real_wind_enabled"] = True
     c["task"]["sim2real_human_toss_enabled"] = True
     c["task"]["sim2real_pareto_buckets"] = True
@@ -133,11 +135,33 @@ def eval_group(
          jnp.asarray(tp_v), jnp.asarray(ts_v), jnp.asarray(bank_v)), dev
     )
     sp_v = np.concatenate([np.full(n_per, sc.get("short_pass_prob", 0.0), np.float32) for sc in group_scenarios])
-    sp_j = jax.device_put(jnp.asarray(sp_v), dev)
+    ov_m = np.zeros((n_total,), dtype=bool)
+    ov_kp = np.ones((n_total,), dtype=np.float32)
+    ov_kd = np.ones((n_total,), dtype=np.float32)
+    ov_damp = np.full((n_total, 2), 0.228086, dtype=np.float32)
+    ov_lat = np.full((n_total,), 0.017, dtype=np.float32)
+    ov_bz = np.full((n_total,), -0.012, dtype=np.float32)
+    cam40_m = np.zeros((n_total,), dtype=bool)
+    for k, sc in enumerate(group_scenarios):
+        sl = slice(k * n_per, (k + 1) * n_per)
+        if sc.get("camera_40deg", False):
+            cam40_m[sl] = True
+        if sc.get("override_rt_lag", False):
+            ov_m[sl] = True
+            ov_kp[sl] = float(sc.get("kp_mult", 0.75))
+            ov_kd[sl] = float(sc.get("kd_mult", 1.30))
+            ov_damp[sl] = np.asarray(sc.get("damp", [0.285, 0.260]), dtype=np.float32)
+            ov_lat[sl] = float(sc.get("pipe_latency_s", 0.017))
+            ov_bz[sl] = float(sc.get("bias_z_m", -0.012))
+    (sp_j, ov_m_j, ov_kp_j, ov_kd_j, ov_damp_j, ov_lat_j, ov_bz_j, cam40_j) = jax.device_put(
+        (jnp.asarray(sp_v), jnp.asarray(ov_m), jnp.asarray(ov_kp), jnp.asarray(ov_kd),
+         jnp.asarray(ov_damp), jnp.asarray(ov_lat), jnp.asarray(ov_bz), jnp.asarray(cam40_m)), dev
+    )
     keys = jax.random.split(jax.random.PRNGKey(20261225 + int(obs_hz) * 19), n_total)
     stage = jnp.asarray(FINAL_STAGE, dtype=jnp.int32)
     dt_ctrl = float(c["control"]["dt"])
     n_steps = int(round(horizon_sec / dt_ctrl))
+    sample_stride = 4
 
     dummy_res = jnp.zeros((1, 3), dtype=jnp.float32) if bank is None else jnp.asarray(bank["res_xyz"], dtype=jnp.float32)
     dummy_lat = jnp.full((1,), 0.010, dtype=jnp.float32) if (bank is None or "latency_s" not in bank) else jnp.asarray(bank["latency_s"], dtype=jnp.float32)
@@ -145,7 +169,9 @@ def eval_group(
     bank_len = int(dummy_res.shape[0])
     offsets = jnp.asarray((np.arange(n_total) * 613) % bank_len, dtype=jnp.int32)
     cam_cfg = D455CameraConfig(obs_hz=float(obs_hz))
-    T_w_ir1 = jnp.asarray(SCHEME_A_T_WORLD_IR1, dtype=jnp.float32)
+    T_w_33 = jnp.asarray(SCHEME_A_T_WORLD_IR1, dtype=jnp.float32)
+    T_w_40 = jnp.asarray(LEGACY_T_WORLD_IR1, dtype=jnp.float32)
+    T_per_lane = jnp.where(cam40_j[:, None, None], T_w_40[None, :, :], T_w_33[None, :, :])
 
     @jax.jit
     def run_all(p):
@@ -157,7 +183,20 @@ def eval_group(
                 cam_scale=cs, wind_max=wm, toss_prob=tp, toss_scale=ts,
             )
         )(lanes_j, keys, dr_j, cam_j, wind_j, tp_j, ts_j)
-        st0 = st0._replace(dr_short_pass_prob=sp_j)
+        # Apply deterministic real-robot lag/COR/latency/40deg overrides on stress lanes
+        new_kp = jnp.where(ov_m_j[:, None, None], jnp.broadcast_to(ov_kp_j[:, None, None], st0.dr_rmp_kp_mult.shape), st0.dr_rmp_kp_mult)
+        new_kd = jnp.where(ov_m_j[:, None, None], jnp.broadcast_to(ov_kd_j[:, None, None], st0.dr_rmp_kd_mult.shape), st0.dr_rmp_kd_mult)
+        new_damp = jnp.where(ov_m_j[:, None], ov_damp_j, st0.dr_contact_damp)
+        cp = st0.d455_cam_state.params
+        new_bias = cp.bias_world.at[:, 2].set(jnp.where(ov_m_j, ov_bz_j, cp.bias_world[:, 2]))
+        new_lat = jnp.where(ov_m_j, ov_lat_j, cp.pipe_latency_s)
+        new_R = jnp.where(cam40_j[:, None, None], T_w_40[:3, :3][None, :, :], cp.R_world_cam)
+        new_p = jnp.where(cam40_j[:, None], T_w_40[:3, 3][None, :], cp.p_cam_world)
+        new_cam = st0.d455_cam_state._replace(params=cp._replace(bias_world=new_bias, pipe_latency_s=new_lat, R_world_cam=new_R, p_cam_world=new_p))
+        st0 = st0._replace(
+            dr_short_pass_prob=sp_j, dr_rmp_kp_mult=new_kp, dr_rmp_kd_mult=new_kd,
+            dr_contact_damp=new_damp, d455_cam_state=new_cam,
+        )
         obs0, _ = jax.vmap(env.observe)(st0)
         bpos0 = st0.data.qpos[:, env.ball_q : env.ball_q + 3]
         pos_ring0 = jnp.broadcast_to(bpos0[:, None, :], (n_total, 8, 3))
@@ -173,7 +212,7 @@ def eval_group(
             # Physically exact real-hardware log replay onto the simulated ball's own ring + ZOH hold!
             idx = (offsets + step_i) % bank_len
             bpos = nst.data.qpos[:, env.ball_q : env.ball_q + 3]
-            p_cam = (bpos - T_w_ir1[:3, 3]) @ T_w_ir1[:3, :3]
+            p_cam = jnp.einsum("nij,nj->ni", jnp.swapaxes(T_per_lane[:, :3, :3], 1, 2), bpos - T_per_lane[:, :3, 3])
             z_cam = p_cam[:, 2]
             z_safe = jnp.maximum(z_cam, 1e-3)
             u_l = cam_cfg.fx * p_cam[:, 0] / z_safe + cam_cfg.cx
@@ -217,6 +256,45 @@ def eval_group(
             still = alive & (~term)
             af = alive.astype(jnp.float32)
             fc_step = m["failure_counts"] * (alive & term).astype(jnp.float32)[:, None]
+            # Steady post-warmup stroke, elbow J3 error, AND startup anti-slice / eccentricity traces
+            r_z_both = nst.data.site_xpos[:, env.sites, 2]  # (N, 2) [R, L]
+            spos_now = nst.data.site_xpos[:, env.sites]
+            spos_prev = st.data.site_xpos[:, env.sites]
+            smat_now = nst.data.site_xmat[:, env.sites].reshape((n_total, 2, 3, 3))
+            smat_prev = st.data.site_xmat[:, env.sites].reshape((n_total, 2, 3, 3))
+            rv_r = (spos_now[:, 0, :] - spos_prev[:, 0, :]) / dt_ctrl
+            su_vxy_r = jnp.linalg.norm(rv_r[:, :2], axis=-1)
+            dR_r = (smat_now[:, 0] - smat_prev[:, 0]) / dt_ctrl
+            S_r = jnp.einsum("nij,nkj->nik", dR_r, smat_prev[:, 0])
+            su_omg_r = jnp.degrees(jnp.sqrt(
+                (0.5 * (S_r[:, 2, 1] - S_r[:, 1, 2])) ** 2
+                + (0.5 * (S_r[:, 0, 2] - S_r[:, 2, 0])) ** 2
+                + (0.5 * (S_r[:, 1, 0] - S_r[:, 0, 1])) ** 2
+                + 1e-12
+            ))
+            su_tilt_r = jnp.degrees(jnp.arccos(jnp.clip(smat_now[:, 0, 2, 2], -1.0, 1.0)))
+            su_rxy_mm = jnp.linalg.norm(spos_now[:, 0, :2] - env.nominal[0, :2][None, :], axis=-1) * 1000.0
+            bspin_now = jnp.linalg.norm(nst.data.qvel[:, env.ball_dq + 3 : env.ball_dq + 6], axis=-1)
+            q_meas = nst.data.qpos[:, env.qids].reshape((n_total, 2, 7))
+            q_err_j3 = jnp.max(jnp.abs(nst.qref[:, :, 3] - q_meas[:, :, 3]), axis=-1) * (180.0 / np.pi)
+            st_live = alive & (step_i >= 600) & (nst.phase == 1)
+            su_live = alive & (nst.phase == 0)
+            trace = (
+                st_live,
+                su_live,
+                r_z_both[:, 0].astype(jnp.float16),
+                r_z_both[:, 1].astype(jnp.float16),
+                q_err_j3.astype(jnp.float16),
+                su_vxy_r.astype(jnp.float16),
+                su_omg_r.astype(jnp.float16),
+                su_tilt_r.astype(jnp.float16),
+                su_rxy_mm.astype(jnp.float16),
+                bspin_now.astype(jnp.float16),
+                (m["center_sum"] * af[:, None]).astype(jnp.float32),
+                (m["center_count"] * af[:, None]).astype(jnp.float32),
+                (m["self_center_sum"] * af).astype(jnp.float32),
+                (m["self_center_count"] * af).astype(jnp.float32),
+            )
             return (
                 nst, no, still,
                 reached_pass | (alive & (nst.phase == 1)),
@@ -230,7 +308,7 @@ def eval_group(
                 cliff_sum + in_cliff.astype(jnp.float32) * af,
                 fail_c + fc_step,
                 new_ring, new_held_p, new_held_a, ntrk_b,
-            ), None
+            ), trace
 
         init = (
             st0, obs0,
@@ -247,11 +325,18 @@ def eval_group(
             jnp.zeros((n_total, 9), dtype=jnp.float32),
             pos_ring0, bpos0, jnp.zeros((n_total,), dtype=jnp.float32), trk_b0,
         )
-        fin, _ = jax.lax.scan(body, init, jnp.arange(n_steps, dtype=jnp.int32))
-        return fin[2:13]
+        fin, traces = jax.lax.scan(body, init, jnp.arange(n_steps, dtype=jnp.int32))
+        c_sum_tot = jnp.sum(traces[10], axis=0)
+        c_cnt_tot = jnp.sum(traces[11], axis=0)
+        sc_sum_tot = jnp.sum(traces[12], axis=0)
+        sc_cnt_tot = jnp.sum(traces[13], axis=0)
+        return fin[2:13], jax.tree.map(lambda x: x[::sample_stride], traces[:10]), (c_sum_tot, c_cnt_tot, sc_sum_tot, sc_cnt_tot)
 
-    outs = [np.asarray(x) for x in jax.device_get(run_all(params))]
+    outs_raw, traces_raw, center_raw = jax.device_get(run_all(params))
+    outs = [np.asarray(x) for x in outs_raw]
     alive, reached_pass, handoffs, self_hits, apex_sum, apex_cnt, steps_alive, zmin, fov_sum, cliff_sum, fail_c = outs
+    tr_st, tr_su, tr_rz_r, tr_rz_l, tr_q3, tr_su_vxy, tr_su_omg, tr_su_tilt, tr_su_rxy, tr_bspin = [np.asarray(x) for x in traces_raw]
+    c_sum_tot, c_cnt_tot, sc_sum_tot, sc_cnt_tot = [np.asarray(x) for x in center_raw]
     print(f"[Eval] Completed two-arm {obs_hz:.0f} Hz batch ({n_total} envs x {horizon_sec:.0f}s) in {time.time()-t0:.1f}s!", flush=True)
 
     _FC_NAMES = ("none", "drop", "h_to", "s_to", "wrong", "safe", "jnt", "forb", "nan")
@@ -276,11 +361,55 @@ def eval_group(
         zmin_abs_mm = float(np.min(zm) * 1000.0)
         fov_pct = float(np.sum(fs) / max(np.sum(sa), 1.0) * 100.0)
         cliff_pct = float(np.sum(cs) / max(np.sum(sa), 1.0) * 100.0)
+        st_sub = tr_st[:, sl]
+        su_sub = tr_su[:, sl]
+        rz_r_sub = tr_rz_r[:, sl][st_sub].astype(np.float32)
+        rz_l_sub = tr_rz_l[:, sl][st_sub].astype(np.float32)
+        su_rz_r_sub = tr_rz_r[:, sl][su_sub].astype(np.float32)
+        q3_sub = tr_q3[:, sl][st_sub].astype(np.float32)
+        stroke_r = float(np.percentile(rz_r_sub, 95) - np.percentile(rz_r_sub, 5)) if rz_r_sub.size >= 32 else 0.0
+        stroke_l = float(np.percentile(rz_l_sub, 95) - np.percentile(rz_l_sub, 5)) if rz_l_sub.size >= 32 else 0.0
+        su_rz_max = float(np.max(su_rz_r_sub)) if su_rz_r_sub.size >= 8 else 0.97
+        su_rz_p95 = float(np.percentile(su_rz_r_sub, 95)) if su_rz_r_sub.size >= 8 else 0.97
+        su_rz_med = float(np.median(su_rz_r_sub)) if su_rz_r_sub.size >= 8 else 0.97
+        su_vxy_sub = tr_su_vxy[:, sl][su_sub].astype(np.float32)
+        su_omg_sub = tr_su_omg[:, sl][su_sub].astype(np.float32)
+        su_tilt_sub = tr_su_tilt[:, sl][su_sub].astype(np.float32)
+        su_rxy_sub = tr_su_rxy[:, sl][su_sub].astype(np.float32)
+        su_spin_sub = tr_bspin[:, sl][su_sub].astype(np.float32)
+        pa_spin_sub = tr_bspin[:, sl][st_sub].astype(np.float32)
+        su_vxy_rms = float(np.sqrt(np.mean(su_vxy_sub ** 2))) if su_vxy_sub.size >= 8 else 0.0
+        su_omg_rms = float(np.sqrt(np.mean(su_omg_sub ** 2))) if su_omg_sub.size >= 8 else 0.0
+        su_tilt_rms = float(np.sqrt(np.mean(su_tilt_sub ** 2))) if su_tilt_sub.size >= 8 else 0.0
+        su_rxy_rms = float(np.sqrt(np.mean(su_rxy_sub ** 2))) if su_rxy_sub.size >= 8 else 0.0
+        su_spin_rms = float(np.sqrt(np.mean(su_spin_sub ** 2))) if su_spin_sub.size >= 8 else 0.0
+        pa_spin_rms = float(np.sqrt(np.mean(pa_spin_sub ** 2))) if pa_spin_sub.size >= 32 else 0.0
+        center_r_mm = float(np.sum(c_sum_tot[sl, 0]) / max(np.sum(c_cnt_tot[sl, 0]), 1.0) * 1000.0)
+        center_l_mm = float(np.sum(c_sum_tot[sl, 1]) / max(np.sum(c_cnt_tot[sl, 1]), 1.0) * 1000.0)
+        self_ctr_mm = float(np.sum(sc_sum_tot[sl]) / max(np.sum(sc_cnt_tot[sl]), 1.0) * 1000.0)
+        rz_mean = float(0.5 * (rz_r_sub.mean() + rz_l_sub.mean())) if rz_r_sub.size >= 32 else 0.97
+        q3_p95 = float(np.percentile(q3_sub, 95)) if q3_sub.size >= 32 else 0.0
         res = dict(
             name=sc["name"], n_envs=n_per, horizon_s=horizon_sec, obs_hz=obs_hz,
             surv_pct=round(surv_pct, 2), reached_passing_pct=round(pass_pct, 2),
             mean_surv_s=round(mean_sec, 2), mean_handoffs=round(mean_ho, 1),
             mean_self_hits=round(mean_sh, 1), apex_m=round(apex_m, 4),
+            net_rise_above_mean_racket_m=round(apex_m - rz_mean, 4),
+            racket_z_stroke_r_m=round(stroke_r, 4),
+            racket_z_stroke_l_m=round(stroke_l, 4),
+            startup_right_z_max_m=round(su_rz_max, 4),
+            startup_right_z_p95_m=round(su_rz_p95, 4),
+            startup_right_z_med_m=round(su_rz_med, 4),
+            startup_vxy_rms_m_s=round(su_vxy_rms, 3),
+            startup_omg_rms_deg_s=round(su_omg_rms, 1),
+            startup_tilt_rms_deg=round(su_tilt_rms, 2),
+            startup_rxy_rms_mm=round(su_rxy_rms, 1),
+            startup_spin_rms_rad_s=round(su_spin_rms, 1),
+            startup_center_mm=round(self_ctr_mm, 1),
+            passing_center_r_mm=round(center_r_mm, 1),
+            passing_center_l_mm=round(center_l_mm, 1),
+            passing_spin_rms_rad_s=round(pa_spin_rms, 1),
+            q_err_j3_p95_deg=round(q3_p95, 2),
             est_flight_ms=round(float(t_fly_ms), 1),
             z_cam_p5_mm=round(zmin_p5_mm, 1), z_cam_min_mm=round(zmin_abs_mm, 1),
             in_fov_pct=round(fov_pct, 2), cliff_drop_pct=round(cliff_pct, 3),
@@ -289,8 +418,9 @@ def eval_group(
         results.append(res)
         print(
             f"  [{sc['name']:30s}] surv={surv_pct:5.1f}% pass={pass_pct:5.1f}% t={mean_sec:4.1f}s "
-            f"ho={mean_ho:5.1f} sh={mean_sh:4.1f} | apex={apex_m:.3f}m T~{t_fly_ms:4.0f}ms | "
-            f"zP5={zmin_p5_mm:4.0f}mm fov={fov_pct:5.1f}% | [{fc_str}]",
+            f"ho={mean_ho:5.1f} | apex={apex_m:.3f}m suZ={su_rz_max:.3f}/{su_rz_p95:.3f}m "
+            f"su[rXY={su_rxy_rms:4.1f}mm vxy={su_vxy_rms:.2f} omg={su_omg_rms:4.0f} spn={su_spin_rms:4.1f} ctr={self_ctr_mm:4.1f}] "
+            f"paCtr={center_r_mm:4.1f}/{center_l_mm:4.1f}mm j3p95={q3_p95:4.1f}d fov={fov_pct:5.1f}% | [{fc_str}]",
             flush=True,
         )
     return results
@@ -323,6 +453,10 @@ def main():
         dict(name="P4_placed_d455_rt_w08",      dr_scale=1.00, cam_scale=1.00, wind_max=0.8, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False),
         dict(name="P5_placed_d455_rt_w12",      dr_scale=1.00, cam_scale=1.00, wind_max=1.2, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False),
         dict(name="P5b_placed_d455_sp20_stress",dr_scale=1.00, cam_scale=1.00, wind_max=0.8, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.20, use_bank=False),
+        dict(name="P_real_twin_lag_latency",    dr_scale=1.00, cam_scale=1.00, wind_max=0.0, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False,
+             override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=[0.285, 0.260], pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=False),
+        dict(name="P_real_twin_40deg_fov",      dr_scale=1.00, cam_scale=1.00, wind_max=0.0, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False,
+             override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=[0.285, 0.260], pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=True),
         dict(name="P6_placed_real_res_replay",  dr_scale=1.00, cam_scale=0.00, wind_max=0.8, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=True),
         dict(name="T0_toss_gen_d455_90hz",      dr_scale=1.00, cam_scale=1.00, wind_max=0.8, toss_prob=1.0, toss_scale=0.35, short_pass_prob=0.00, use_bank=False),
         dict(name="T1_toss_mod_mocap",          dr_scale=0.50, cam_scale=0.00, wind_max=0.0, toss_prob=1.0, toss_scale=0.70, short_pass_prob=0.00, use_bank=False),
@@ -342,7 +476,37 @@ def main():
     results.extend(eval_group(cfg, cli.xml, params, sc_90, obs_hz=90.0, n_per=cli.n_envs, horizon_sec=cli.horizon_sec, bank=bank))
     results.extend(eval_group(cfg, cli.xml, params, sc_60, obs_hz=60.0, n_per=cli.n_envs, horizon_sec=cli.horizon_sec, bank=bank))
 
-    report = {"checkpoint": str(cli.ckpt), "zero_jax_parity": parity, "scenarios": results}
+    by_name = {r["name"]: r for r in results}
+    acceptance = {}
+    if "P2_placed_d455_90hz_calm" in by_name and "P_real_twin_lag_latency" in by_name:
+        p2, prt = by_name["P2_placed_d455_90hz_calm"], by_name["P_real_twin_lag_latency"]
+        gap_cm = round((prt["apex_m"] - p2["apex_m"]) * 100.0, 2)
+        acceptance = {
+            "p2_surv_pct": p2["surv_pct"],
+            "p2_apex_m": p2["apex_m"],
+            "p1_startup_rz_max_m": by_name.get("P1_placed_mocap_clean", {}).get("startup_right_z_max_m"),
+            "p2_startup_rz_max_m": p2["startup_right_z_max_m"],
+            "p2_startup_rz_p95_m": p2["startup_right_z_p95_m"],
+            "p2_startup_rxy_rms_mm": p2["startup_rxy_rms_mm"],
+            "p2_startup_vxy_rms_m_s": p2["startup_vxy_rms_m_s"],
+            "p2_startup_omg_rms_deg_s": p2["startup_omg_rms_deg_s"],
+            "p2_startup_spin_rms_rad_s": p2["startup_spin_rms_rad_s"],
+            "p2_startup_center_mm": p2["startup_center_mm"],
+            "p2_passing_center_r_mm": p2["passing_center_r_mm"],
+            "p2_passing_center_l_mm": p2["passing_center_l_mm"],
+            "p2_stroke_r_m": p2["racket_z_stroke_r_m"],
+            "p2_stroke_l_m": p2["racket_z_stroke_l_m"],
+            "p2_q_err_j3_p95_deg": p2["q_err_j3_p95_deg"],
+            "rt_lag_surv_pct": prt["surv_pct"],
+            "rt_lag_apex_m": prt["apex_m"],
+            "apex_gap_rt_minus_p2_cm": gap_cm,
+            "apex_gap_pass_le_2p5cm": abs(gap_cm) <= 2.5,
+            "rt_40deg_surv_pct": by_name.get("P_real_twin_40deg_fov", {}).get("surv_pct"),
+            "rt_40deg_in_fov_pct": by_name.get("P_real_twin_40deg_fov", {}).get("in_fov_pct"),
+        }
+        print(f"[Acceptance] {json.dumps(acceptance)}", flush=True)
+
+    report = {"checkpoint": str(cli.ckpt), "zero_jax_parity": parity, "acceptance_summary": acceptance, "scenarios": results}
     cli.out.parent.mkdir(parents=True, exist_ok=True)
     cli.out.write_text(json.dumps(report, indent=2))
     print(f"Saved two-arm evaluation report -> {cli.out}")
