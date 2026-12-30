@@ -625,6 +625,16 @@ def execute() -> None:
             log_payload["task/window/swivel_deg"] = win["swivel_deg"]
         if math.isfinite(win["elbow_z_m"]):
             log_payload["task/window/elbow_z_m"] = win["elbow_z_m"]
+        d455_s = ""
+        if "d455_in_fov_sum" in tot_host:
+            denom_act = max(active_steps, 1)
+            fov_r = tot_host["d455_in_fov_sum"] / denom_act
+            clf_r = tot_host["d455_cliff_drop_sum"] / denom_act
+            zmin_m = tot_host["d455_z_cam_min_m"]
+            log_payload["d455/in_fov_rate"] = fov_r
+            log_payload["d455/cliff_drop_rate"] = clf_r
+            log_payload["d455/z_cam_min_m"] = zmin_m
+            d455_s = f" fov={100.0 * fov_r:.1f}% clf={100.0 * clf_r:.2f}% zc={zmin_m:.2f}m"
         run.log(log_payload)
 
         sr_s = f"{100.0 * win['success_rate']:.1f}%" if math.isfinite(win["success_rate"]) else "n/a"
@@ -640,7 +650,7 @@ def execute() -> None:
             f"rew={log_payload['task/reward_per_step']:+.4f} ep={int(win['episodes'])} "
             f"suc={sr_s} mob={ms_s}/{mt_s} land={le_s} ecc={ec_s} sw={sw_s} apex={ap_s} ang={ag_s} r2={log_payload['task/window/phys_id_r2']:.3f} "
             f"gates={win['gates_passed']}/{win['gates_total']} hold={hold}/{hold_target} "
-            f"travel={tot_host['max_travel_m']:.2f}m fps={fps:,.0f}",
+            f"travel={tot_host['max_travel_m']:.2f}m{d455_s} fps={fps:,.0f}",
             flush=True,
         )
 

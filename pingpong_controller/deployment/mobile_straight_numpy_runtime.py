@@ -33,8 +33,10 @@ from pingpong_controller.tasks.mobile_straight_juggling.spec import (
     LATENT_DIM,
     OBSERVATION_SCHEMA,
     OBSERVATION_SCHEMA_EXPLICIT,
+    OBSERVATION_SCHEMA_EXPLICIT_D455,
     PHYS_ID_DIM,
     SUPPORTED_OBSERVATION_SCHEMAS,
+    d455_ball_tracker_enabled,
     explicit_ball_features_enabled,
 )
 from pingpong_controller.tasks.mobile_straight_juggling.viabplan_line import (
@@ -194,7 +196,10 @@ def compute_explicit_ball_features_np(
     ck_f, sk_f = np.cos(psi_f), np.sin(psi_f)
     dx_f, dy_f = phw_x - bx_f, phw_y - by_f
     p_hit_xy = np.array(
-        [np.clip(ck_f * dx_f + sk_f * dy_f, -0.25, 0.25), np.clip(-sk_f * dx_f + ck_f * dy_f, -0.70, -0.26)],
+        [
+            np.clip(ck_f * dx_f + sk_f * dy_f, float(nom[0]) - 0.25, float(nom[0]) + 0.25),
+            np.clip(-sk_f * dx_f + ck_f * dy_f, float(nom[1]) - 0.21, float(nom[1]) + 0.23),
+        ],
         dtype=np.float32,
     )
     return np.concatenate(
@@ -219,6 +224,8 @@ class MobileStraightNumpyPolicy:
         actor_obs_dim: int | None = None,
         explicit_ball_features: bool | None = None,
         arm_j3_max_deg: float | None = None,
+        use_ball_tracker: bool = False,
+        camera_model: str = "mocap",
     ) -> None:
         self.weights = extract_numpy_weights(weights)
         self.nom_damp = float(nom_damp)
@@ -233,6 +240,8 @@ class MobileStraightNumpyPolicy:
             else bool(explicit_ball_features)
         )
         self.arm_j3_max_deg = None if arm_j3_max_deg is None else float(arm_j3_max_deg)
+        self.use_ball_tracker = bool(use_ball_tracker)
+        self.camera_model = str(camera_model)
         self._cached_z = np.zeros(LATENT_DIM, dtype=np.float32)
 
     @classmethod
@@ -259,9 +268,13 @@ class MobileStraightNumpyPolicy:
         if not bool(tcfg.get("use_history", True)):
             history_encoder = "none"
         hist_len = int(tcfg.get("hist_len", HIST_LEN))
-        explicit_feat = (obs_schema == OBSERVATION_SCHEMA_EXPLICIT) or explicit_ball_features_enabled(tcfg)
+        explicit_feat = (
+            obs_schema in (OBSERVATION_SCHEMA_EXPLICIT, OBSERVATION_SCHEMA_EXPLICIT_D455)
+        ) or explicit_ball_features_enabled(tcfg)
         obs_dim = ACTOR_OBS_DIM_EXPLICIT if explicit_feat else ACTOR_OBS_DIM
         j3_max = tcfg.get("control", {}).get("arm_j3_max_deg", None)
+        use_tracker = (obs_schema == OBSERVATION_SCHEMA_EXPLICIT_D455) or d455_ball_tracker_enabled(tcfg)
+        cam_model = str(tcfg.get("task", {}).get("camera_model", "mocap"))
         return cls(
             params,
             nom_damp=nom_damp,
@@ -270,6 +283,8 @@ class MobileStraightNumpyPolicy:
             actor_obs_dim=obs_dim,
             explicit_ball_features=explicit_feat,
             arm_j3_max_deg=j3_max,
+            use_ball_tracker=use_tracker,
+            camera_model=cam_model,
         )
 
     def encode_history(self, hist_buf: np.ndarray) -> np.ndarray:

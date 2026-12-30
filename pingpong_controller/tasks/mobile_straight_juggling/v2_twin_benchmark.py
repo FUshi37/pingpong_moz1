@@ -29,10 +29,23 @@ import mujoco as mj
 import numpy as np
 
 from pingpong_controller.control.recovered_rmp_numpy import PureNumpyRMPV2, body_tilt_quat
+from pingpong_controller.deployment.d455_ball_tracker import (
+    BallTrackerState,
+    init_ball_tracker_np,
+    step_ball_tracker_np,
+)
 from pingpong_controller.deployment.mobile_straight_numpy_runtime import (
     CpuSingleArmCbfProjector,
     MobileStraightNumpyPolicy,
     compute_explicit_ball_features_np,
+)
+from pingpong_controller.simulation.d455_camera_model import (
+    D455CameraConfig,
+    LEGACY_T_WORLD_IR1,
+    SCHEME_A_T_WORLD_IR1,
+    compute_head_local_ir1,
+    init_mobile_camera_state_np,
+    step_mobile_camera_observation_np,
 )
 from pingpong_controller.simulation.mobile_straight_model import build_mobile_straight_model
 from pingpong_controller.tasks.mobile_juggling.coplanner_v2 import (
@@ -157,6 +170,13 @@ class EpisodeResultV2:
     n_v3d_samples: int
     swivel_deg: float = float("nan")
     elbow_z_m: float = float("nan")
+    d455_in_fov_pct: float = float("nan")
+    d455_cliff_drop_pct: float = float("nan")
+    d455_z_cam_min_mm: float = float("nan")
+    racket_z_stroke_cm: float = float("nan")
+    q_err_j3_p95_deg: float = float("nan")
+    ee_vxy_rms_m_s: float = float("nan")
+    omega_z_rms_deg_s: float = float("nan")
 
 
 # ---------------------------------------------------------------------------
@@ -235,8 +255,15 @@ def aggregate_episode_results(results: list[EpisodeResultV2]) -> dict[str, Any]:
     z_cov = _finite([r.v3d_z_cover_rate for r in results if r.n_v3d_samples > 0])
     sw_deg = _finite([r.swivel_deg for r in results])
     el_z = _finite([r.elbow_z_m for r in results])
+    fov_pct = _finite([r.d455_in_fov_pct for r in results])
+    clf_pct = _finite([r.d455_cliff_drop_pct for r in results])
+    zcam_mm = _finite([r.d455_z_cam_min_mm for r in results])
+    rz_strk = _finite([r.racket_z_stroke_cm for r in results if r.survived])
+    j3_err = _finite([r.q_err_j3_p95_deg for r in results if r.survived])
+    vxy_rms = _finite([r.ee_vxy_rms_m_s for r in results if r.survived])
+    wz_rms = _finite([r.omega_z_rms_deg_s for r in results if r.survived])
 
-    return {
+    out_agg = {
         "n": n,
         "joint_cnt": n_joint,
         "joint_success_rate": round(n_joint / n, 4),
@@ -257,6 +284,16 @@ def aggregate_episode_results(results: list[EpisodeResultV2]) -> dict[str, Any]:
         "v3d_lat_cover_rate": round(float(np.mean(lat_cov)), 4) if len(lat_cov) else float("nan"),
         "v3d_z_cover_rate": round(float(np.mean(z_cov)), 4) if len(z_cov) else float("nan"),
     }
+    if len(fov_pct):
+        out_agg["d455_in_fov_pct"] = round(float(np.mean(fov_pct)), 2)
+        out_agg["d455_cliff_drop_pct"] = round(float(np.mean(clf_pct)), 3)
+        out_agg["d455_z_cam_min_mm"] = round(float(np.min(zcam_mm)), 1)
+    if len(rz_strk):
+        out_agg["racket_z_stroke_cm"] = round(float(np.mean(rz_strk)), 2)
+        out_agg["q_err_j3_p95_deg"] = round(float(np.mean(j3_err)), 2)
+        out_agg["ee_vxy_rms_m_s"] = round(float(np.mean(vxy_rms)), 3)
+        out_agg["omega_z_rms_deg_s"] = round(float(np.mean(wz_rms)), 1)
+    return out_agg
 
 
 def compute_5d_id_metrics(
@@ -686,6 +723,9 @@ def run_episode_v2_twin(
     start_mode: str = "airborne",  # "airborne" (shared w/ IK) | "way_b" (autonomous launch -> handover)
     calm_wayb_launch: bool = False,
     rp_limit_deg: float = 18.0,
+    sensor_mode: str = "mocap",  # "mocap" | "d455_90hz_33deg" | "d455_90hz_40deg" | "d455_60hz_33deg" | "d455_60hz_40deg"
+    d455_dr_scale: float = 1.0,
+    d455_pipe_latency_range_s: tuple[float, float] | None = None,
     record_extra: bool = False,
     record_trace: bool = False,
 ) -> tuple[EpisodeResultV2, dict[str, Any]]:
@@ -850,12 +890,59 @@ def run_episode_v2_twin(
     odom_vel_ring = np.zeros((8, 3), dtype=np.float64)
 
     p_b0 = d.qpos[ball_q : ball_q + 3].copy()
-    ball_hist_w = np.tile(p_b0[None, :], (BALL_HIST_FRAMES, 1)).astype(np.float32)
-    age_hist = np.zeros(BALL_HIST_FRAMES, dtype=np.float32)
+    v_b0 = d.qvel[ball_dq : ball_dq + 3].copy()
+    head_body = int(ids.get("head_body", ids["base_body"]))
+    use_d455_sensor = str(sensor_mode).startswith("d455_")
+    use_ball_tracker = bool(
+        (policy is not None and getattr(policy, "use_ball_tracker", False))
+        or t_cfg.get("d455_ball_tracker_enabled", False)
+    )
+    tracker_rest_z_max = float(ids["placed_ball_pos"][2]) + 0.025
+    d455_cfg: D455CameraConfig | None = None
+    d455_cam_state = None
+    if use_d455_sensor:
+        sm = str(sensor_mode)
+        cam_hz = 60.0 if "60hz" in sm else 90.0
+        T_base_ir1 = LEGACY_T_WORLD_IR1 if "40deg" in sm else SCHEME_A_T_WORLD_IR1
+        r_h, p_h = compute_head_local_ir1(T_base_ir1, ids["head_pos_nom"], ids["head_mat_nom"])
+        pipe_rng = (
+            (float(d455_pipe_latency_range_s[0]), float(d455_pipe_latency_range_s[1]))
+            if d455_pipe_latency_range_s is not None
+            else (0.008, 0.020)
+        )
+        d455_cfg = D455CameraConfig(obs_hz=cam_hz, control_dt_s=dt, pipe_latency_range_s=pipe_rng)
+        d455_cam_state = init_mobile_camera_state_np(
+            rng,
+            p_b0,
+            v_b0,
+            d.xpos[head_body],
+            d.xmat[head_body].reshape(3, 3),
+            np.array([bx, by, bpsi], dtype=np.float32),
+            T_base_ir1,
+            r_h,
+            p_h,
+            d455_cfg,
+            dr_scale=float(d455_dr_scale),
+            obs_hz_override=cam_hz,
+        )
+        p_init_obs = d455_cam_state.last_valid_pos.astype(np.float32)
+        age_init_obs = float(d455_cam_state.last_valid_age_s)
+    else:
+        p_init_obs = p_b0.astype(np.float32)
+        age_init_obs = 0.0
+
+    ball_hist_w = np.tile(p_init_obs[None, :], (BALL_HIST_FRAMES, 1)).astype(np.float32)
+    age_hist = np.full(BALL_HIST_FRAMES, age_init_obs, dtype=np.float32)
+    ball_tracker: BallTrackerState | None = None
+    if use_ball_tracker:
+        ball_tracker = init_ball_tracker_np(ball_hist_w, age_hist)
+        ball_hist_w = np.tile(ball_tracker.p_hat[None, :], (BALL_HIST_FRAMES, 1)).astype(np.float32)
+        age_hist = np.zeros(BALL_HIST_FRAMES, dtype=np.float32)
     mocap_ring = np.tile(np.array([p_b0[0], p_b0[1], p_b0[2], 0.0], dtype=np.float64)[None, :], (16, 1))
     mocap_phase = 0.0
+    last_mocap_ts = 0.0
     hist_buf = np.zeros((HIST_LEN, HIST_FEAT_DIM), dtype=np.float32)
-    last_hist_ball_b = p_b0.astype(np.float32)
+    last_hist_ball_b = ball_hist_w[0].astype(np.float32)
     last_valid_v_ball_w = np.zeros(3, dtype=np.float64)
 
     q_ref = q_prep.astype(np.float32)
@@ -870,7 +957,7 @@ def run_episode_v2_twin(
     wayb_stable_streak = 0
     wayb_flight_id = 0 if start_mode == "way_b" else 3
     wayb_maneuver_offset_s = 0.0
-    startup_apex_sched = [1.14, 1.249, 1.40, 1.425]
+    startup_apex_sched = list(t_cfg.get("startup_apex_schedule_m", [1.14, 1.249, 1.40, 1.425]))
     airborne_rl_warmup_s = 1.45 if (start_mode != "way_b" and is_rl) else 0.0
 
     # Contact & evaluation accumulators
@@ -896,6 +983,16 @@ def run_episode_v2_twin(
     center_eccs_m: list[float] = []
     swivel_degs: list[float] = []
     elbow_zs: list[float] = []
+    racket_zs: list[float] = []
+    q_err_j3_degs: list[float] = []
+    ee_vxy_sqs: list[float] = []
+    omega_z_sqs: list[float] = []
+    d455_fov_hits = 0
+    d455_cliff_drops = 0
+    d455_steps = 0
+    d455_z_cam_min = 9.9
+    prev_pad_b_morph: np.ndarray | None = None
+    prev_R_pad_b_morph: np.ndarray | None = None
     upper_ms_list: list[float] = []
     lower_ms_list: list[float] = []
 
@@ -1022,17 +1119,25 @@ def run_episode_v2_twin(
         dy_h = ball_hist_w[:, 1] - by
         p_hist_b = np.stack([c_p * dx_h + s_p * dy_h, -s_p * dx_h + c_p * dy_h, ball_hist_w[:, 2]], axis=-1).astype(np.float32)
 
-        # World ball velocity over exact held 90.9 Hz span + causal blackout hold (zero-privilege!)
-        k_span = min(5, BALL_HIST_FRAMES - 1)
-        dt_span = float(k_span * dt + age_hist[k_span] - age_hist[0])
-        ball_occluded = (float(age_hist[0]) > 0.045) or (dt_span < 0.008)
-        if (not ball_occluded) and dt_span >= 0.008:
-            v_ball_w_at_obs = np.clip((ball_hist_w[0] - ball_hist_w[k_span]) / dt_span, -4.5, 4.5).astype(np.float64)
+        # World ball velocity (from causal ballistic tracker when enabled, else exact held span finite-diff)
+        if use_ball_tracker and ball_tracker is not None:
+            ball_occluded = float(age_hist[0]) > 0.045
+            v_ball_w_at_obs = ball_tracker.v_hat.astype(np.float64).copy()
+            v_ball_w_est = v_ball_w_at_obs.copy()
             last_valid_v_ball_w = v_ball_w_at_obs.copy()
+            plan_obs_lat_s = 0.0
         else:
-            v_ball_w_at_obs = last_valid_v_ball_w.copy()
-        lat_occ = min(float(age_hist[0]), 0.25) if ball_occluded else 0.0
-        v_ball_w_est = v_ball_w_at_obs + np.array([0.0, 0.0, -g * lat_occ], dtype=np.float64)
+            k_span = min(5, BALL_HIST_FRAMES - 1)
+            dt_span = float(k_span * dt + age_hist[k_span] - age_hist[0])
+            ball_occluded = (float(age_hist[0]) > 0.045) or (dt_span < 0.008)
+            if (not ball_occluded) and dt_span >= 0.008:
+                v_ball_w_at_obs = np.clip((ball_hist_w[0] - ball_hist_w[k_span]) / dt_span, -4.5, 4.5).astype(np.float64)
+                last_valid_v_ball_w = v_ball_w_at_obs.copy()
+            else:
+                v_ball_w_at_obs = last_valid_v_ball_w.copy()
+            lat_occ = min(float(age_hist[0]), 0.25) if ball_occluded else 0.0
+            v_ball_w_est = v_ball_w_at_obs + np.array([0.0, 0.0, -g * lat_occ], dtype=np.float64)
+            plan_obs_lat_s = min(float(age_hist[0]), 0.25)
         v_ball_w_b = np.array(
             [c_p * v_ball_w_est[0] + s_p * v_ball_w_est[1], -s_p * v_ball_w_est[0] + c_p * v_ball_w_est[1], v_ball_w_est[2]],
             dtype=np.float64,
@@ -1086,7 +1191,7 @@ def run_episode_v2_twin(
                         v_ball_w_at_obs,
                         scenario,
                         filtered_phys,
-                        obs_latency_s=min(float(age_hist[0]), 0.25),
+                        obs_latency_s=plan_obs_lat_s,
                     )
                     upper_ms_list.append(float(last_plan.solve_time_ms))
 
@@ -1130,7 +1235,7 @@ def run_episode_v2_twin(
                     compute_explicit_ball_features_np(
                         p_meas_w=ball_hist_w[0],
                         v_obs_w=v_ball_w_at_obs,
-                        age_s=float(age_hist[0]),
+                        age_s=0.0 if (use_ball_tracker and ball_tracker is not None) else float(age_hist[0]),
                         base_pos_xy=np.array([bx, by], dtype=np.float64),
                         base_yaw=bpsi,
                         odom_vel_body=v_odom,
@@ -1157,6 +1262,18 @@ def run_episode_v2_twin(
                 lh_sw = np.cross(dp_sw, u_sw); lh_sw /= max(float(np.linalg.norm(lh_sw)), 1e-6)
                 swivel_degs.append(math.degrees(math.atan2(float(np.dot(ep_sw, lh_sw)), float(np.dot(ep_sw, dp_sw)))))
                 elbow_zs.append(float(p_el_b[2]))
+            if wayb_phase == 1:
+                racket_zs.append(float(p_pad_b[2]))
+                q_err_j3_degs.append(abs(math.degrees(float(q_ref[3] - q_meas[3]))))
+                if prev_pad_b_morph is not None and prev_R_pad_b_morph is not None:
+                    dv_xy = (p_pad_b[:2] - prev_pad_b_morph[:2]) / dt
+                    ee_vxy_sqs.append(float(dv_xy[0] ** 2 + dv_xy[1] ** 2))
+                    dR = (R_pad_b - prev_R_pad_b_morph) / dt
+                    S_om = dR @ prev_R_pad_b_morph.T
+                    wz_pad = 0.5 * (float(S_om[1, 0]) - float(S_om[0, 1]))
+                    omega_z_sqs.append((math.degrees(wz_pad)) ** 2)
+                prev_pad_b_morph = p_pad_b.copy()
+                prev_R_pad_b_morph = R_pad_b.copy()
             act_raw, z_lat = policy.act(actor_obs, hist_buf, recompute_z=recompute_z)
             if recompute_z:
                 # Require full 1.6 s TCN window (>= 260..340 steps) before trusting decoded physics upward!
@@ -1355,37 +1472,76 @@ def run_episode_v2_twin(
         bvx, bvy, bwz = vx_n, vy_n, wz_n
         sway_ang, sway_vel = sw_ang_n, sw_vel_n
 
-        # Update 90.9 Hz Mocap ball observation ring (with bias, noise, jittery delay, drops & occlusion)
+        # Update ball observation (head-mounted D455 camera OR 90.9 Hz Mocap) + optional causal ballistic tracker
         t_next = step * dt
         p_ball_w = d.qpos[ball_q : ball_q + 3].copy()
         v_ball_w = d.qvel[ball_dq : ball_dq + 3].copy()
-        p_meas_w = (
-            p_ball_w
-            + np.asarray(mm.ball_bias_xyz, dtype=np.float64)
-            + rng.normal(0.0, mm.mocap_noise_std_m)
-        )
-        mocap_phase += 90.9 * dt
-        refreshed = mocap_phase >= 1.0
-        if refreshed:
-            mocap_phase -= 1.0
-
         in_occ = False
         if mm.occlude_window_s is not None and wayb_phase == 1:
             in_occ = float(mm.occlude_window_s[0]) <= scen_t <= float(mm.occlude_window_s[1])
-        dropped = (rng.random() < float(mm.obs_drop_prob)) or in_occ
 
-        newest_mc = np.array([p_meas_w[0], p_meas_w[1], p_meas_w[2], t_next], dtype=np.float64) if (refreshed and not dropped) else mocap_ring[0].copy()
-        mocap_ring = np.vstack([newest_mc[None, :], mocap_ring[:-1]])
-        lag_ms = max(0.0, float(mm.obs_delay_mean_ms) + float(rng.normal(0.0, mm.obs_delay_std_ms)))
-        lag_ticks = min(max(int(round(lag_ms / (dt * 1000.0))), 0), len(mocap_ring) - 1)
-        delayed_mc = mocap_ring[lag_ticks]
-        new_arrived = (not in_occ) and (delayed_mc[3] > (t_next - float(age_hist[0]) - dt + 1e-6))
-        if new_arrived:
-            latest_pos = delayed_mc[:3].astype(np.float32)
-            latest_age = max(0.0, float(t_next - delayed_mc[3]))
+        if use_d455_sensor and d455_cam_state is not None and d455_cfg is not None:
+            d455_cam_state, raw_pos, raw_age_f32, frame_fresh, cdiag = step_mobile_camera_observation_np(
+                rng,
+                d455_cam_state,
+                p_ball_w,
+                v_ball_w,
+                d.xpos[head_body],
+                d.xmat[head_body].reshape(3, 3),
+                np.array([bx, by, bpsi], dtype=np.float32),
+                d455_cfg,
+                ext_occluded=in_occ,
+            )
+            raw_age = float(raw_age_f32)
+            if wayb_phase == 1:
+                d455_steps += 1
+                if cdiag["in_fov"]:
+                    d455_fov_hits += 1
+                if cdiag["cliff_drop"]:
+                    d455_cliff_drops += 1
+                d455_z_cam_min = min(d455_z_cam_min, float(cdiag["z_cam_m"]))
         else:
-            latest_pos = ball_hist_w[0].copy()
-            latest_age = float(age_hist[0] + dt)
+            p_meas_w = (
+                p_ball_w
+                + np.asarray(mm.ball_bias_xyz, dtype=np.float64)
+                + rng.normal(0.0, mm.mocap_noise_std_m)
+            )
+            mocap_phase += 90.9 * dt
+            refreshed = mocap_phase >= 1.0
+            if refreshed:
+                mocap_phase -= 1.0
+
+            dropped = (rng.random() < float(mm.obs_drop_prob)) or in_occ
+            newest_mc = (
+                np.array([p_meas_w[0], p_meas_w[1], p_meas_w[2], t_next], dtype=np.float64)
+                if (refreshed and not dropped)
+                else mocap_ring[0].copy()
+            )
+            mocap_ring = np.vstack([newest_mc[None, :], mocap_ring[:-1]])
+            lag_ms = max(0.0, float(mm.obs_delay_mean_ms) + float(rng.normal(0.0, mm.obs_delay_std_ms)))
+            lag_ticks = min(max(int(round(lag_ms / (dt * 1000.0))), 0), len(mocap_ring) - 1)
+            delayed_mc = mocap_ring[lag_ticks]
+            frame_fresh = bool((not in_occ) and (delayed_mc[3] > last_mocap_ts + 1e-6))
+            if frame_fresh:
+                last_mocap_ts = float(delayed_mc[3])
+                raw_pos = delayed_mc[:3].astype(np.float32)
+                raw_age = max(0.0, float(t_next - delayed_mc[3]))
+            else:
+                raw_pos = ball_hist_w[0].copy()
+                raw_age = float(max(0.0, t_next - last_mocap_ts))
+
+        if use_ball_tracker and ball_tracker is not None:
+            ball_tracker, latest_pos, latest_age = step_ball_tracker_np(
+                ball_tracker,
+                raw_pos,
+                raw_age,
+                frame_fresh,
+                dt_ctrl=dt,
+                rest_z_max=tracker_rest_z_max,
+            )
+        else:
+            latest_pos = raw_pos
+            latest_age = raw_age
         ball_hist_w = np.vstack([latest_pos[None, :], ball_hist_w[:-1]])
         age_hist = np.concatenate([np.array([latest_age], dtype=np.float32), age_hist[:-1]])
 
@@ -1580,6 +1736,13 @@ def run_episode_v2_twin(
         n_v3d_samples=int(v3d_n),
         swivel_deg=round(float(np.mean(swivel_degs)), 2) if swivel_degs else float("nan"),
         elbow_z_m=round(float(np.mean(elbow_zs)), 4) if elbow_zs else float("nan"),
+        d455_in_fov_pct=round(100.0 * d455_fov_hits / d455_steps, 2) if d455_steps > 0 else float("nan"),
+        d455_cliff_drop_pct=round(100.0 * d455_cliff_drops / d455_steps, 3) if d455_steps > 0 else float("nan"),
+        d455_z_cam_min_mm=round(d455_z_cam_min * 1000.0, 1) if d455_steps > 0 else float("nan"),
+        racket_z_stroke_cm=round(float((np.percentile(racket_zs, 95) - np.percentile(racket_zs, 5)) * 100.0), 2) if len(racket_zs) >= 20 else float("nan"),
+        q_err_j3_p95_deg=round(float(np.percentile(q_err_j3_degs, 95)), 2) if len(q_err_j3_degs) >= 20 else float("nan"),
+        ee_vxy_rms_m_s=round(math.sqrt(float(np.mean(ee_vxy_sqs))), 3) if ee_vxy_sqs else float("nan"),
+        omega_z_rms_deg_s=round(math.sqrt(float(np.mean(omega_z_sqs))), 1) if omega_z_sqs else float("nan"),
     )
 
     extra: dict[str, Any] = {}

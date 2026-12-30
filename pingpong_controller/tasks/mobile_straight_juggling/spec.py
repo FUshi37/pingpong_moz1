@@ -13,7 +13,12 @@ from typing import Any
 TASK_NAME = "mobile_straight_juggling"
 OBSERVATION_SCHEMA = "mobile_straight_histrl_s2r_v1"
 OBSERVATION_SCHEMA_EXPLICIT = "mobile_straight_histrl_s2r_v2_explicit"
-SUPPORTED_OBSERVATION_SCHEMAS = (OBSERVATION_SCHEMA, OBSERVATION_SCHEMA_EXPLICIT)
+OBSERVATION_SCHEMA_EXPLICIT_D455 = "mobile_straight_histrl_s2r_v3_explicit_d455"
+SUPPORTED_OBSERVATION_SCHEMAS = (
+    OBSERVATION_SCHEMA,
+    OBSERVATION_SCHEMA_EXPLICIT,
+    OBSERVATION_SCHEMA_EXPLICIT_D455,
+)
 CHECKPOINT_SCHEMA = "mobile-straight-mjx-full-v1"
 
 # Exact deployable observation & network dimensions
@@ -39,6 +44,13 @@ def explicit_ball_features_enabled(settings: dict[str, Any] | None) -> bool:
     return bool(settings.get("task", {}).get("explicit_ball_features", False))
 
 
+def d455_ball_tracker_enabled(settings: dict[str, Any] | None) -> bool:
+    """Return True when causal world-frame D455 ballistic tracker is enabled in task config."""
+    if not settings:
+        return False
+    return bool(settings.get("task", {}).get("d455_ball_tracker_enabled", False))
+
+
 def actor_obs_dim_for_settings(settings: dict[str, Any] | None) -> int:
     return ACTOR_OBS_DIM_EXPLICIT if explicit_ball_features_enabled(settings) else ACTOR_OBS_DIM
 
@@ -48,6 +60,8 @@ def critic_obs_dim_for_settings(settings: dict[str, Any] | None) -> int:
 
 
 def observation_schema_for_settings(settings: dict[str, Any] | None) -> str:
+    if explicit_ball_features_enabled(settings) and d455_ball_tracker_enabled(settings):
+        return OBSERVATION_SCHEMA_EXPLICIT_D455
     return OBSERVATION_SCHEMA_EXPLICIT if explicit_ball_features_enabled(settings) else OBSERVATION_SCHEMA
 
 STAGE_NAMES = (
@@ -157,6 +171,12 @@ def validate_config(settings: dict[str, Any]) -> None:
 
     if len(t["right_prepare_rad"]) != ACT_DIM:
         raise ValueError(f"task.right_prepare_rad must have length {ACT_DIM}")
+    if "camera_model" in t and str(t["camera_model"]) not in ("mocap", "d455"):
+        raise ValueError(f"task.camera_model must be 'mocap' or 'd455', got {t['camera_model']!r}")
+    if "d455_head_pitch_mode" in t and str(t["d455_head_pitch_mode"]) not in ("40deg", "33deg", "mix"):
+        raise ValueError(
+            f"task.d455_head_pitch_mode must be '40deg', '33deg', or 'mix', got {t['d455_head_pitch_mode']!r}"
+        )
     if "arm_j3_max_deg" in c and c["arm_j3_max_deg"] is not None:
         j3_lim = float(c["arm_j3_max_deg"])
         if not (50.0 <= j3_lim <= 175.0):
@@ -211,6 +231,9 @@ def validate_config(settings: dict[str, Any]) -> None:
         "sway_mult_max_by_stage",
         "stage_transition_log_std_by_stage",
         "max_center_ecc_m_by_stage",
+        "max_swivel_deg_by_stage",
+        "cam_scale_by_stage",
+        "failure_cost_by_stage",
     )
     for key in optional_per_stage_keys:
         if key in cur and len(cur[key]) != n_stages:

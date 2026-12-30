@@ -326,7 +326,7 @@ def make_rollout_and_update(env, config: dict[str, Any]):
             k: (
                 jnp.max(v)
                 if k in ("max_trk_rad", "max_travel_m")
-                else jnp.sum(v, axis=(0, 1))
+                else (jnp.min(v) if k == "d455_z_cam_min_m" else jnp.sum(v, axis=(0, 1)))
             )
             for k, v in m_t.items()
             if k not in ("phys_id_target", "phys_id_mask")

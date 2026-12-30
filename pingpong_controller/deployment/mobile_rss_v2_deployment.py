@@ -26,6 +26,11 @@ from typing import Any, Callable
 
 import numpy as np
 
+from pingpong_controller.deployment.d455_ball_tracker import (
+    BallTrackerState,
+    init_ball_tracker_np,
+    step_ball_tracker_np,
+)
 from pingpong_controller.deployment.mobile_straight_numpy_runtime import (
     DEFAULT_BASE_LEVER_ARM_M,
     DEFAULT_FLOOR_TILT_DEG,
@@ -288,7 +293,15 @@ class MobileRSSV2DeploymentController:
         self.straight_mission = straight_mission
         self.dt = float(dt)
         self.enable_safety_supervisor = bool(enable_safety_supervisor)
-        self.safety_limits = safety_limits or SafetyLimitsV2()
+        t_cfg = self.settings.get("task", {})
+        default_z_floor = float(t_cfg.get("ball_floor_m", 0.78))
+        self.safety_limits = safety_limits or SafetyLimitsV2(ball_z_min_m=min(0.78, default_z_floor))
+        self.use_ball_tracker = bool(
+            (self.policy is not None and getattr(self.policy, "use_ball_tracker", False))
+            or t_cfg.get("d455_ball_tracker_enabled", False)
+        )
+        self.tracker_rest_z_max = float(self.nom_site_pos[2]) + 0.0235 + 0.025
+        self.default_guided_apex_m = float(t_cfg.get("apex_target_m", 1.425))
         self.supervisor = SafetySupervisorV2(self.qmin, self.qmax, self.vmax, self.nom_site_pos, self.safety_limits, dt=dt)
 
         # Build upper planner (either full 3-DoF ViabPlan3DoF or straight ViabPlanLine)
@@ -340,6 +353,9 @@ class MobileRSSV2DeploymentController:
         self.hist_buf = np.zeros((HIST_LEN, HIST_FEAT_DIM), dtype=np.float32)
         self.last_hist_ball_b = self.nom_site_pos.astype(np.float32).copy()
         self.last_valid_v_ball_w = np.zeros(3, dtype=np.float64)
+        self.ball_tracker: BallTrackerState | None = None
+        self._prev_raw_ball_w: np.ndarray | None = None
+        self._prev_raw_ball_age_s: float = 0.0
         self.decoded_phys = DecodedPhysics()
         self.phys_filter.reset()
         self.filtered_phys = self.phys_filter.state
@@ -389,7 +405,8 @@ class MobileRSSV2DeploymentController:
         odom_vel_body: np.ndarray,
         ball_world_pos: np.ndarray | None,
         ball_age_s: float,
-        guided_apex_m: float = 1.425,
+        ball_frame_fresh: bool | None = None,
+        guided_apex_m: float | None = None,
         ball_check_active: bool = True,
     ) -> DeploymentCommandV2:
         """Execute one 200 Hz control tick, returning synchronized v2 mode=2 command + safety state."""
@@ -441,11 +458,44 @@ class MobileRSSV2DeploymentController:
 
         c, s = math.cos(float(base_yaw)), math.sin(float(base_yaw))
         if ball_world_pos is not None:
-            latest_w = np.asarray(ball_world_pos, dtype=np.float32)
-            latest_age = float(ball_age_s)
+            raw_w = np.asarray(ball_world_pos, dtype=np.float32)
+            raw_age = float(ball_age_s)
+            if ball_frame_fresh is None:
+                if self._prev_raw_ball_w is None:
+                    is_fresh = True
+                else:
+                    is_fresh = bool(
+                        (raw_age < self._prev_raw_ball_age_s + 0.5 * self.dt)
+                        or (float(np.linalg.norm(raw_w - self._prev_raw_ball_w)) > 1e-6)
+                    )
+            else:
+                is_fresh = bool(ball_frame_fresh)
+            self._prev_raw_ball_w = raw_w.copy()
+            self._prev_raw_ball_age_s = raw_age
         else:
-            latest_w = self.ball_hist_w[0]
-            latest_age = float(self.age_hist[0] + self.dt)
+            raw_w = self.ball_hist_w[0]
+            raw_age = float(self.age_hist[0] + self.dt)
+            is_fresh = False
+
+        if self.use_ball_tracker:
+            if self.step_count == 1 or self.ball_tracker is None:
+                init_h = np.tile(raw_w[None, :], (BALL_HIST_FRAMES, 1))
+                init_a = np.full(BALL_HIST_FRAMES, raw_age, dtype=np.float32)
+                self.ball_tracker = init_ball_tracker_np(init_h, init_a)
+                latest_w = self.ball_tracker.p_hat.copy()
+                latest_age = 0.0
+            else:
+                self.ball_tracker, latest_w, latest_age = step_ball_tracker_np(
+                    self.ball_tracker,
+                    raw_w,
+                    raw_age,
+                    is_fresh,
+                    dt_ctrl=self.dt,
+                    rest_z_max=self.tracker_rest_z_max,
+                )
+        else:
+            latest_w = raw_w
+            latest_age = raw_age
 
         if self.step_count == 1:
             self.ball_hist_w = np.tile(latest_w[None, :], (BALL_HIST_FRAMES, 1))
@@ -483,17 +533,25 @@ class MobileRSSV2DeploymentController:
                 self.hist_buf = np.concatenate([self.hist_buf[1:], hframe[None, :]], axis=0)
             self.last_hist_ball_b = p_hist_b[0].copy()
 
-        # Exact inertial world ball velocity & causal blackout hold (zero-privilege!)
-        k_span = min(5, BALL_HIST_FRAMES - 1)
-        dt_span = float(k_span * self.dt + self.age_hist[k_span] - self.age_hist[0])
-        ball_occluded = (float(self.age_hist[0]) > 0.045) or (dt_span < 0.008)
-        if (not ball_occluded) and dt_span >= 0.008:
-            v_ball_w_at_obs = np.clip((self.ball_hist_w[0] - self.ball_hist_w[k_span]) / dt_span, -4.5, 4.5).astype(np.float64)
+        # Exact inertial world ball velocity & causal blackout hold (or causal world-frame tracker v_hat!)
+        if self.use_ball_tracker and self.ball_tracker is not None:
+            ball_occluded = float(self.age_hist[0]) > 0.045
+            v_ball_w_at_obs = self.ball_tracker.v_hat.astype(np.float64).copy()
+            v_ball_w = v_ball_w_at_obs.copy()
             self.last_valid_v_ball_w = v_ball_w_at_obs.copy()
+            plan_obs_lat_s = 0.0
         else:
-            v_ball_w_at_obs = self.last_valid_v_ball_w.copy()
-        lat_occ = min(float(self.age_hist[0]), 0.25) if ball_occluded else 0.0
-        v_ball_w = v_ball_w_at_obs + np.array([0.0, 0.0, -9.81 * lat_occ], dtype=np.float64)
+            k_span = min(5, BALL_HIST_FRAMES - 1)
+            dt_span = float(k_span * self.dt + self.age_hist[k_span] - self.age_hist[0])
+            ball_occluded = (float(self.age_hist[0]) > 0.045) or (dt_span < 0.008)
+            if (not ball_occluded) and dt_span >= 0.008:
+                v_ball_w_at_obs = np.clip((self.ball_hist_w[0] - self.ball_hist_w[k_span]) / dt_span, -4.5, 4.5).astype(np.float64)
+                self.last_valid_v_ball_w = v_ball_w_at_obs.copy()
+            else:
+                v_ball_w_at_obs = self.last_valid_v_ball_w.copy()
+            lat_occ = min(float(self.age_hist[0]), 0.25) if ball_occluded else 0.0
+            v_ball_w = v_ball_w_at_obs + np.array([0.0, 0.0, -9.81 * lat_occ], dtype=np.float64)
+            plan_obs_lat_s = min(float(self.age_hist[0]), 0.25)
         v_ball_w_b = np.array([c * v_ball_w[0] + s * v_ball_w[1], -s * v_ball_w[0] + c * v_ball_w[1], v_ball_w[2]], dtype=np.float64)
         wz_od = float(odom_vel_body[2])
         v_ball_rel_b = v_ball_w_b - np.array(
@@ -565,7 +623,7 @@ class MobileRSSV2DeploymentController:
                         v_ball_w_at_obs,
                         self.scenario,
                         self.filtered_phys,
-                        obs_latency_s=min(float(self.age_hist[0]), 0.25),
+                        obs_latency_s=plan_obs_lat_s,
                     )
                     upper_ms = float(self.last_plan_3d.solve_time_ms)
                 self._mobile_plan_initialized = True
@@ -577,7 +635,8 @@ class MobileRSSV2DeploymentController:
             assert self.policy is not None
             pos_scale = np.array([0.25, 0.15, 0.40], dtype=np.float32)
             if self.phase == 0:
-                vz_g = math.sqrt(2.0 * 9.81 * max(guided_apex_m - float(self.nom_site_pos[2]) - 0.0235, 0.08))
+                eff_guided_apex = self.default_guided_apex_m if guided_apex_m is None else float(guided_apex_m)
+                vz_g = math.sqrt(2.0 * 9.81 * max(eff_guided_apex - float(self.nom_site_pos[2]) - 0.0235, 0.08))
                 eff_T = 2.0 * vz_g / 9.81
                 v_out_des = np.array([0.0, 0.0, vz_g], dtype=np.float32)
                 tgt_xy = self.nom_site_pos[:2].astype(np.float32)
@@ -612,7 +671,7 @@ class MobileRSSV2DeploymentController:
                     compute_explicit_ball_features_np(
                         p_meas_w=self.ball_hist_w[0],
                         v_obs_w=v_ball_w_at_obs,
-                        age_s=float(self.age_hist[0]),
+                        age_s=0.0 if (self.use_ball_tracker and self.ball_tracker is not None) else float(self.age_hist[0]),
                         base_pos_xy=base_pos_xy,
                         base_yaw=float(base_yaw),
                         odom_vel_body=odom_vel_body,

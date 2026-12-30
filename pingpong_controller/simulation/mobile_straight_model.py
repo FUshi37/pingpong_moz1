@@ -250,6 +250,11 @@ def build_mobile_straight_model(source: Path, settings: dict[str, Any]) -> tuple
     nom_geom_pos = data.geom_xpos[racket_gid].copy()
     # Resting ball center directly on top of the fore-rubber top surface at prepare pose.
     placed_ball_pos = nom_geom_pos + (half_thick + ball_radius) * nom_site_mat[:, 2]
+    head_body = int(mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, "head22"))
+    if head_body < 0:
+        head_body = int(mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, "base"))
+    head_pos_nom = data.xpos[head_body].copy()
+    head_mat_nom = data.xmat[head_body].reshape(3, 3).copy()
 
     ids: dict[str, Any] = {
         "base_jids": base_jids,
@@ -270,6 +275,9 @@ def build_mobile_straight_model(source: Path, settings: dict[str, Any]) -> tuple
         "racket_geom": int(racket_gid),
         "racket_body": int(racket_body),
         "base_body": int(mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, "base")),
+        "head_body": int(head_body),
+        "head_pos_nom": head_pos_nom,
+        "head_mat_nom": head_mat_nom,
         "ball_body": int(mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, "ball_body")),
         "ball_geom": int(ball_gid),
         "ball_q": int(model.jnt_qposadr[ball_jid]),
