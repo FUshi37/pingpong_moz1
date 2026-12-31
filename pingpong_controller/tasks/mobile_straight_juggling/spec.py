@@ -51,6 +51,13 @@ def d455_ball_tracker_enabled(settings: dict[str, Any] | None) -> bool:
     return bool(settings.get("task", {}).get("d455_ball_tracker_enabled", False))
 
 
+def d455_tracker_smooth_enabled(settings: dict[str, Any] | None) -> bool:
+    """Return True when low-jitter damped D455 tracker gains are enabled in task config."""
+    if not settings:
+        return False
+    return bool(settings.get("task", {}).get("d455_tracker_smooth", False))
+
+
 def actor_obs_dim_for_settings(settings: dict[str, Any] | None) -> int:
     return ACTOR_OBS_DIM_EXPLICIT if explicit_ball_features_enabled(settings) else ACTOR_OBS_DIM
 

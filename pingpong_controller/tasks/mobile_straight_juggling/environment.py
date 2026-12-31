@@ -448,6 +448,8 @@ class MobileStraightJugglingEnv:
         self.camera_model = str(self.t.get("camera_model", "mocap"))
         self.d455_head_pitch_mode = str(self.t.get("d455_head_pitch_mode", "mix"))
         self.use_ball_tracker = bool(self.t.get("d455_ball_tracker_enabled", False))
+        self.tracker_smooth = bool(self.t.get("d455_tracker_smooth", False))
+        self.d455_stress_cam_mult = float(self.t.get("d455_stress_cam_mult", 1.25))
         self.tracker_rest_z_max = float(ids["placed_ball_pos"][2]) + 0.025
         self.head_body = int(ids.get("head_body", ids["base_body"]))
         self.stage_cam_scale = jnp.asarray(
@@ -1423,7 +1425,11 @@ class MobileStraightJugglingEnv:
                 use_40deg = jnp.bool_(False)
             else:
                 use_40deg = (m20 == 4) | (m20 == 7) | (m20 == 11) | (m20 == 14) | (m20 == 17) | (m20 == 19)
-            cam_mult = jnp.where(is_clean_cam, jnp.float32(0.0), jnp.where(is_stress_cam, jnp.float32(1.25), jnp.float32(1.0)))
+            cam_mult = jnp.where(
+                is_clean_cam,
+                jnp.float32(0.0),
+                jnp.where(is_stress_cam, jnp.float32(self.d455_stress_cam_mult), jnp.float32(1.0)),
+            )
             lane_cam_scale = self.stage_cam_scale[stage] * cam_mult
             lane_hz = jnp.where(is_clean_cam, jnp.float32(90.9), jnp.where(is_60hz, jnp.float32(60.0), jnp.float32(90.0)))
             T_base_use = jnp.where(use_40deg, self.T_base_ir1_40, self.T_base_ir1_33)
@@ -1846,6 +1852,7 @@ class MobileStraightJugglingEnv:
                     frame_valid,
                     dt_ctrl=self.dt,
                     rest_z_max=self.tracker_rest_z_max,
+                    smooth_mode=self.tracker_smooth,
                 )
                 ball_obs_ok = cam_state_n.has_valid & (latest_age < jnp.float32(0.25))
                 last_valid_v_n = ball_tracker_n.v_hat
@@ -1885,6 +1892,7 @@ class MobileStraightJugglingEnv:
                     new_sample_trk,
                     dt_ctrl=self.dt,
                     rest_z_max=self.tracker_rest_z_max,
+                    smooth_mode=self.tracker_smooth,
                 )
                 ball_hist_n = jnp.concatenate([latest_pos[None, :], s.ball_hist_world[:-1]], axis=0)
                 age_hist_n = jnp.concatenate([jnp.atleast_1d(latest_age), s.age_hist[:-1]], axis=0)

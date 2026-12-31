@@ -85,6 +85,7 @@ def _step_tracker_impl(
     dt_ctrl: float,
     rest_z_max: float,
     xp,
+    smooth_mode: bool = False,
 ):
     """Advance causal ballistic tracker by one 200 Hz tick (`dt_ctrl = 0.005 s`).
 
@@ -116,8 +117,9 @@ def _step_tracker_impl(
     innov = meas_p - p_cap_pred
     innov_norm = xp.sqrt(xp.sum(innov * innov) + 1e-12)
 
+    dt_fd_floor = xp.asarray(0.015 if smooth_mode else 0.008, dtype=xp.float32)
     dt_cap = xp.maximum(dt_since + state.last_meas_age - tau, xp.asarray(0.004, dtype=xp.float32))
-    v_fd_cap = _clip_vec_norm((meas_p - state.last_meas_p) / xp.maximum(dt_cap, 0.008) + 0.5 * g * dt_cap, MAX_TRACK_SPEED, xp)
+    v_fd_cap = _clip_vec_norm((meas_p - state.last_meas_p) / xp.maximum(dt_cap, dt_fd_floor) + 0.5 * g * dt_cap, MAX_TRACK_SPEED, xp)
     v_fd_now = _clip_vec_norm(v_fd_cap + g * tau, MAX_TRACK_SPEED, xp)
     p_fd_now = meas_p + v_fd_cap * tau + 0.5 * g * (tau * tau)
 
@@ -132,21 +134,38 @@ def _step_tracker_impl(
     accept = fresh & (~is_outlier)
 
     is_mocap = (tau < 0.003) & (dt_since <= 0.007)
-    is_bounce = (innov_norm > 0.042) | (state.n_accepted < 2) | (dt_since > 0.10) | (state.n_rejected > 0)
+    bounce_thr = xp.asarray(0.052 if smooth_mode else 0.042, dtype=xp.float32)
+    is_bounce = (innov_norm > bounce_thr) | (state.n_accepted < 2) | (dt_since > 0.10) | (state.n_rejected > 0)
     was_post_bounce = xp.asarray(state.post_bounce, dtype=xp.int32) > 0
 
     rate_scale = xp.clip(dt_cap / xp.asarray(0.0111, dtype=xp.float32), 0.7, 2.0)
-    alpha_ab = xp.where(is_mocap, xp.asarray(0.88, dtype=xp.float32), xp.minimum(0.45 * rate_scale, 0.70))
-    beta_ab = xp.where(is_mocap, xp.asarray(0.42, dtype=xp.float32), xp.minimum(0.15 * rate_scale, 0.28))
+    if smooth_mode:
+        alpha_d455 = xp.minimum(xp.asarray(0.30, dtype=xp.float32) * rate_scale, xp.asarray(0.50, dtype=xp.float32))
+        beta_d455 = xp.minimum(xp.asarray(0.065, dtype=xp.float32) * rate_scale, xp.asarray(0.14, dtype=xp.float32))
+        w_pb1 = xp.asarray(0.75, dtype=xp.float32)
+        w_vb1 = xp.asarray(0.50, dtype=xp.float32)
+        w_pb2 = xp.asarray(0.75, dtype=xp.float32)
+        w_vb2 = xp.asarray(0.65, dtype=xp.float32)
+    else:
+        alpha_d455 = xp.minimum(xp.asarray(0.45, dtype=xp.float32) * rate_scale, xp.asarray(0.70, dtype=xp.float32))
+        beta_d455 = xp.minimum(xp.asarray(0.15, dtype=xp.float32) * rate_scale, xp.asarray(0.28, dtype=xp.float32))
+        w_pb1 = xp.asarray(0.85, dtype=xp.float32)
+        w_vb1 = xp.asarray(0.65, dtype=xp.float32)
+        w_pb2 = xp.asarray(0.85, dtype=xp.float32)
+        w_vb2 = xp.asarray(0.85, dtype=xp.float32)
+
+    alpha_ab = xp.where(is_mocap, xp.asarray(0.88, dtype=xp.float32), alpha_d455)
+    beta_ab = xp.where(is_mocap, xp.asarray(0.42, dtype=xp.float32), beta_d455)
 
     p_ab = p_pred + alpha_ab * innov
     v_ab = _clip_vec_norm(v_pred + (beta_ab / xp.maximum(dt_cap, 0.010)) * innov, MAX_TRACK_SPEED, xp)
 
     # Two-frame clean bounce lock
-    p_bounce1 = xp.where(is_mocap, meas_p, 0.85 * meas_p + 0.15 * p_pred)
-    v_bounce1 = xp.where(state.n_accepted < 1, xp.zeros((3,), dtype=xp.float32), 0.65 * v_fd_now + 0.35 * v_pred)
-    p_bounce2 = xp.where(is_mocap, meas_p, 0.85 * p_fd_now + 0.15 * p_pred)
-    v_bounce2 = 0.85 * v_fd_now + 0.15 * v_pred
+    one_f = xp.asarray(1.0, dtype=xp.float32)
+    p_bounce1 = xp.where(is_mocap, meas_p, w_pb1 * meas_p + (one_f - w_pb1) * p_pred)
+    v_bounce1 = xp.where(state.n_accepted < 1, xp.zeros((3,), dtype=xp.float32), w_vb1 * v_fd_now + (one_f - w_vb1) * v_pred)
+    p_bounce2 = xp.where(is_mocap, meas_p, w_pb2 * p_fd_now + (one_f - w_pb2) * p_pred)
+    v_bounce2 = w_vb2 * v_fd_now + (one_f - w_vb2) * v_pred
 
     p_upd = xp.where(is_bounce, p_bounce1, xp.where(was_post_bounce, p_bounce2, p_ab))
     v_upd = xp.where(is_bounce, v_bounce1, xp.where(was_post_bounce, v_bounce2, v_ab))
@@ -199,8 +218,11 @@ def step_ball_tracker_np(
     frame_fresh: bool,
     dt_ctrl: float = 0.005,
     rest_z_max: float = 1.02,
+    smooth_mode: bool = False,
 ) -> tuple[BallTrackerState, np.ndarray, float]:
-    ns, p, age = _step_tracker_impl(state, meas_pos, meas_age_s, frame_fresh, dt_ctrl, rest_z_max, np)
+    ns, p, age = _step_tracker_impl(
+        state, meas_pos, meas_age_s, frame_fresh, dt_ctrl, rest_z_max, np, smooth_mode=smooth_mode
+    )
     return ns, np.asarray(p, dtype=np.float32), float(age)
 
 
@@ -217,7 +239,10 @@ def step_ball_tracker_jax(
     frame_fresh,
     dt_ctrl: float = 0.005,
     rest_z_max: float = 1.02,
+    smooth_mode: bool = False,
 ):
     import jax.numpy as jnp
 
-    return _step_tracker_impl(state, meas_pos, meas_age_s, frame_fresh, dt_ctrl, rest_z_max, jnp)
+    return _step_tracker_impl(
+        state, meas_pos, meas_age_s, frame_fresh, dt_ctrl, rest_z_max, jnp, smooth_mode=smooth_mode
+    )

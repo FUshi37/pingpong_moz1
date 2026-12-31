@@ -37,6 +37,7 @@ from pingpong_controller.tasks.mobile_straight_juggling.spec import (
     PHYS_ID_DIM,
     SUPPORTED_OBSERVATION_SCHEMAS,
     d455_ball_tracker_enabled,
+    d455_tracker_smooth_enabled,
     explicit_ball_features_enabled,
 )
 from pingpong_controller.tasks.mobile_straight_juggling.viabplan_line import (
@@ -225,6 +226,7 @@ class MobileStraightNumpyPolicy:
         explicit_ball_features: bool | None = None,
         arm_j3_max_deg: float | None = None,
         use_ball_tracker: bool = False,
+        tracker_smooth: bool = False,
         camera_model: str = "mocap",
     ) -> None:
         self.weights = extract_numpy_weights(weights)
@@ -241,6 +243,7 @@ class MobileStraightNumpyPolicy:
         )
         self.arm_j3_max_deg = None if arm_j3_max_deg is None else float(arm_j3_max_deg)
         self.use_ball_tracker = bool(use_ball_tracker)
+        self.tracker_smooth = bool(tracker_smooth)
         self.camera_model = str(camera_model)
         self._cached_z = np.zeros(LATENT_DIM, dtype=np.float32)
 
@@ -274,6 +277,7 @@ class MobileStraightNumpyPolicy:
         obs_dim = ACTOR_OBS_DIM_EXPLICIT if explicit_feat else ACTOR_OBS_DIM
         j3_max = tcfg.get("control", {}).get("arm_j3_max_deg", None)
         use_tracker = (obs_schema == OBSERVATION_SCHEMA_EXPLICIT_D455) or d455_ball_tracker_enabled(tcfg)
+        tracker_smooth = d455_tracker_smooth_enabled(tcfg)
         cam_model = str(tcfg.get("task", {}).get("camera_model", "mocap"))
         return cls(
             params,
@@ -284,6 +288,7 @@ class MobileStraightNumpyPolicy:
             explicit_ball_features=explicit_feat,
             arm_j3_max_deg=j3_max,
             use_ball_tracker=use_tracker,
+            tracker_smooth=tracker_smooth,
             camera_model=cam_model,
         )
 

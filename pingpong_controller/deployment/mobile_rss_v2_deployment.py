@@ -300,6 +300,10 @@ class MobileRSSV2DeploymentController:
             (self.policy is not None and getattr(self.policy, "use_ball_tracker", False))
             or t_cfg.get("d455_ball_tracker_enabled", False)
         )
+        self.tracker_smooth = bool(
+            (self.policy is not None and getattr(self.policy, "tracker_smooth", False))
+            or t_cfg.get("d455_tracker_smooth", False)
+        )
         self.tracker_rest_z_max = float(self.nom_site_pos[2]) + 0.0235 + 0.025
         self.default_guided_apex_m = float(t_cfg.get("apex_target_m", 1.425))
         self.supervisor = SafetySupervisorV2(self.qmin, self.qmax, self.vmax, self.nom_site_pos, self.safety_limits, dt=dt)
@@ -492,6 +496,7 @@ class MobileRSSV2DeploymentController:
                     is_fresh,
                     dt_ctrl=self.dt,
                     rest_z_max=self.tracker_rest_z_max,
+                    smooth_mode=self.tracker_smooth,
                 )
         else:
             latest_w = raw_w

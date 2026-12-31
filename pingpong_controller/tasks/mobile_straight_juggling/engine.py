@@ -26,6 +26,8 @@ from pingpong_controller.training.telemetry import finish_online_wandb, register
 
 from .spec import (
     CHECKPOINT_SCHEMA,
+    OBSERVATION_SCHEMA_EXPLICIT,
+    OBSERVATION_SCHEMA_EXPLICIT_D455,
     actor_obs_dim_for_settings,
     critic_obs_dim_for_settings,
     observation_schema_for_settings,
@@ -186,10 +188,15 @@ def execute() -> None:
         exact = resolved["resume"]["mode"] == "continue"
         with args.resume_from.open("rb") as stream:
             saved = pickle.load(stream)
-        if saved.get("schema") != CHECKPOINT_SCHEMA or saved.get("observation_schema") != obs_schema:
+        saved_obs_schema = saved.get("observation_schema")
+        explicit_pair = {OBSERVATION_SCHEMA_EXPLICIT, OBSERVATION_SCHEMA_EXPLICIT_D455}
+        obs_schema_ok = (saved_obs_schema == obs_schema) or (
+            (not exact) and (saved_obs_schema in explicit_pair) and (obs_schema in explicit_pair)
+        )
+        if saved.get("schema") != CHECKPOINT_SCHEMA or not obs_schema_ok:
             raise ValueError(
                 f"Incompatible mobile_straight_juggling checkpoint schema: "
-                f"saved={saved.get('observation_schema')!r}, expected={obs_schema!r}"
+                f"saved={saved_obs_schema!r}, expected={obs_schema!r}"
             )
         if exact and saved.get("implementation_sha256") != implementation:
             raise ValueError("Exact continuation requires matching task/control/learner implementation")

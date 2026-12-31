@@ -897,6 +897,13 @@ def run_episode_v2_twin(
         (policy is not None and getattr(policy, "use_ball_tracker", False))
         or t_cfg.get("d455_ball_tracker_enabled", False)
     )
+    tracker_smooth = bool(
+        (policy is not None and getattr(policy, "tracker_smooth", False))
+        or t_cfg.get("d455_tracker_smooth", False)
+    )
+    apex_band_cfg = t_cfg.get("apex_band_m", [1.36, 1.54])
+    wb_apex_lo = min(1.24, float(apex_band_cfg[0]) - 0.03)
+    wb_apex_hi = max(1.68, float(apex_band_cfg[1]) + 0.15)
     tracker_rest_z_max = float(ids["placed_ball_pos"][2]) + 0.025
     d455_cfg: D455CameraConfig | None = None
     d455_cam_state = None
@@ -1538,6 +1545,7 @@ def run_episode_v2_twin(
                 frame_fresh,
                 dt_ctrl=dt,
                 rest_z_max=tracker_rest_z_max,
+                smooth_mode=tracker_smooth,
             )
         else:
             latest_pos = raw_pos
@@ -1581,7 +1589,7 @@ def run_episode_v2_twin(
                     pending_v3d_check = None
             else:
                 if start_mode == "way_b":
-                    if wayb_flight_id >= 4 and (1.24 <= flight_apex_z <= 1.68) and ecc_val <= 0.055:
+                    if wayb_flight_id >= 4 and (wb_apex_lo <= flight_apex_z <= wb_apex_hi) and ecc_val <= 0.055:
                         wayb_stable_streak += 1
                     elif wayb_flight_id >= 4:
                         wayb_stable_streak = 0
