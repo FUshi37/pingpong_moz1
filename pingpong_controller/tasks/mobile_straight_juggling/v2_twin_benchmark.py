@@ -901,6 +901,16 @@ def run_episode_v2_twin(
         (policy is not None and getattr(policy, "tracker_smooth", False))
         or t_cfg.get("d455_tracker_smooth", False)
     )
+    raw_tmode = t_cfg.get("d455_tracker_mode", None)
+    tracker_mode = (
+        str(raw_tmode).strip().lower()
+        if (raw_tmode is not None and str(raw_tmode).strip())
+        else (
+            str(getattr(policy, "tracker_mode", ""))
+            if (policy is not None and getattr(policy, "tracker_mode", ""))
+            else ("smooth" if tracker_smooth else "default")
+        )
+    )
     apex_band_cfg = t_cfg.get("apex_band_m", [1.36, 1.54])
     wb_apex_lo = min(1.24, float(apex_band_cfg[0]) - 0.03)
     wb_apex_hi = max(1.68, float(apex_band_cfg[1]) + 0.15)
@@ -1546,6 +1556,7 @@ def run_episode_v2_twin(
                 dt_ctrl=dt,
                 rest_z_max=tracker_rest_z_max,
                 smooth_mode=tracker_smooth,
+                tracker_mode=tracker_mode,
             )
         else:
             latest_pos = raw_pos

@@ -267,6 +267,11 @@ class ViabPlan3DoF:
         self.wheel_omega_safe = float(b.get("wheel_omega_safe_rad_s", 4.95))
         self.v_axis_max = float(b.get("v_axis_max_m_s", 0.70))
         self.w_axis_max = float(b.get("w_axis_max_rad_s", 1.445))
+        self.inv_s2r = 1.0 / (math.sqrt(2.0) * self.wheel_r)
+        self.yaw_g = math.sqrt(2.0) * self.wheel_half_xy / self.wheel_r
+        self._rows_idx = np.arange(self.n_samples)
+        self._t_ceil_grid = np.linspace(0.0, 1.85, 75)
+        self._ceil_dt = float(self._t_ceil_grid[1] - self._t_ceil_grid[0])
         self.sway_gain_deg = float(b.get("sway_gain_deg_per_mps2", 0.42))
         self.sway_yaw_deg = float(b.get("sway_gain_deg_per_radps2", 0.26))
 
@@ -311,6 +316,27 @@ class ViabPlan3DoF:
             wheel_omega_safe=self.wheel_omega_safe,
             v_speed_cap=self.v_speed_cap,
         )
+
+    def _clip_u_pos_priority(self, u: np.ndarray) -> np.ndarray:
+        """Project [..., 3] body commands onto exact 4-wheel polytope prioritizing planar (vx, vy)."""
+        out = np.asarray(u, dtype=np.float64).copy()
+        v_lim = float(self.v_axis_max) if self.v_speed_cap is None else min(float(self.v_axis_max), float(self.v_speed_cap))
+        out[..., 0] = np.clip(out[..., 0], -v_lim, v_lim)
+        out[..., 1] = np.clip(out[..., 1], -v_lim, v_lim)
+        if self.v_speed_cap is not None:
+            spd = np.hypot(out[..., 0], out[..., 1])
+            sc_v = np.where(spd > v_lim, v_lim / np.maximum(spd, 1e-9), 1.0)
+            out[..., 0] *= sc_v
+            out[..., 1] *= sc_v
+        lin_term = (np.abs(out[..., 0]) + np.abs(out[..., 1])) * self.inv_s2r
+        w_om = float(self.wheel_omega_safe)
+        sc_lin = np.where(lin_term > w_om, w_om / np.maximum(lin_term, 1e-9), 1.0)
+        out[..., 0] *= sc_lin
+        out[..., 1] *= sc_lin
+        rem = np.maximum(0.0, w_om - np.minimum(lin_term, w_om))
+        w_cap = np.minimum(float(self.w_axis_max), rem / max(self.yaw_g, 1e-9))
+        out[..., 2] = np.clip(out[..., 2], -w_cap, w_cap)
+        return out
 
     def _predict_impact_world(
         self,
@@ -748,32 +774,15 @@ class ViabPlan3DoF:
             kt = np.array([0.0, t_sw, t_sw + 0.02, t_mid, self.horizon_s - 0.01], dtype=np.float64)
             kt_idx = np.clip(np.round(kt / dt).astype(np.int32), 0, S - 1)
             u_ref_knots = u_ref_grid[kt_idx]
-        u_ref_knots = self._clip_u(u_ref_knots)
+        u_ref_knots = self._clip_u_pos_priority(u_ref_knots)
 
         # Position-priority polytope projection helper: preserves planar (vx, vy) inside tube
         # and allocates remaining 4-wheel speed budget to yaw wz (essential when vx+vy+wz saturates 4-wheel polytope!)
-        def _pos_priority_clip(u_arr: np.ndarray) -> np.ndarray:
-            out = np.asarray(u_arr, dtype=np.float64).copy()
-            v_lim = float(self.v_axis_max) if self.v_speed_cap is None else min(float(self.v_axis_max), float(self.v_speed_cap))
-            out[..., 0] = np.clip(out[..., 0], -v_lim, v_lim)
-            out[..., 1] = np.clip(out[..., 1], -v_lim, v_lim)
-            if self.v_speed_cap is not None:
-                spd = np.hypot(out[..., 0], out[..., 1])
-                sc_v = np.where(spd > v_lim, v_lim / np.maximum(spd, 1e-9), 1.0)
-                out[..., 0] *= sc_v
-                out[..., 1] *= sc_v
-            inv_s2r = 1.0 / (math.sqrt(2.0) * float(self.wheel_r))
-            yaw_g = math.sqrt(2.0) * float(self.wheel_half_xy) / float(self.wheel_r)
-            lin_term = (np.abs(out[..., 0]) + np.abs(out[..., 1])) * inv_s2r
-            sc_lin = np.where(lin_term > float(self.wheel_omega_safe), float(self.wheel_omega_safe) / np.maximum(lin_term, 1e-9), 1.0)
-            out[..., 0] *= sc_lin
-            out[..., 1] *= sc_lin
-            rem = np.maximum(0.0, float(self.wheel_omega_safe) - np.minimum(lin_term, float(self.wheel_omega_safe)))
-            w_cap = np.minimum(float(self.w_axis_max), rem / max(yaw_g, 1e-9))
-            out[..., 2] = np.clip(out[..., 2], -w_cap, w_cap)
-            return out
+        _pos_priority_clip = self._clip_u_pos_priority
 
-        # Lookahead feedback-corrected reference knots (0.14 s preview cuts cleanly inside S-curves within tube!)
+        # Multi-horizon causal feedback-corrected reference knots:
+        #   - 0.08 s tight seed hugs sharp S-curves (Doorway-Slalom, Chicane-Sprint) well inside tube
+        #   - 0.14 s preview seed anticipates upcoming turns smoothly
         c_now, s_now = math.cos(base.psi), math.sin(base.psi)
         idx_la = min(S, max(1, int(round(0.14 / dt))))
         ex_w = rx[idx_la] - base.x
@@ -781,22 +790,35 @@ class ViabPlan3DoF:
         e_psi = (rpsi[idx_la] - base.psi + math.pi) % (2.0 * math.pi) - math.pi
         fb_u = np.array(
             [
-                3.2 * (c_now * ex_w + s_now * ey_w),
-                3.2 * (-s_now * ex_w + c_now * ey_w),
-                3.2 * e_psi,
+                3.6 * (c_now * ex_w + s_now * ey_w),
+                3.6 * (-s_now * ex_w + c_now * ey_w),
+                3.4 * e_psi,
             ],
             dtype=np.float64,
         )
         u_ref_fb = _pos_priority_clip(u_ref_knots + fb_u[None, :] * np.linspace(1.0, 0.25, K)[:, None])
+        idx_la_t = min(S, max(1, int(round(0.08 / dt))))
+        ext_w = rx[idx_la_t] - base.x
+        eyt_w = ry[idx_la_t] - base.y
+        e_psit = (rpsi[idx_la_t] - base.psi + math.pi) % (2.0 * math.pi) - math.pi
+        fb_tight = np.array(
+            [
+                4.8 * (c_now * ext_w + s_now * eyt_w),
+                4.8 * (-s_now * ext_w + c_now * eyt_w),
+                3.8 * e_psit,
+            ],
+            dtype=np.float64,
+        )
+        u_ref_fb_tight = _pos_priority_clip(u_ref_knots + fb_tight[None, :] * np.linspace(1.0, 0.30, K)[:, None])
         # Also compute a clean no-lookahead feedback seed so unannounced reversals brake immediately!
         ex0_w = rx[0] - base.x
         ey0_w = ry[0] - base.y
         e_psi0 = (rpsi[0] - base.psi + math.pi) % (2.0 * math.pi) - math.pi
         fb0_u = np.array(
             [
-                3.5 * (c_now * ex0_w + s_now * ey0_w),
-                3.5 * (-s_now * ex0_w + c_now * ey0_w),
-                3.5 * e_psi0,
+                4.4 * (c_now * ex0_w + s_now * ey0_w),
+                4.4 * (-s_now * ex0_w + c_now * ey0_w),
+                3.8 * e_psi0,
             ],
             dtype=np.float64,
         )
@@ -825,9 +847,8 @@ class ViabPlan3DoF:
             t_hi = self.t_nom
 
         # Precompute ceiling along fine horizon up to 1.85 s (covers 2-bounce lookahead!)
-        t_ceil_grid = np.linspace(0.0, 1.85, 75)
-        ceil_vals = scenario_ceiling_at(scenario, t_now + t_ceil_grid)
-        ceil_dt = t_ceil_grid[1] - t_ceil_grid[0]
+        ceil_vals = scenario_ceiling_at(scenario, t_now + self._t_ceil_grid)
+        ceil_dt = self._ceil_dt
 
         def _min_ceiling_over_interval(t_start: np.ndarray, t_end: np.ndarray) -> np.ndarray:
             # Sample 7 points uniformly along [t_start, t_end] for each candidate N
@@ -836,19 +857,37 @@ class ViabPlan3DoF:
             idx = np.clip(np.round(tq / ceil_dt).astype(np.int32), 0, len(ceil_vals) - 1)
             return np.min(ceil_vals[idx], axis=1)
 
-        # Warm-start distribution (broad initial std captures full reversal & 1.3 rad/s yaw swings)
-        u_mean = 0.50 * self._u_mean + 0.50 * u_ref_fb
+        # Check whether a low doorway is approaching inside horizon (allows agile T step-down; else smooth T)
+        z_ahead_min = float(np.min(scenario_ceiling_at(scenario, t_now + np.linspace(t_k + 0.34, t_k + 1.20, 18))))
+        near_low_door = z_ahead_min < 1.85
+
+        # Causal multi-step feedback curve seed: rolls out smooth proportional corridor tracking
+        # along the 5 knot timestamps so the 15-D MPPI optimizer always sees a smooth tube-hugging solution
+        # even when 4-wheel L1 polytope saturates on diagonal S-curves (Doorway-Slalom, Chicane-Sprint).
+        u_fb_curve = u_ref_fb_tight.copy()
+        if K >= 2:
+            idx_la_6 = min(S, max(1, int(round(0.06 / dt))))
+            ex6_w = rx[idx_la_6] - base.x
+            ey6_w = ry[idx_la_6] - base.y
+            fb6 = np.array(
+                [4.2 * (c_now * ex6_w + s_now * ey6_w), 4.2 * (-s_now * ex6_w + c_now * ey6_w), 3.6 * e_psit],
+                dtype=np.float64,
+            )
+            u_fb_curve = _pos_priority_clip(u_ref_knots + fb6[None, :] * np.linspace(1.0, 0.35, K)[:, None])
+
+        # Warm-start distribution
+        u_mean = 0.45 * self._u_mean + 0.55 * u_ref_fb_tight
         T_mean = float(np.clip(self._T_mean, t_lo, t_hi))
         T2_mean = float(np.clip(self._T2_mean, self.t_min, t_hi))
-        u_std = np.full((K, 3), 0.36, dtype=np.float64)
-        u_std[:, 2] = 0.62
-        T_std = 0.075 if not self.fixed_T else 0.0
+        u_std = np.full((K, 3), 0.28, dtype=np.float64)
+        u_std[:, 2] = 0.50
+        T_std = 0.070 if not self.fixed_T else 0.0
         T2_std = 0.075 if self.two_bounce else 0.0
 
         N = self.n_samples
         temps = (14.0, 4.5, 1.5)
         best_cost = 1e18
-        best_u_knots = u_ref_fb.copy()
+        best_u_knots = u_ref_fb_tight.copy()
         best_T = T_mean
         best_T2 = T2_mean
         best_state: tuple[float, ...] = ()
@@ -861,34 +900,36 @@ class ViabPlan3DoF:
         # Precompute analytical Two-Bounce proactive step-down seed when a low doorway approaches within 2 bounces
         t1_two_seed = min(self.t_nom, t_hi)
         t2_two_seed = min(self.t_nom, t_hi)
-        if self.two_bounce and not self.fixed_T:
-            z_ahead_min = float(np.min(scenario_ceiling_at(scenario, t_now + np.linspace(t_k + 0.34, t_k + 1.20, 18))))
-            if z_ahead_min < 1.85:
-                z_launch_est = self.nom_z + self.ball_r + self.racket_ht + 0.037 + max(0.0, e_hat - self.e_nom) * 0.14
-                z_clear_est = self.ball_r + 0.025 + self.beta_z * (0.024 + 0.05 * max(0.0, e_hat - self.e_nom))
-                dz_allow = max(z_ahead_min - z_launch_est - z_clear_est, 0.08)
-                t2_two_seed = float(np.clip(math.sqrt(8.0 * dz_allow / self.g), self.t_min, t_hi))
-                v_out_2_req = 0.5 * self.g * t2_two_seed
-                v_in_2_cap = (v_out_2_req + (1.0 + e_hat) * self.arm_vz_retreat_two_bounce) / max(e_hat, 0.55)
-                t1_two_seed = float(np.clip(2.0 * v_in_2_cap / (0.96 * self.g), t_lo, t_hi))
+        if self.two_bounce and not self.fixed_T and near_low_door:
+            z_launch_est = self.nom_z + self.ball_r + self.racket_ht + 0.037 + max(0.0, e_hat - self.e_nom) * 0.14
+            z_clear_est = self.ball_r + 0.025 + self.beta_z * (0.024 + 0.05 * max(0.0, e_hat - self.e_nom))
+            dz_allow = max(z_ahead_min - z_launch_est - z_clear_est, 0.08)
+            t2_two_seed = float(np.clip(math.sqrt(8.0 * dz_allow / self.g), self.t_min, t_hi))
+            v_out_2_req = 0.5 * self.g * t2_two_seed
+            v_in_2_cap = (v_out_2_req + (1.0 + e_hat) * self.arm_vz_retreat_two_bounce) / max(e_hat, 0.55)
+            t1_two_seed = float(np.clip(2.0 * v_in_2_cap / (0.96 * self.g), t_lo, t_hi))
 
         for it in range(self.n_iters):
             u_cand = u_mean[None, :, :] + self.rng.standard_normal((N, K, 3)) * u_std[None, :, :]
             u_cand[0] = u_mean
-            u_cand[1] = _pos_priority_clip(u_ref_knots)
-            u_cand[2] = u_ref_fb
+            u_cand[1] = u_ref_knots
+            u_cand[2] = u_ref_fb_tight
             if N > 3:
                 u_cand[3] = np.broadcast_to(self._u_cmd_prev1[None, :], (K, 3))
             if N > 4:
                 u_cand[4] = u_ref_chord
             if N > 5:
-                u_cand[5] = _pos_priority_clip(u_ref_knots + 1.6 * fb_u[None, :] * np.linspace(1.0, 0.35, K)[:, None])
+                u_cand[5] = u_ref_fb
             if N > 6:
                 u_cand[6] = u_ref_now_fb
-            # Half the samples use proportional clip, half use position-priority clip (essential when vx+vy+wz saturates wheel polytope!)
-            half_n = N // 2
-            u_cand[:half_n] = _pos_priority_clip(u_cand[:half_n])
-            u_cand[half_n:] = self._clip_u(u_cand[half_n:])
+            if N > 7:
+                u_cand[7] = u_fb_curve
+            if N > 8:
+                # Tighter low-noise tracking perturbation around u_fb_curve for saturated S-curves
+                u_cand[8] = _pos_priority_clip(0.5 * u_fb_curve + 0.5 * u_ref_fb_tight)
+            # Position-priority polytope projection preserves planar (vx, vy) inside the 4-wheel polytope
+            # so aggressive yaw swings never starve corridor tracking on S-curves!
+            u_cand = _pos_priority_clip(u_cand)
 
             if self.fixed_T:
                 T_cand = np.full(N, self.t_nom, dtype=np.float64)
@@ -912,8 +953,8 @@ class ViabPlan3DoF:
             else:
                 T2_cand = T_cand
 
-            # Evaluate (N, S, 3) velocity sequence from knots: einsum("sk,nkd->nsd")
-            u_seq = np.einsum("sk,nkd->nsd", W_mat, u_cand)
+            # Evaluate (N, S, 3) velocity sequence from knots via fast matmul (W_mat: (S, K), u_cand: (N, K, 3))
+            u_seq = np.matmul(W_mat, u_cand)
             bx, by, bpsi, bvx, bvy, bwz, a_lin, a_yaw = self._rollout_fopdt_batch(base, u_seq, t_grid_mid)
 
             # Navigation cost L_nav: base position tracking (weighted by w_trk), heading, continuity, smoothness
@@ -922,14 +963,19 @@ class ViabPlan3DoF:
             err_xy = np.hypot(dx_ref, dy_ref)  # (N, S+1)
             dpsi_ref = (bpsi - rpsi[None, :] + math.pi) % (2.0 * math.pi) - math.pi
 
-            # Crisp corridor tube barrier over ENTIRE horizon (2.8 cm soft safety buffer + steep hard wall)
-            tube_safe = max(0.03, d_tube - 0.028)
+            # Two-stage corridor tube barrier over ENTIRE horizon:
+            #   - Gentle proactive margin at d_tube - 0.050 guides saturated S-curves without fighting D455 noise
+            #   - Steep safety wall at d_tube - 0.032 guarantees hard corridor compliance
+            tube_soft = max(0.030, d_tube - 0.046)
+            tube_safe = max(0.032, d_tube - 0.032)
+            over_soft = np.maximum(err_xy - tube_soft, 0.0)
             over_tube = np.maximum(err_xy - tube_safe, 0.0)
-            over_hard = np.maximum(err_xy - (d_tube - 0.012), 0.0)
+            over_hard = np.maximum(err_xy - (d_tube - 0.015), 0.0)
             tube_pen = (
-                26000.0 * np.sum(over_tube**2, axis=1)
-                + 85000.0 * np.max(over_hard**2, axis=1)
-                + 110.0 * np.max(over_tube, axis=1)
+                1800.0 * np.sum(over_soft**2, axis=1)
+                + 38000.0 * np.sum(over_tube**2, axis=1)
+                + 120000.0 * np.max(over_hard**2, axis=1)
+                + 160.0 * np.max(over_tube, axis=1)
             )
 
             # Optional max radial travel guard (for straight/bounded hardware missions)
@@ -938,17 +984,20 @@ class ViabPlan3DoF:
                 tube_pen = tube_pen + 12000.0 * np.sum(over_rad**2, axis=1)
 
             # Position + heading tracking cost scaled by Pareto weight w_trk
-            # Note: keep heading weight moderate during translation so yaw never starves translation
+            # Keep heading weight moderate during translation so yaw never starves translation
             # inside the 4-wheel speed polytope (4.95 rad/s), while still closing arrival yaw <= 12 deg!
             if self.mode == "track_mpc":
                 nav_pos = self.w_trk * (220.0 * np.mean(err_xy**2, axis=1) + 120.0 * np.max(err_xy**2, axis=1))
-                nav_psi = 3.5 * np.mean(dpsi_ref**2, axis=1) + 4.5 * (dpsi_ref[:, -1] ** 2)
+                nav_psi = 14.0 * np.mean(dpsi_ref**2, axis=1) + 8.0 * (dpsi_ref[:, -1] ** 2)
             else:
-                nav_pos = self.w_trk * (75.0 * np.mean(err_xy**2, axis=1) + 38.0 * np.max(err_xy**2, axis=1))
-                nav_psi = (3.8 + 0.8 * math.sqrt(self.w_trk)) * np.mean(dpsi_ref**2, axis=1) + 4.5 * (dpsi_ref[:, -1] ** 2)
+                nav_pos = self.w_trk * (135.0 * np.mean(err_xy**2, axis=1) + 75.0 * np.max(err_xy**2, axis=1))
+                nav_psi = (11.0 + 1.2 * math.sqrt(self.w_trk)) * np.mean(dpsi_ref**2, axis=1) + 7.5 * (dpsi_ref[:, -1] ** 2)
 
             # Command continuity & knot smoothness (halved penalty across impact split u_1 -> u_2 per Eq. 4!)
-            cont_cost = 0.45 * np.sum((u_cand[:, 0, :] - self._u_cmd_prev1[None, :]) ** 2, axis=1)
+            # Moderate linear continuity prevents single-tick u_cmd whipsaws; light yaw continuity lets
+            # heading pre-align along the fast axis of the 4-wheel L1 polytope during slack curve segments.
+            du_prev = u_cand[:, 0, :] - self._u_cmd_prev1[None, :]
+            cont_cost = 2.0 * (du_prev[:, 0] ** 2 + du_prev[:, 1] ** 2) + 0.35 * (du_prev[:, 2] ** 2)
             if K > 1:
                 du = np.diff(u_cand, axis=1)  # (N, K-1, 3)
                 du_sq = np.sum(du**2, axis=2)
@@ -1119,10 +1168,11 @@ class ViabPlan3DoF:
                     t_pref = max(0.48, min(self.t_nom, t_hi) - 0.025 * aero_mag)
                 else:
                     t_pref = min(self.t_nom, t_hi)
+                t_prev_w = 7.0 if near_low_door else 24.0
                 L_imp = (
                     16.0 * (req_tilt**2)
                     + 9.0 * (T_cand - t_pref) ** 2
-                    + 7.0 * (T_cand - self._prev_T) ** 2
+                    + t_prev_w * (T_cand - self._prev_T) ** 2
                     + 22.0 * (catch_center_err**2)
                     + (45.0 * (sig_x**2 + sig_y**2) if self.use_v3d else 0.0)
                     + 5500.0 * (over_catch_x**2 + over_catch_y**2)

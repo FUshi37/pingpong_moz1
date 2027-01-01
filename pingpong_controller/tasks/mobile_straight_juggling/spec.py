@@ -58,6 +58,20 @@ def d455_tracker_smooth_enabled(settings: dict[str, Any] | None) -> bool:
     return bool(settings.get("task", {}).get("d455_tracker_smooth", False))
 
 
+def d455_tracker_mode_for_settings(settings: dict[str, Any] | None) -> str:
+    """Return causal D455 tracker mode ('default' | 'smooth' | 'fast_bounce')."""
+    if not settings:
+        return "default"
+    tcfg = settings.get("task", {})
+    raw = tcfg.get("d455_tracker_mode", None)
+    if raw is not None and str(raw).strip():
+        mode = str(raw).strip().lower()
+        if mode not in ("default", "smooth", "fast_bounce"):
+            raise ValueError(f"Unsupported d455_tracker_mode: {mode!r}")
+        return mode
+    return "smooth" if bool(tcfg.get("d455_tracker_smooth", False)) else "default"
+
+
 def actor_obs_dim_for_settings(settings: dict[str, Any] | None) -> int:
     return ACTOR_OBS_DIM_EXPLICIT if explicit_ball_features_enabled(settings) else ACTOR_OBS_DIM
 

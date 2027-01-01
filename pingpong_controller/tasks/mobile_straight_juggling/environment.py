@@ -449,6 +449,13 @@ class MobileStraightJugglingEnv:
         self.d455_head_pitch_mode = str(self.t.get("d455_head_pitch_mode", "mix"))
         self.use_ball_tracker = bool(self.t.get("d455_ball_tracker_enabled", False))
         self.tracker_smooth = bool(self.t.get("d455_tracker_smooth", False))
+        raw_tmode = self.t.get("d455_tracker_mode", None)
+        if raw_tmode is not None and str(raw_tmode).strip():
+            self.tracker_mode = str(raw_tmode).strip().lower()
+            if self.tracker_mode not in ("default", "smooth", "fast_bounce"):
+                raise ValueError(f"Unsupported d455_tracker_mode: {self.tracker_mode!r}")
+        else:
+            self.tracker_mode = "smooth" if self.tracker_smooth else "default"
         self.d455_stress_cam_mult = float(self.t.get("d455_stress_cam_mult", 1.25))
         self.tracker_rest_z_max = float(ids["placed_ball_pos"][2]) + 0.025
         self.head_body = int(ids.get("head_body", ids["base_body"]))
@@ -1853,6 +1860,7 @@ class MobileStraightJugglingEnv:
                     dt_ctrl=self.dt,
                     rest_z_max=self.tracker_rest_z_max,
                     smooth_mode=self.tracker_smooth,
+                    tracker_mode=self.tracker_mode,
                 )
                 ball_obs_ok = cam_state_n.has_valid & (latest_age < jnp.float32(0.25))
                 last_valid_v_n = ball_tracker_n.v_hat
@@ -1893,6 +1901,7 @@ class MobileStraightJugglingEnv:
                     dt_ctrl=self.dt,
                     rest_z_max=self.tracker_rest_z_max,
                     smooth_mode=self.tracker_smooth,
+                    tracker_mode=self.tracker_mode,
                 )
                 ball_hist_n = jnp.concatenate([latest_pos[None, :], s.ball_hist_world[:-1]], axis=0)
                 age_hist_n = jnp.concatenate([jnp.atleast_1d(latest_age), s.age_hist[:-1]], axis=0)
