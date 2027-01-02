@@ -140,7 +140,11 @@ def eval_group(
     ov_kd = np.ones((n_total,), dtype=np.float32)
     ov_damp = np.full((n_total, 2), 0.228086, dtype=np.float32)
     ov_lat = np.full((n_total,), 0.017, dtype=np.float32)
+    ov_bx = np.zeros((n_total,), dtype=np.float32)
+    ov_by = np.zeros((n_total,), dtype=np.float32)
     ov_bz = np.full((n_total,), -0.012, dtype=np.float32)
+    ov_gy_m = np.zeros((n_total,), dtype=bool)
+    ov_gy = np.zeros((n_total,), dtype=np.float32)
     cam40_m = np.zeros((n_total,), dtype=bool)
     for k, sc in enumerate(group_scenarios):
         sl = slice(k * n_per, (k + 1) * n_per)
@@ -152,10 +156,16 @@ def eval_group(
             ov_kd[sl] = float(sc.get("kd_mult", 1.30))
             ov_damp[sl] = np.asarray(sc.get("damp", [0.285, 0.260]), dtype=np.float32)
             ov_lat[sl] = float(sc.get("pipe_latency_s", 0.017))
+            ov_bx[sl] = float(sc.get("bias_x_m", 0.0))
+            ov_by[sl] = float(sc.get("bias_y_m", 0.0))
             ov_bz[sl] = float(sc.get("bias_z_m", -0.012))
-    (sp_j, ov_m_j, ov_kp_j, ov_kd_j, ov_damp_j, ov_lat_j, ov_bz_j, cam40_j) = jax.device_put(
+            if "grav_y_m_s2" in sc:
+                ov_gy_m[sl] = True
+                ov_gy[sl] = float(sc["grav_y_m_s2"])
+    (sp_j, ov_m_j, ov_kp_j, ov_kd_j, ov_damp_j, ov_lat_j, ov_bx_j, ov_by_j, ov_bz_j, ov_gy_m_j, ov_gy_j, cam40_j) = jax.device_put(
         (jnp.asarray(sp_v), jnp.asarray(ov_m), jnp.asarray(ov_kp), jnp.asarray(ov_kd),
-         jnp.asarray(ov_damp), jnp.asarray(ov_lat), jnp.asarray(ov_bz), jnp.asarray(cam40_m)), dev
+         jnp.asarray(ov_damp), jnp.asarray(ov_lat), jnp.asarray(ov_bx), jnp.asarray(ov_by), jnp.asarray(ov_bz),
+         jnp.asarray(ov_gy_m), jnp.asarray(ov_gy), jnp.asarray(cam40_m)), dev
     )
     keys = jax.random.split(jax.random.PRNGKey(20261225 + int(obs_hz) * 19), n_total)
     stage = jnp.asarray(FINAL_STAGE, dtype=jnp.int32)
@@ -188,14 +198,20 @@ def eval_group(
         new_kd = jnp.where(ov_m_j[:, None, None], jnp.broadcast_to(ov_kd_j[:, None, None], st0.dr_rmp_kd_mult.shape), st0.dr_rmp_kd_mult)
         new_damp = jnp.where(ov_m_j[:, None], ov_damp_j, st0.dr_contact_damp)
         cp = st0.d455_cam_state.params
-        new_bias = cp.bias_world.at[:, 2].set(jnp.where(ov_m_j, ov_bz_j, cp.bias_world[:, 2]))
+        new_bias = (
+            cp.bias_world
+            .at[:, 0].set(jnp.where(ov_m_j, ov_bx_j, cp.bias_world[:, 0]))
+            .at[:, 1].set(jnp.where(ov_m_j, ov_by_j, cp.bias_world[:, 1]))
+            .at[:, 2].set(jnp.where(ov_m_j, ov_bz_j, cp.bias_world[:, 2]))
+        )
+        new_grav = st0.dr_gravity.at[:, 1].set(jnp.where(ov_gy_m_j, ov_gy_j, st0.dr_gravity[:, 1]))
         new_lat = jnp.where(ov_m_j, ov_lat_j, cp.pipe_latency_s)
         new_R = jnp.where(cam40_j[:, None, None], T_w_40[:3, :3][None, :, :], cp.R_world_cam)
         new_p = jnp.where(cam40_j[:, None], T_w_40[:3, 3][None, :], cp.p_cam_world)
         new_cam = st0.d455_cam_state._replace(params=cp._replace(bias_world=new_bias, pipe_latency_s=new_lat, R_world_cam=new_R, p_cam_world=new_p))
         st0 = st0._replace(
             dr_short_pass_prob=sp_j, dr_rmp_kp_mult=new_kp, dr_rmp_kd_mult=new_kd,
-            dr_contact_damp=new_damp, d455_cam_state=new_cam,
+            dr_contact_damp=new_damp, dr_gravity=new_grav, d455_cam_state=new_cam,
         )
         obs0, _ = jax.vmap(env.observe)(st0)
         bpos0 = st0.data.qpos[:, env.ball_q : env.ball_q + 3]
@@ -434,12 +450,21 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--n-envs", type=int, default=64)
     ap.add_argument("--horizon-sec", type=float, default=60.0)
+    ap.add_argument("--force-env-config", action="store_true",
+                    help="Override checkpoint's saved task DR config with --config for strict apples-to-apples eval.")
     cli = ap.parse_args()
 
     dev = jax.devices()[0]
     params, saved_cfg, _ = load_policy_params(cli.ckpt)
     params = jax.device_put(params, dev)
-    cfg = saved_cfg if saved_cfg is not None else _resolve_cfg(cli.config)
+    if cli.force_env_config:
+        env_cfg = _resolve_cfg(cli.config)
+        cfg = copy.deepcopy(saved_cfg) if saved_cfg is not None else copy.deepcopy(env_cfg)
+        for k, v in env_cfg["task"].items():
+            if k.startswith("sim2real_"):
+                cfg["task"][k] = copy.deepcopy(v)
+    else:
+        cfg = saved_cfg if saved_cfg is not None else _resolve_cfg(cli.config)
     parity = verify_zero_jax_parity(cli.ckpt, params, cfg)
     print(f"[Parity] max_abs_diff={parity['max_abs_diff']:.2e}, cpu_ms/step={parity['cpu_ms_per_step']} ms, pass={parity['pass']}", flush=True)
 
@@ -457,6 +482,10 @@ def main():
              override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=[0.285, 0.260], pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=False),
         dict(name="P_real_twin_40deg_fov",      dr_scale=1.00, cam_scale=1.00, wind_max=0.0, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False,
              override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=[0.285, 0.260], pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=True),
+        dict(name="P_dec31_real_twin_40deg",    dr_scale=1.00, cam_scale=1.00, wind_max=0.0, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False,
+             override_rt_lag=True, kp_mult=0.95, kd_mult=1.05, damp=[0.190, 0.315], pipe_latency_s=0.009, bias_x_m=-0.012, bias_y_m=0.001, bias_z_m=-0.027, grav_y_m_s2=0.40, camera_40deg=True),
+        dict(name="P_dec31_hard_asym_40deg",    dr_scale=1.00, cam_scale=1.00, wind_max=0.0, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.15, use_bank=False,
+             override_rt_lag=True, kp_mult=0.90, kd_mult=1.12, damp=[0.175, 0.355], pipe_latency_s=0.012, bias_x_m=-0.018, bias_y_m=0.004, bias_z_m=-0.033, grav_y_m_s2=0.45, camera_40deg=True),
         dict(name="P6_placed_real_res_replay",  dr_scale=1.00, cam_scale=0.00, wind_max=0.8, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=True),
         dict(name="T0_toss_gen_d455_90hz",      dr_scale=1.00, cam_scale=1.00, wind_max=0.8, toss_prob=1.0, toss_scale=0.35, short_pass_prob=0.00, use_bank=False),
         dict(name="T1_toss_mod_mocap",          dr_scale=0.50, cam_scale=0.00, wind_max=0.0, toss_prob=1.0, toss_scale=0.70, short_pass_prob=0.00, use_bank=False),
@@ -469,6 +498,8 @@ def main():
     sc_60 = [
         dict(name="P7_placed_d455_60hz_calm",   dr_scale=0.00, cam_scale=1.00, wind_max=0.0, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False),
         dict(name="P8_placed_d455_60hz_rt_w08", dr_scale=1.00, cam_scale=1.00, wind_max=0.8, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False),
+        dict(name="P_dec31_60hz_40deg",         dr_scale=1.00, cam_scale=1.00, wind_max=0.0, toss_prob=0.0, toss_scale=0.0, short_pass_prob=0.00, use_bank=False,
+             override_rt_lag=True, kp_mult=0.95, kd_mult=1.05, damp=[0.190, 0.315], pipe_latency_s=0.009, bias_x_m=-0.012, bias_y_m=0.001, bias_z_m=-0.027, grav_y_m_s2=0.40, camera_40deg=True),
         dict(name="T5_toss_full_d455_60hz",     dr_scale=1.00, cam_scale=1.00, wind_max=0.8, toss_prob=1.0, toss_scale=1.00, short_pass_prob=0.00, use_bank=False),
     ]
 
@@ -503,6 +534,9 @@ def main():
             "apex_gap_pass_le_2p5cm": abs(gap_cm) <= 2.5,
             "rt_40deg_surv_pct": by_name.get("P_real_twin_40deg_fov", {}).get("surv_pct"),
             "rt_40deg_in_fov_pct": by_name.get("P_real_twin_40deg_fov", {}).get("in_fov_pct"),
+            "dec31_real_twin_40deg_surv_pct": by_name.get("P_dec31_real_twin_40deg", {}).get("surv_pct"),
+            "dec31_hard_asym_40deg_surv_pct": by_name.get("P_dec31_hard_asym_40deg", {}).get("surv_pct"),
+            "dec31_60hz_40deg_surv_pct": by_name.get("P_dec31_60hz_40deg", {}).get("surv_pct"),
         }
         print(f"[Acceptance] {json.dumps(acceptance)}", flush=True)
 

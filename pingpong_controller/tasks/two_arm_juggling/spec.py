@@ -512,7 +512,7 @@ def validate_config(c):
     s2r_tilt = c["task"].get("sim2real_racket_tilt_max_deg", 0.0)
     if type(s2r_tilt) not in (int, float) or not math.isfinite(s2r_tilt) or not 0.0 <= s2r_tilt <= 10.0:
         raise ValueError("sim2real_racket_tilt_max_deg must be finite and in [0, 10]")
-    for bkey in ("sim2real_friction_dr_enabled", "sim2real_real_twin_asymmetric_cor", "sim2real_pareto_buckets"):
+    for bkey in ("sim2real_friction_dr_enabled", "sim2real_real_twin_asymmetric_cor", "sim2real_real_twin_bidirectional_asym", "sim2real_pareto_buckets"):
         if type(c["task"].get(bkey, False)) is not bool:
             raise ValueError(f"{bkey} must be boolean")
     for rkey, lo_b, hi_b in (
@@ -523,7 +523,7 @@ def validate_config(c):
         ("sim2real_real_twin_inward_tilt_deg_range", -5.0, 10.0),
         ("sim2real_air_drag_range", 0.0, 0.5),
         ("sim2real_edge_cor_drop_range", 0.0, 0.5),
-        ("sim2real_short_pass_x_range_m", 0.03, 0.25),
+        ("sim2real_short_pass_x_range_m", 0.00, 0.25),
         ("sim2real_short_pass_apex_range_m", 1.15, 1.50),
         ("sim2real_wide_pass_x_range_m", 0.18, 0.34),
         ("sim2real_wide_pass_apex_range_m", 1.25, 1.60),

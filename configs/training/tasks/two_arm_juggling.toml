@@ -211,6 +211,7 @@ sim2real_friction_dr_enabled = false
 sim2real_pair_friction_range = [0.25, 0.70]
 sim2real_pair_solreffriction_time_range = [0.001, 0.004]
 sim2real_real_twin_asymmetric_cor = false
+sim2real_real_twin_bidirectional_asym = false
 sim2real_real_twin_right_damp_range = [0.23, 0.30]
 sim2real_real_twin_left_damp_range = [0.20, 0.26]
 sim2real_real_twin_inward_tilt_deg_range = [1.2, 3.8]

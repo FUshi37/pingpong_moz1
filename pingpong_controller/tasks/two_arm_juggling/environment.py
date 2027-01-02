@@ -625,7 +625,7 @@ class TwoArmJuggling:
             # Gravity / calibration tilt (omnidirectional + Dec-2026 RealTwin +X/+Y envelope).
             max_g=float(self.t.get("sim2real_max_horizontal_gravity_m_s2",.22))*pert_s
             twin_gx=(-0.02+u[4]*.20)*pert_s if dec07_asym else (-0.04+u[4]*.20)*pert_s
-            twin_gy=(.06+u[5]*.16)*pert_s if dec07_asym else (.04+u[5]*.18)*pert_s
+            twin_gy=(.06+u[5]*.40)*pert_s if dec07_asym else (.04+u[5]*.24)*pert_s
             twin_gz=-self.p["gravity"]+((-9.76+u[6]*.16)-(-self.p["gravity"]))*pert_s
             ang=jnp.where(u[7]<.40,u[4]*math.pi,(u[4]*2.-1.)*math.pi)
             mag=max_g*jnp.sqrt(u[5])
@@ -641,7 +641,13 @@ class TwoArmJuggling:
             if dec07_asym:
                 rt_r_lo,rt_r_hi=map(float,self.t.get("sim2real_real_twin_right_damp_range",[0.23,0.30]))
                 rt_l_lo,rt_l_hi=map(float,self.t.get("sim2real_real_twin_left_damp_range",[0.20,0.26]))
-                twin_d=jnp.stack([rt_r_lo+u[8]*(rt_r_hi-rt_r_lo),rt_l_lo+u[9]*(rt_l_hi-rt_l_lo)])
+                twin_d_rw=jnp.stack([rt_r_lo+u[8]*(rt_r_hi-rt_r_lo),rt_l_lo+u[9]*(rt_l_hi-rt_l_lo)])
+                if bool(self.t.get("sim2real_real_twin_bidirectional_asym",False)):
+                    # 50% Dec-31 polarity (Right bouncy / Left weak) + 50% Dec-7 polarity (Right weak / Left bouncy).
+                    twin_d_lw=jnp.stack([rt_l_lo+u[8]*(rt_l_hi-rt_l_lo),rt_r_lo+u[9]*(rt_r_hi-rt_r_lo)])
+                    twin_d=jnp.where(u[7]<.5,twin_d_lw,twin_d_rw)
+                else:
+                    twin_d=twin_d_rw
                 # Dedicated high-COR anchor [d_lo, min(0.175, d_hi)] covers S11_HighCOR_067 & S12_Dec03.
                 hc_hi=min(0.175,d_hi)
                 hc_d=d_lo+u[8:10]*max(hc_hi-d_lo,1e-4)

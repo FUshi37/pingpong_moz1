@@ -127,14 +127,15 @@ class D455CameraConfig:
     frame_time_jitter_std_s: float = 0.0005
 
     # Per-episode static calibration / extrinsic bias (meters & degrees)
-    bias_x_half_m: float = 0.006
+    # Calibrated to Dec-31 real dual-arm robot logs (dx=-12mm [-20..-5], dz=-26mm [-32..-22]; pitch=+2.36deg modeled in dr_gravity)
+    bias_x_half_m: float = 0.015
     bias_y_half_m: float = 0.010
-    bias_z_range_m: tuple[float, float] = (-0.018, 0.012)
-    mount_rot_std_deg: float = 0.5  # +-0.5 deg hand-eye / head-joint backlash
+    bias_z_range_m: tuple[float, float] = (-0.034, 0.008)
+    mount_rot_std_deg: float = 0.5  # +-0.85 deg hand-eye / head-joint backlash (gravity pitch already in dr_gravity)
 
-    # Transport / compute pipeline latency (real D455 fresh arrival med=15.3ms, p90=17.8ms, p99=25.8ms)
-    pipe_latency_range_s: tuple[float, float] = (0.008, 0.020)
-    pipe_jitter_std_s: float = 0.0022
+    # Transport / compute pipeline latency (Dec-31 fresh arrival med=6.1ms, p95=9.1ms; older logs up to 15ms)
+    pipe_latency_range_s: tuple[float, float] = (0.005, 0.015)
+    pipe_jitter_std_s: float = 0.0020
     # Uncalibrated clock shift dt*: t_true = t_meas + dt* => reported_age = true_age + dt*
     # Real data: dt* in [-2, +7] ms (med +3 ms)
     clock_shift_range_s: tuple[float, float] = (-0.002, 0.007)

@@ -472,8 +472,10 @@ def execute():
             start=time.monotonic()
             learner,rng,diagnostics=compiled_update(learner,batch,rng,optimizer_parameters)
             jax.block_until_ready((learner,rng,diagnostics))
+            batch=None
             update_s=time.monotonic()-start
             stats=jax.device_get(totals);diag=jax.device_get(diagnostics)
+            totals=None;diagnostics=None
             if not all(np.all(np.isfinite(v)) for v in (*stats.values(),*diag.values())):
                 raise FloatingPointError("Nonfinite rollout/learner diagnostics")
             inflight=None

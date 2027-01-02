@@ -437,7 +437,12 @@ def record_right_arm_videos(
                 ov_kd[sl] = float(s.get("kd_mult", 1.30))
                 ov_damp[sl] = float(s.get("damp", 0.285))
                 ov_lat[sl] = float(s.get("pipe_latency_s", 0.017))
+                ov_bx[sl] = float(s.get("bias_x_m", 0.0))
+                ov_by[sl] = float(s.get("bias_y_m", 0.0))
                 ov_bz[sl] = float(s.get("bias_z_m", -0.012))
+                if "grav_y_m_s2" in s:
+                    ov_gy_m[sl] = True
+                    ov_gy[sl] = float(s["grav_y_m_s2"])
 
         stage0 = dict(id=6, name="vid", cam_scale=1.0, phys_scale=1.0, wind_max=1.0, toss_prob=0.0, toss_scale=0.0)
         env, _, _ = build_scheme_a_env(
@@ -657,6 +662,8 @@ def record_two_arm_videos(
              override_rt_lag=True, kp_mult=0.75, kd_mult=1.30, damp=[0.285, 0.260], pipe_latency_s=0.017, bias_z_m=-0.012, camera_40deg=True),
         dict(file="15_two_arm_d455_60hz_placed.mp4",       hz=60.0, dr=1.0, cam=1.0, wind=0.8, tp=0.0, ts=0.0, is_mocap=False, eval_key="P8_placed_d455_60hz_rt_w08", label="Two-Arm | D455 60Hz + RealTwin + Wind | Placed"),
         dict(file="16_two_arm_d455_60hz_toss.mp4",         hz=60.0, dr=1.0, cam=1.0, wind=0.8, tp=1.0, ts=1.0, is_mocap=False, eval_key="T5_toss_full_d455_60hz",     label="Two-Arm | D455 60Hz + RealTwin + Wind | Full -Y Toss"),
+        dict(file="17_two_arm_dec31_real_twin_40deg.mp4",  hz=90.0, dr=1.0, cam=1.0, wind=0.0, tp=0.0, ts=0.0, is_mocap=False, eval_key="P_dec31_real_twin_40deg",    label="Two-Arm | Dec-31 Real-Robot Twin (40deg FOV, -27mm Z, +2.4deg pitch, L-weak)",
+             override_rt_lag=True, kp_mult=0.95, kd_mult=1.05, damp=[0.190, 0.315], pipe_latency_s=0.009, bias_x_m=-0.012, bias_y_m=0.001, bias_z_m=-0.027, grav_y_m_s2=0.40, camera_40deg=True),
     ]
 
     recorded = []
@@ -693,7 +700,11 @@ def record_two_arm_videos(
         ov_kd = np.ones((n_lanes,), dtype=np.float32)
         ov_damp = np.full((n_lanes, 2), 0.228086, dtype=np.float32)
         ov_lat = np.full((n_lanes,), 0.017, dtype=np.float32)
+        ov_bx = np.zeros((n_lanes,), dtype=np.float32)
+        ov_by = np.zeros((n_lanes,), dtype=np.float32)
         ov_bz = np.full((n_lanes,), -0.012, dtype=np.float32)
+        ov_gy_m = np.zeros((n_lanes,), dtype=bool)
+        ov_gy = np.zeros((n_lanes,), dtype=np.float32)
         cam40_m = np.zeros((n_lanes,), dtype=bool)
         slices = []
         cursor = 0
@@ -723,7 +734,12 @@ def record_two_arm_videos(
                 ov_kd[sl] = float(s.get("kd_mult", 1.30))
                 ov_damp[sl] = np.asarray(s.get("damp", [0.285, 0.260]), dtype=np.float32)
                 ov_lat[sl] = float(s.get("pipe_latency_s", 0.017))
+                ov_bx[sl] = float(s.get("bias_x_m", 0.0))
+                ov_by[sl] = float(s.get("bias_y_m", 0.0))
                 ov_bz[sl] = float(s.get("bias_z_m", -0.012))
+                if "grav_y_m_s2" in s:
+                    ov_gy_m[sl] = True
+                    ov_gy[sl] = float(s["grav_y_m_s2"])
 
         keys = jax.random.split(jax.random.PRNGKey(seed + int(hz) * 29), n_lanes)
         lanes_j = jnp.asarray(lanes_v, jnp.int32)
@@ -737,7 +753,11 @@ def record_two_arm_videos(
         ov_kd_j = jnp.asarray(ov_kd)
         ov_damp_j = jnp.asarray(ov_damp)
         ov_lat_j = jnp.asarray(ov_lat)
+        ov_bx_j = jnp.asarray(ov_bx)
+        ov_by_j = jnp.asarray(ov_by)
         ov_bz_j = jnp.asarray(ov_bz)
+        ov_gy_m_j = jnp.asarray(ov_gy_m)
+        ov_gy_j = jnp.asarray(ov_gy)
         cam40_j = jnp.asarray(cam40_m)
         T_w_40 = jnp.asarray(LEGACY_T_WORLD_IR1, dtype=jnp.float32)
         stage = jnp.asarray(FINAL_STAGE, jnp.int32)
@@ -756,12 +776,18 @@ def record_two_arm_videos(
             new_kd = jnp.where(ov_m_j[:, None, None], jnp.broadcast_to(ov_kd_j[:, None, None], st0.dr_rmp_kd_mult.shape), st0.dr_rmp_kd_mult)
             new_damp = jnp.where(ov_m_j[:, None], ov_damp_j, st0.dr_contact_damp)
             cp = st0.d455_cam_state.params
-            new_bias = cp.bias_world.at[:, 2].set(jnp.where(ov_m_j, ov_bz_j, cp.bias_world[:, 2]))
+            new_bias = (
+                cp.bias_world
+                .at[:, 0].set(jnp.where(ov_m_j, ov_bx_j, cp.bias_world[:, 0]))
+                .at[:, 1].set(jnp.where(ov_m_j, ov_by_j, cp.bias_world[:, 1]))
+                .at[:, 2].set(jnp.where(ov_m_j, ov_bz_j, cp.bias_world[:, 2]))
+            )
+            new_grav = st0.dr_gravity.at[:, 1].set(jnp.where(ov_gy_m_j, ov_gy_j, st0.dr_gravity[:, 1]))
             new_lat = jnp.where(ov_m_j, ov_lat_j, cp.pipe_latency_s)
             new_R = jnp.where(cam40_j[:, None, None], T_w_40[:3, :3][None, :, :], cp.R_world_cam)
             new_p = jnp.where(cam40_j[:, None], T_w_40[:3, 3][None, :], cp.p_cam_world)
             new_cam = st0.d455_cam_state._replace(params=cp._replace(bias_world=new_bias, pipe_latency_s=new_lat, R_world_cam=new_R, p_cam_world=new_p))
-            st0 = st0._replace(dr_rmp_kp_mult=new_kp, dr_rmp_kd_mult=new_kd, dr_contact_damp=new_damp, d455_cam_state=new_cam)
+            st0 = st0._replace(dr_rmp_kp_mult=new_kp, dr_rmp_kd_mult=new_kd, dr_contact_damp=new_damp, dr_gravity=new_grav, d455_cam_state=new_cam)
             obs0, _ = jax.vmap(env2.observe)(st0)
             init_bvel = st0.data.qvel[:, env2.ball_dq : env2.ball_dq + 3]
 

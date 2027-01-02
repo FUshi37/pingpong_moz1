@@ -1,0 +1,298 @@
+{
+  "release_name": "two_arm_d455_scheme_a_60_90hz_40cm_toss_v6_v2b_real_dec31_20270101",
+  "policy_file": "policy.pkl",
+  "policy_sha256": "195cf2e0f8239e239807c77067b306b1538f9c92484f38d7e2530a0c76fb2145",
+  "source_checkpoint_sha256": "1f10d20b3b9c9288f488d8aa1703a594228f9a58212803440ea72090f94c1c36",
+  "runtime_module": "pingpong_controller.deployment.two_arm_numpy_runtime.TwoArmDeploymentController",
+  "ball_tracker_module": "pingpong_controller/deployment/d455_ball_tracker.py",
+  "sim2real_ball_tracker_enabled": true,
+  "observation_schema": "two_arm_receiver_frame_v13_causal_tracked",
+  "obs_dim": 114,
+  "act_dim": 14,
+  "control_hz": 200.0,
+  "camera_sensor": "Intel RealSense D455 (848x480 Left/Right IR stereo, 95mm baseline)",
+  "supported_obs_hz": [
+    90.0,
+    60.0
+  ],
+  "recommended_obs_hz": 90.0,
+  "supported_head_pitch_deg": [
+    33.0,
+    40.0
+  ],
+  "frame_convention": "z_XML = z_base_link + 0.100 m (z_base_link = z_XML - 0.100 m)",
+  "fixed_pose_degrees": {
+    "LegWaist": [
+      0.0,
+      60.0,
+      -90.0,
+      30.0,
+      0.0,
+      0.0
+    ],
+    "Head_0": 0.0,
+    "Head_1": 33.0,
+    "compatible_legacy_Head_1": 40.0
+  },
+  "sites_xml_m": {
+    "right": [
+      -0.2,
+      -0.58,
+      0.97
+    ],
+    "left": [
+      0.2,
+      -0.58,
+      0.97
+    ]
+  },
+  "sites_base_link_m": {
+    "right": [
+      -0.2,
+      -0.58,
+      0.87
+    ],
+    "left": [
+      0.2,
+      -0.58,
+      0.87
+    ]
+  },
+  "right_prepare_degrees": [
+    31.3756,
+    -39.9778,
+    64.5115,
+    61.5434,
+    32.2819,
+    -33.3678,
+    2.4249
+  ],
+  "mirror_joint_signs": [
+    -1.0,
+    1.0,
+    -1.0,
+    -1.0,
+    -1.0,
+    1.0,
+    -1.0
+  ],
+  "torso_clearance_prepare_mm": 54.82,
+  "lr_clearance_prepare_mm": 215.5,
+  "target_apex_xml_m": 1.355,
+  "target_apex_base_link_m": 1.255,
+  "apex_band_xml_m": [
+    1.305,
+    1.405
+  ],
+  "startup_stable_hits": 3,
+  "startup_center_threshold_m": 0.035,
+  "safety_bounds_xml_m": {
+    "startup_reference_z": [
+      0.85,
+      1.26
+    ],
+    "workspace_z": [
+      0.84,
+      1.28
+    ],
+    "workspace_xy_radius": 0.4,
+    "midline_margin": -0.15,
+    "startup_orientation_limit_deg": 26.0,
+    "clearance_failure_m": 0.05
+  },
+  "dual_startup_modes": [
+    "placed_on_right_racket",
+    "human_toss_neg_y_half_plane_180deg"
+  ],
+  "sensor_compatibility": [
+    "RealSense D455 90Hz (primary, Dec-31 real-calibrated 5-15ms arrival latency + [-34,+8]mm Z bias + +-15mm X bias)",
+    "RealSense D455 60Hz (multi-rate trained, exact inter-frame dt_obs in TwoArmPhaseTracker)",
+    "Head-1 = 40 deg legacy & 33 deg Scheme-A FOV dual-trained (55% 40-deg mix; 96.9% 60s survival on Dec-31 40-deg RealTwin)",
+    "Mocap low-noise (100% preserved)"
+  ],
+  "real_data_calibration_source": "/home/yangzhe/pingpong/real_data/dual_arm_20261231_171909_175524 (10 v2b runs + 3 v5 runs, 1967 passes, 116064 camera frames)",
+  "zero_jax_parity": {
+    "max_abs_diff": 1.0132789611816406e-06,
+    "cpu_ms_per_step": 0.0067,
+    "pass": true
+  },
+  "acceptance_summary_dec31_dr": {
+    "p2_surv_pct": 98.44,
+    "p2_apex_m": 1.3536,
+    "p1_startup_rz_max_m": 1.2002,
+    "p2_startup_rz_max_m": 1.2393,
+    "p2_startup_rz_p95_m": 1.1924,
+    "p2_startup_rxy_rms_mm": 50.4,
+    "p2_startup_vxy_rms_m_s": 0.378,
+    "p2_startup_omg_rms_deg_s": 88.8,
+    "p2_startup_spin_rms_rad_s": 44.8,
+    "p2_startup_center_mm": 17.8,
+    "p2_passing_center_r_mm": 12.9,
+    "p2_passing_center_l_mm": 12.8,
+    "p2_stroke_r_m": 0.2197,
+    "p2_stroke_l_m": 0.2236,
+    "p2_q_err_j3_p95_deg": 13.73,
+    "rt_lag_surv_pct": 51.56,
+    "rt_lag_apex_m": 1.3287,
+    "apex_gap_rt_minus_p2_cm": -2.49,
+    "apex_gap_pass_le_2p5cm": true,
+    "rt_40deg_surv_pct": 45.31,
+    "rt_40deg_in_fov_pct": 99.94,
+    "dec31_real_twin_40deg_surv_pct": 96.88,
+    "dec31_hard_asym_40deg_surv_pct": 73.44,
+    "dec31_60hz_40deg_surv_pct": 84.38
+  },
+  "acceptance_summary_classic_dr": {
+    "p2_surv_pct": 98.44,
+    "p2_apex_m": 1.3536,
+    "p1_startup_rz_max_m": 1.2002,
+    "p2_startup_rz_max_m": 1.249,
+    "p2_startup_rz_p95_m": 1.1924,
+    "p2_startup_rxy_rms_mm": 51.5,
+    "p2_startup_vxy_rms_m_s": 0.962,
+    "p2_startup_omg_rms_deg_s": 119.8,
+    "p2_startup_spin_rms_rad_s": 45.6,
+    "p2_startup_center_mm": 18.3,
+    "p2_passing_center_r_mm": 12.9,
+    "p2_passing_center_l_mm": 12.8,
+    "p2_stroke_r_m": 0.2197,
+    "p2_stroke_l_m": 0.2236,
+    "p2_q_err_j3_p95_deg": 13.73,
+    "rt_lag_surv_pct": 46.88,
+    "rt_lag_apex_m": 1.3287,
+    "apex_gap_rt_minus_p2_cm": -2.49,
+    "apex_gap_pass_le_2p5cm": true,
+    "rt_40deg_surv_pct": 57.81,
+    "rt_40deg_in_fov_pct": 99.95,
+    "dec31_real_twin_40deg_surv_pct": 93.75,
+    "dec31_hard_asym_40deg_surv_pct": 82.81,
+    "dec31_60hz_40deg_surv_pct": 89.06
+  },
+  "evaluation_60s_summary": {
+    "P1_placed_mocap_clean": 100.0,
+    "P2_placed_d455_90hz_calm": 98.44,
+    "P3_placed_d455_90hz_s125": 93.75,
+    "P4_placed_d455_rt_w08": 90.62,
+    "P5_placed_d455_rt_w12": 85.94,
+    "P5b_placed_d455_sp20_stress": 78.12,
+    "P_real_twin_lag_latency": 51.56,
+    "P_real_twin_40deg_fov": 45.31,
+    "P_dec31_real_twin_40deg": 96.88,
+    "P_dec31_hard_asym_40deg": 73.44,
+    "P6_placed_real_res_replay": 0.0,
+    "T0_toss_gen_d455_90hz": 78.12,
+    "T1_toss_mod_mocap": 100.0,
+    "T2_toss_mod_d455_90hz": 85.94,
+    "T3_toss_full_mocap": 90.62,
+    "T4_toss_full_d455_90hz": 82.81,
+    "P7_placed_d455_60hz_calm": 95.31,
+    "P8_placed_d455_60hz_rt_w08": 98.44,
+    "P_dec31_60hz_40deg": 84.38,
+    "T5_toss_full_d455_60hz": 93.75
+  },
+  "evaluation_60s_classic_dr_summary": {
+    "P1_placed_mocap_clean": 100.0,
+    "P2_placed_d455_90hz_calm": 98.44,
+    "P3_placed_d455_90hz_s125": 87.5,
+    "P4_placed_d455_rt_w08": 98.44,
+    "P5_placed_d455_rt_w12": 95.31,
+    "P5b_placed_d455_sp20_stress": 93.75,
+    "P_real_twin_lag_latency": 46.88,
+    "P_real_twin_40deg_fov": 57.81,
+    "P_dec31_real_twin_40deg": 93.75,
+    "P_dec31_hard_asym_40deg": 82.81,
+    "P6_placed_real_res_replay": 1.56,
+    "T0_toss_gen_d455_90hz": 87.5,
+    "T1_toss_mod_mocap": 100.0,
+    "T2_toss_mod_d455_90hz": 85.94,
+    "T3_toss_full_mocap": 90.62,
+    "T4_toss_full_d455_90hz": 87.5,
+    "P7_placed_d455_60hz_calm": 92.19,
+    "P8_placed_d455_60hz_rt_w08": 96.88,
+    "P_dec31_60hz_40deg": 89.06,
+    "T5_toss_full_d455_60hz": 93.75
+  },
+  "training_lineage": {
+    "base_checkpoint": "v2b_tracked u46602 -> v2e_dec31_cal2 u46922 -> v2f_dec31_final u47202",
+    "wandb_project": "moz1-camera-d455-juggling",
+    "wandb_runs": [
+      "https://forge.coreweave.com/wandb/fushi37/moz1-camera-d455-juggling/runs/0ulciv4b",
+      "https://forge.coreweave.com/wandb/fushi37/moz1-camera-d455-juggling/runs/84m8ziyl"
+    ],
+    "final_update": 47202
+  },
+  "measured_v2b_to_v6_dec31_dr_improvements": {
+    "P_dec31_real_twin_40deg": [
+      53.12,
+      96.88
+    ],
+    "P_dec31_hard_asym_40deg": [
+      1.56,
+      73.44
+    ],
+    "P_dec31_60hz_40deg": [
+      50.0,
+      84.38
+    ],
+    "P_real_twin_lag_latency": [
+      14.06,
+      51.56
+    ],
+    "P_real_twin_40deg_fov": [
+      9.38,
+      45.31
+    ],
+    "P1_placed_mocap_clean": [
+      100.0,
+      100.0
+    ],
+    "P2_placed_d455_90hz_calm": [
+      96.88,
+      98.44
+    ],
+    "P3_placed_d455_90hz_s125": [
+      85.94,
+      93.75
+    ],
+    "P4_placed_d455_rt_w08": [
+      79.69,
+      90.62
+    ],
+    "P5_placed_d455_rt_w12": [
+      81.25,
+      85.94
+    ],
+    "P5b_placed_d455_sp20_stress": [
+      64.06,
+      78.12
+    ],
+    "P7_placed_d455_60hz_calm": [
+      95.31,
+      95.31
+    ],
+    "P8_placed_d455_60hz_rt_w08": [
+      95.31,
+      98.44
+    ],
+    "T1_toss_mod_mocap": [
+      100.0,
+      100.0
+    ],
+    "T2_toss_mod_d455_90hz": [
+      85.94,
+      85.94
+    ],
+    "T3_toss_full_mocap": [
+      89.06,
+      90.62
+    ],
+    "T4_toss_full_d455_90hz": [
+      78.12,
+      82.81
+    ],
+    "T5_toss_full_d455_60hz": [
+      95.31,
+      93.75
+    ]
+  }
+}
